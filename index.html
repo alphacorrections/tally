@@ -920,7 +920,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.11.27.7';
+var APP_VERSION = '2026.11.29.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -2455,16 +2455,16 @@ function ckCalc() {
   var el = document.getElementById('ck_gap'); if (!el || !CK) return;
   CK.inc.forEach(function (x, i) { var a = document.getElementById('ci_' + i), l = document.getElementById('cl_' + i); if (a) x.amt = num(a.value); if (l) x.label = l.value; });
   CK.moves.forEach(function (mv, i) { var a = document.getElementById('mv_a_' + i), t = document.getElementById('mv_t_' + i); if (a) mv.amt = a.value; if (t) mv.to = t.value; });
-  var as = autoSave(); CK.inc.forEach(function (x, i) { var n = document.getElementById('ca_' + i); if (n && as) n.textContent = as.pct + '% auto-saved to ' + as.name + ': ' + money(autoSaveOf(x.amt), 1) + ' \u00b7 ' + money(netPay(x.amt), 1) + ' to spend'; });
+  var as = autoSave(); CK.inc.forEach(function (x, i) { var n = document.getElementById('ca_' + i); if (n && as) n.textContent = (x.bank ? 'From your bank. ' : x.miss ? 'Not in your bank yet: amount from your payday setting. ' : '') + as.pct + '% auto-saved to ' + as.name + ': ' + money(autoSaveOf(x.amt), 1) + ' \u00b7 ' + money(netPay(x.amt), 1) + ' to spend'; });
   var m = ckMath(), h = '';
   if (m.gap == null) h = '<b>First check-in.</b> Next time, Tally compares against today’s balances and works out where the money went.';
   else if (m.gap > 25 && m.loggedCash && m.unlogged <= 25) h = '<b>Everything adds up.</b> You logged ' + money(m.loggedCash) + ' from your accounts, which covers what left them.';
-  else if (m.gap > 25) h = (m.loggedCash ? 'You logged ' + money(m.loggedCash) + ' from your accounts. ' : '') + '<b>' + money(m.loggedCash ? m.unlogged : m.gap) + ' more left your accounts that isn\u2019t logged.</b> Debit, cash, Venmo, transfers. Where did it mostly go? Pick any.';
+  else if (m.gap > 25) h = (m.loggedCash ? 'You logged ' + money(m.loggedCash) + ' from your accounts. ' : '') + '<b>' + money(m.loggedCash ? m.unlogged : m.gap) + ' more left your accounts that isn\u2019t logged.</b> Where did it mostly go? Pick any. Card payments and transfers don’t count as spending.';
   else if (m.gap < -25) h = '<b>' + money(-m.gap) + ' more is here than this adds up to.</b> Income not listed, or a payment above that didn\u2019t happen or came from another account. Fix it above, or leave it.';
   else h = '<b>Everything adds up.</b> Your balances moved the way you described.';
   el.innerHTML = h;
   var cs = document.getElementById('ck_cardspend');
-  if (cs) cs.innerHTML = m.cardSpend == null ? '' : 'On cards: <b>' + money(Math.max(0, m.cardSpend)) + '</b> spent (balances moved ' + signed(m.cards - m.prevCards) + ', plus ' + money(m.outCards) + ' you paid off).';
+  if (cs) cs.innerHTML = m.cardSpend == null ? '' : 'On cards: <b>' + money(Math.max(0, m.cardSpend)) + '</b> spent (balances moved ' + signed(m.cards - m.prevCards) + ', plus ' + money(m.outCards) + ' you paid off' + (m.bt ? ', minus ' + money(m.bt) + ' moved to your cash as a balance transfer' : '') + ').';
   var tot = document.getElementById('ck_total'); if (tot) tot.textContent = m.gap == null ? '' : 'Everyday spending this stretch: ' + money(m.total);
   var ch = document.getElementById('ck_chips'); if (ch) ch.style.display = m.gap != null && m.gap > 25 && m.unlogged > 25 ? '' : 'none';
   if (cs && m.cardSpend != null && m.loggedCards) cs.innerHTML += ' You logged ' + money(m.loggedCards) + ' of it.';
@@ -2500,9 +2500,9 @@ PAGES.checkin = function () {
     if (CK.prev) h += '<div class="deep small" id="ck_cashline"></div>';
     h += '<button class="tp-btn tp-block mt big1" data-act="ckNext">Looks right</button>';
   } else if (st === 1) {
-    h += '<div class="tp-rise"><div class="eyebrow muted">Look back</div><h2 class="flowh">What came in and went out</h2><p class="muted flowp">The known stuff is filled in. Fix amounts, uncheck what didn’t happen, add anything else.</p></div>';
-    h += '<div class="tp-sect"><span>Came in</span><span class="sp"></span><button data-act="ckAddInc">+ Other income</button></div><div class="glass">' + CK.inc.map(function (x, i) { return '<div class="tp-row static"><span class="tp-t">' + (x.kind === 'pay' ? '<b>' + esc(x.label) + '</b><span id="ca_' + i + '">' + (autoSave() ? '' : 'From your payday setting') + '</span>' : '<input class="tp-input" id="cl_' + i + '" value="' + esc(x.label) + '" placeholder="Source, e.g. Bonus" aria-label="Income source">') + '</span><div class="money balin"><input class="tp-input" id="ci_' + i + '" inputmode="decimal" value="' + (x.amt ? esc(x.amt) : '') + '" placeholder="0" aria-label="' + esc(x.label || 'Income') + ' amount"></div></div>'; }).join('') + '</div>';
-    h += '<div class="tp-sect"><span>Went out · bills and card payments</span></div><div class="glass">' + (CK.known.length ? CK.known.map(function (x) { return '<div class="tp-row static"><input type="checkbox" class="tick" id="kp_' + esc(x.k).replace(/[^a-zA-Z0-9]/g, '') + '" data-ckpaid="' + esc(x.k) + '" ' + (CK.paid[x.k] ? 'checked' : '') + '><label class="tp-t" for="kp_' + esc(x.k).replace(/[^a-zA-Z0-9]/g, '') + '"><b>' + esc(x.label) + '</b><span>' + shortDate(x.date) + (x.card ? ' · card payment' : ' · bill') + '</span></label><span class="amt">−' + money(x.amt) + '</span></div>'; }).join('') : '<div class="empty">No bills or card payments were due in this stretch.</div>') + '</div>';
+    h += '<div class="tp-rise"><div class="eyebrow muted">Look back</div><h2 class="flowh">What came in and went out</h2><p class="muted flowp">' + (CK.prev ? 'Since your last check-in: ' + shortDate(CK.from) + ' to today. ' : '') + (CK.bankFilled ? 'Filled in from your bank where it could. Fix anything that’s off.' : 'The known stuff is filled in. Fix amounts, uncheck what didn’t happen, add anything else.') + '</p></div>';
+    h += '<div class="tp-sect"><span>Came in</span><span class="sp"></span><button data-act="ckAddInc">+ Other income</button></div><div class="glass">' + CK.inc.map(function (x, i) { return '<div class="tp-row static"><span class="tp-t">' + (x.kind === 'pay' ? '<b>' + esc(x.label) + '</b><span id="ca_' + i + '">' + (autoSave() ? '' : x.bank ? 'From your bank: ' + esc(x.bank) : x.miss ? 'Not in your bank yet. Amount from your payday setting' : 'From your payday setting') + '</span>' : x.bank ? '<b>' + esc(x.label) + '</b><span>' + esc(x.kind === 'bt' ? 'Not income: money from a card. Comes off card spending' : x.kind === 'back' ? 'Friends paying you back. Comes off your spending' : 'From your bank') + '</span>' : '<input class="tp-input" id="cl_' + i + '" value="' + esc(x.label) + '" placeholder="Source, e.g. Bonus" aria-label="Income source">') + '</span><div class="money balin"><input class="tp-input" id="ci_' + i + '" inputmode="decimal" value="' + (x.amt ? esc(x.amt) : '') + '" placeholder="0" aria-label="' + esc(x.label || 'Income') + ' amount"></div></div>'; }).join('') + '</div>';
+    h += '<div class="tp-sect"><span>Went out · bills and card payments</span></div><div class="glass">' + (CK.known.length ? CK.known.map(function (x) { return '<div class="tp-row static"><input type="checkbox" class="tick" id="kp_' + esc(x.k).replace(/[^a-zA-Z0-9]/g, '') + '" data-ckpaid="' + esc(x.k) + '" ' + (CK.paid[x.k] ? 'checked' : '') + '><label class="tp-t" for="kp_' + esc(x.k).replace(/[^a-zA-Z0-9]/g, '') + '"><b>' + esc(x.label) + '</b><span>' + shortDate(x.bdate || x.date) + (x.card || x.cp ? ' · card payment' : x.mv === 'invest' ? ' · invested' : x.mv ? ' · transfer out' : ' · bill') + (x.bank ? ' · from your bank' : '') + '</span></label><span class="amt">−' + money(x.amt) + '</span></div>'; }).join('') : '<div class="empty">No bills, card payments or transfers out in this stretch.</div>') + '</div>';
     var dests = S.accounts.filter(function (a) { return !a.closed && a.kind !== 'spend'; }), as = autoSave();
     h += '<div class="tp-sect"><span>Moved between accounts</span><span class="sp"></span><button data-act="ckAddMove">+ Add a transfer</button></div><div class="glass">' +
       (as ? '<div class="tp-row static"><span class="tp-t"><b>Auto-save to ' + esc(as.name) + '</b><span>' + as.pct + '% of each paycheck, automatic</span></span><span class="amt">' + money(r2(CK.inc.reduce(function (t, x) { return t + (x.kind === 'pay' ? autoSaveOf(num(x.amt)) : 0); }, 0))) + '</span></div>' : '') +
@@ -5284,6 +5284,131 @@ PAGES.explore = function () {
 };
 var _render19 = render;
 render = function () { if (VIEW !== 'explore') EXV = ''; return _render19.apply(this, arguments); };
+
+/* ---------- check-in: use what the bank saw ----------
+   Pay that actually landed replaces the payday-setting guess. Card payments, money invested and transfers out
+   that the bank caught go under "Went out", so they stop showing up as unexplained spending.
+   A balance transfer into checking counts as money in, and comes off the card side. */
+var PAYRX = /payroll|direct ?dep|dir ?dep|salary|wages|\badp\b|paychex|gusto|pay ?roll|\bpayrl\b/i;
+var CKSTOP = { card: 1, credit: 1, visa: 1, signature: 1, rewards: 1, reward: 1, mastercard: 1, account: 1, payment: 1, bank: 1, online: 1 };
+var CK_NS = ['Card payments', 'Transfers / savings'];
+function ckConn(src) { try { var mp = BANK.map(), out = ''; ((BANK.data || {}).accounts || []).forEach(function (a) { if (mp[a.id] === src) out = a.conn || ''; }); return out; } catch (e) { return ''; } }
+function ckCredits(from, to) {
+  var out = []; try { var mp = BANK.map(); ((BANK.data || {}).accounts || []).forEach(function (a) { var src = mp[a.id]; if (!src || src.indexOf('new:') === 0) return; (a.txns || []).forEach(function (t) { if (t.amt > 0 && t.date >= addDays(from, -3) && t.date <= addDays(to, 6)) out.push({ src: src, date: t.date, amt: r2(t.amt), desc: String(t.desc || ''), used: false }); }); }); } catch (e) {}
+  return out;
+}
+function ckPair(m, credits, test) { var hit = credits.filter(function (c) { if (c.used || c.src === m.src || !test(c.src) || Math.abs(c.amt - m.amt) > 0.005) return false; var g = daysBetween(m.date, c.date); return g >= -2 && g <= 5; }).sort(function (p, q) { return Math.abs(daysBetween(m.date, p.date)) - Math.abs(daysBetween(m.date, q.date)); })[0]; if (hit) hit.used = true; return hit || null; }
+function ckCardByWords(note) {
+  var n = String(note || '').toLowerCase(), hits = S.cards.filter(function (c) {
+    if (c.off) return false; var words = (String(c.name || '') + ' ' + ckConn('c:' + c.id)).toLowerCase(), toks = words.split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 4 && !CKSTOP[w] && !OWNSTOP[w]; });
+    if (/american express|amex/.test(words)) toks.push('amex'); if (/barclay/.test(words)) toks.push('barclay'); if (/capital one/.test(words)) toks.push('capital one');
+    return toks.some(function (t) { return n.indexOf(t) >= 0; });
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
+function ckP2PAcct(i) { var m = P2PRX.exec(i.note || ''); if (!m) return null; var w = m[0].toLowerCase().replace(/\s+/g, ''); return S.accounts.filter(function (a) { return !a.closed && (a.kind === 'spend' || a.kind === 'save') && String(a.name || a.id).toLowerCase().replace(/\s+/g, '').indexOf(w) >= 0; })[0] || null; }
+function ckCashSrc(src) { if (!src || src.indexOf('a:') !== 0) return false; var a = byId(S.accounts, src.slice(2)); return !!a && !a.closed && (a.kind === 'spend' || a.kind === 'save'); }
+function ckBankFill() {
+  if (!CK || typeof BANK === 'undefined' || !BANK.on || !BANK.on()) return;
+  if (!CK.base) CK.base = { inc: JSON.parse(JSON.stringify(CK.inc)), known: JSON.parse(JSON.stringify(CK.known)), paid: JSON.parse(JSON.stringify(CK.paid)) };
+  var from = CK.from, to = CK.to, payAmt = +((S.profile.pay || {}).amt) || 0, credits = ckCredits(from, to);
+  var inc = JSON.parse(JSON.stringify(CK.base.inc)), known = JSON.parse(JSON.stringify(CK.base.known)), paid = JSON.parse(JSON.stringify(CK.base.paid));
+  var infl = (S.inflows || []).filter(function (i) { return i.date >= from && i.date <= to && !i.xfer && +i.amt > 0 && ckCashSrc(i.src); }).map(function (i) { return { i: i, used: false }; });
+  var p2p = function (i) { return typeof isP2P === 'function' && isP2P(i); };
+  /* paychecks: the deposit nearest each payday */
+  var days = paydaysBetween(from, to), pays = inc.filter(function (x) { return x.kind === 'pay'; });
+  pays.forEach(function (x, n) {
+    var d = days[n] || null, cand = infl.filter(function (o) { if (o.used || p2p(o.i) || BTRX.test(o.i.note || '')) return false; var ok = PAYRX.test(o.i.note || '') || (payAmt && +o.i.amt >= payAmt * 0.4); if (!ok) return false; if (!d) return PAYRX.test(o.i.note || ''); var g = daysBetween(d, o.i.date); return g >= -3 && g <= 4; })
+      .sort(function (a, b) { return (PAYRX.test(b.i.note || '') - PAYRX.test(a.i.note || '')) || (d ? Math.abs(daysBetween(d, a.i.date)) - Math.abs(daysBetween(d, b.i.date)) : 0); })[0];
+    if (cand) { cand.used = true; x.amt = r2(+cand.i.amt); x.bank = cand.i.note || 'Deposit'; if (!d) x.label = 'Paycheck · ' + shortDate(cand.i.date); }
+    else if (d) x.miss = true;
+  });
+  /* other income you scheduled */
+  inc.forEach(function (x) {
+    if (x.kind !== 'other' || x.bank) return; var m = /·\s*([A-Z][a-z]{2} \d{1,2})$/.exec(x.label || ''); if (!m) return;
+    var word = String(x.label).split('·')[0].trim().toLowerCase().split(/\s+/)[0] || '', cand = infl.filter(function (o) { if (o.used) return false; var nm = String(o.i.note || '').toLowerCase(); return (num(x.amt) ? Math.abs(+o.i.amt - num(x.amt)) <= Math.max(5, num(x.amt) * 0.15) : false) || (word.length >= 3 && nm.indexOf(word) >= 0); })[0];
+    if (cand) { cand.used = true; x.amt = r2(+cand.i.amt); x.bank = cand.i.note || 'Deposit'; }
+  });
+  /* balance transfers paid out of a card into checking */
+  (S.moves || []).forEach(function (mv) {
+    if (mv.date < from || mv.date > to || !mv.src || mv.src.indexOf('c:') !== 0 || mv.why !== 'transfer') return;
+    var amt = r2(+mv.amt), c = byId(S.cards, mv.src.slice(2)), into = infl.filter(function (o) { return !o.used && Math.abs(+o.i.amt - amt) <= 0.005 && Math.abs(daysBetween(mv.date, o.i.date)) <= 5; })[0];
+    var cash = into || ckPair({ src: mv.src, date: mv.date, amt: amt }, credits, ckCashSrc);
+    if (!cash && !/\b(ck|chk|check\w*|acct|account|deposit)\b/i.test(mv.note || '')) return; /* card to card: nothing reached your cash */
+    if (into) into.used = true;
+    inc.push({ label: 'Balance transfer from ' + (c ? c.name : 'a card') + ' · ' + shortDate(mv.date), amt: amt, kind: 'bt', bank: mv.note || 'Balance transfer' });
+  });
+  /* everything else that landed */
+  infl.forEach(function (o) {
+    if (o.used) return; var i = o.i, a = r2(+i.amt); if (a < 1) return;
+    if (BTRX.test(i.note || '')) inc.push({ label: 'Balance transfer · ' + shortDate(i.date), amt: a, kind: 'bt', bank: i.note });
+    else if (p2p(i) && i.pb === 'yes') inc.push({ label: 'Paid back to you · ' + shortDate(i.date), amt: a, kind: 'back', bank: i.note });
+    else if (p2p(i) && ckP2PAcct(i)) return; /* cashed out from a Venmo or Cash App balance you track: a move between your accounts */
+    else inc.push({ label: (i.note || 'Deposit') + ' · ' + shortDate(i.date), amt: a, kind: 'other', bank: i.note || 'Deposit' });
+  });
+  inc = inc.filter(function (x) { return !(x.kind === 'pay' && !x.bank && !num(x.amt) && inc.some(function (y) { return y.kind === 'pay' && y.bank; })); });
+  /* money that went out of your cash accounts: card payments, investing, transfers */
+  var sched = known.filter(function (x) { return x.card; }), credits2 = ckCredits(from, to);
+  (S.moves || []).filter(function (mv) { return mv.date >= from && mv.date <= to && ckCashSrc(mv.src); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (mv) {
+    var amt = r2(+mv.amt), key = 'bk' + (mv.ext || mv.id);
+    if (mv.why === 'cardpay') {
+      var hit = ckPair(mv, credits2, function (s) { return s.indexOf('c:') === 0; }), card = hit ? byId(S.cards, hit.src.slice(2)) : ckCardByWords(mv.note);
+      var sc = sched.filter(function (x) { return !x.bank && ((card && x.card === card.id) || (!card && Math.abs(x.amt - amt) <= 1)) && Math.abs(daysBetween(x.date, mv.date)) <= 12; })[0];
+      if (sc) { sc.amt = amt; sc.bank = mv.note || 'Card payment'; sc.bdate = mv.date; paid[sc.k] = true; return; }
+      known.push({ k: key, label: (card ? card.name : 'Card') + ' payment', date: mv.date, amt: amt, card: '', cp: true, bank: mv.note || 'Card payment' }); paid[key] = true;
+    } else if (mv.why === 'invest') { known.push({ k: key, label: (mv.note || 'Investing') , date: mv.date, amt: amt, card: '', mv: 'invest', bank: mv.note }); paid[key] = true; }
+    else if (mv.why === 'transfer' || mv.why === 'yours') {
+      if (ckPair(mv, credits2, ckCashSrc)) return; /* landed in another of your cash accounts: not money out */
+      known.push({ k: key, label: mv.note || 'Transfer out', date: mv.date, amt: amt, card: '', mv: 'out', bank: mv.note }); paid[key] = true;
+    }
+  });
+  CK.inc = inc; CK.known = known; CK.paid = paid; CK.bankFilled = true;
+}
+var _ckInit20 = ckInit;
+ckInit = function () { var r = _ckInit20.apply(this, arguments); try { ckBankFill(); } catch (e) {} return r; };
+var _fillCk20 = BANK.fillCheckin;
+BANK.fillCheckin = function () { var r = _fillCk20.apply(this, arguments); try { if (CK && CK.step === 0) ckBankFill(); } catch (e) {} return r; };
+ckMath = function () {
+  var prev = CK.prev, prevCash = prev ? snapCash(prev) : null, prevCards = prevCardsTotal(prev);
+  var inc = 0, bt = 0, back = 0; CK.inc.forEach(function (x) { var a = num(x.amt); inc += a; if (x.kind === 'bt') bt += a; if (x.kind === 'back') back += a; });
+  var outBills = 0, outCards = 0, outMoves = 0, billRows = [];
+  CK.known.forEach(function (x) { if (!CK.paid[x.k]) return; if (x.card || x.cp) outCards += x.amt; else if (x.mv) outMoves += x.amt; else { outBills += x.amt; billRows.push(x); } });
+  var invest = 0, moveOut = 0;
+  CK.moves.forEach(function (mv) { var a = num(mv.amt), acct = byId(S.accounts, mv.to); if (!a) return; if (!acct) moveOut += a; else if (acct.kind === 'invest' || acct.kind === 'retire') { invest += a; moveOut += a; } });
+  CK.known.forEach(function (x) { if (CK.paid[x.k] && x.mv === 'invest') invest += x.amt; });
+  var cash = ckCash(), cards = ckCards();
+  var gap = prevCash == null ? null : r2(inc - outBills - outCards - outMoves - moveOut - (cash - prevCash));
+  var logged = (S.txns || []).filter(function (x) { return x.date >= CK.from && x.date <= CK.to; });
+  /* a bill you ticked above that your bank also logged as a purchase counts once */
+  var covered = {}; billRows.forEach(function (b) { var t = logged.filter(function (x) { return !covered[x.id] && x.src && x.src.indexOf('a:') === 0 && Math.abs(+x.amt - b.amt) <= Math.max(2, b.amt * 0.15) && Math.abs(daysBetween(x.date, b.date)) <= 4 && isBillTxn(x); })[0]; if (t) covered[t.id] = 1; });
+  var loggedCash = sumAmt(logged.filter(function (x) { return !covered[x.id] && x.src && x.src.indexOf('a:') === 0; })), loggedCards = sumAmt(logged.filter(function (x) { return x.src && x.src.indexOf('c:') === 0; }));
+  var cardSpend = prevCards == null ? null : r2(cards - prevCards + outCards - bt);
+  var unlogged = gap == null ? null : r2(gap - loggedCash), picks = CK.cats.length, ns = CK.cats.filter(function (c) { return CK_NS.indexOf(c) >= 0; }).length;
+  var notSpend = unlogged != null && unlogged > 0 && picks ? r2(unlogged * ns / picks) : 0;
+  return { inc: r2(inc), bt: r2(bt), back: r2(back), outBills: r2(outBills), outCards: r2(outCards), outMoves: r2(outMoves), invest: r2(invest), moveOut: r2(moveOut + outMoves), logged: logged, loggedCash: loggedCash, loggedCards: loggedCards, unlogged: unlogged, notSpend: notSpend, cash: cash, prevCash: prevCash, cards: cards, prevCards: prevCards, gap: gap, cardSpend: cardSpend,
+    total: r2(Math.max(0, Math.max(0, gap || 0) + Math.max(0, cardSpend || 0) - back - notSpend)) };
+};
+/* "Card payments" and "Transfers / savings" are choices for unexplained money, but not spending */
+var _ckPage20 = PAGES.checkin;
+PAGES.checkin = function () {
+  var h = _ckPage20.apply(this, arguments); if (!CK || CK.step !== 1) return h;
+  var chips = CK_NS.map(function (c) { return '<button class="chip' + (CK.cats.indexOf(c) >= 0 ? ' on' : '') + '" data-act="ckCat" data-a="' + esc(c) + '" aria-pressed="' + (CK.cats.indexOf(c) >= 0) + '">' + c + '</button>'; }).join('');
+  return h.replace('<div class="chips" id="ck_chips" style="margin-top:10px">', '<div class="chips" id="ck_chips" style="margin-top:10px">' + chips);
+};
+var _ckSave20 = ACT.ckSave;
+ACT.ckSave = function () {
+  var m = ckMath(), td = today(); _ckSave20.apply(this, arguments);
+  try {
+    var w = S.weeks.filter(function (x) { return !x.planned && x.app && ckDay(x) === td; })[0];
+    if (w) {
+      CK_NS.forEach(function (c) { if (w.cats) delete w.cats[c]; }); w.other = r2(Math.max(0, (w.other || 0) - m.bt - m.back)); w.invest = m.invest;
+      var spendCats = CK.cats.filter(function (c) { return CK_NS.indexOf(c) < 0; });
+      if (!spendCats.length && CK.cats.length) { w.gap = null; }
+      if (CK.doneLine) CK.doneLine = CK.doneLine.replace(/, mostly [^.]*\./, spendCats.length ? ', mostly ' + spendCats.slice(0, 2).join(' and ').toLowerCase() + '.' : '.');
+      save(true);
+    }
+  } catch (e) {}
+};
 
 /* ---------- update check: version.json next to the page says what's live ---------- */
 var UPD = { last: 0, shown: '' };
