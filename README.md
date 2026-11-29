@@ -87,3 +87,17 @@ Not tested against live services: the live Supabase project (until the first dep
 ## Changing it
 
 `index.html` is self-contained: CSS at the top, JavaScript at the bottom. Colors are tokens per theme (`data-pal`) and mode (`data-theme`). Chart colors are `--c1` and `--c2`.
+
+## Building
+
+The app's source is in `src/`. `index.html` is built from it, so never edit `index.html` by hand.
+
+1. Change files in `src/`.
+2. Bump `APP_VERSION` in `src/app1.js` and write the release note in `src/NOTE.txt`.
+3. Run `python3 build.py`, then commit `src/`, `index.html` and `version.json` together.
+
+The **Check** workflow runs on every push. It fails if `index.html` doesn't match `src/`, if the JavaScript or a server function has an error, or if something that looks like a secret key was committed.
+
+## Earlier copies of your data
+
+The database keeps a copy of each person's data at most every 12 hours, the newest 30 copies (about two weeks), and the same for shared Together spaces. To go back: Settings, Your data, Earlier copies. Going back keeps what was there as a copy too.

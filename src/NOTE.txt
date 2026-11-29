@@ -1,0 +1,1 @@
+Tally now keeps earlier copies of your data. If something ever goes wrong, Settings, Your data, Earlier copies takes you back

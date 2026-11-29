@@ -920,7 +920,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.11.29.1';
+var APP_VERSION = '2026.11.29.2';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -2611,7 +2611,7 @@ PAGES.settings = function () {
     textField('y_url', 'Web app URL', Sync.cfg.url, 'https://script.google.com/macros/s/…/exec') + textField('y_key', 'Key', Sync.cfg.key, 'The key your script printed', 'password') +
     '<div class="flex mt"><button class="tp-btn tp-sm" data-act="syncConnect">' + (Sync.on() ? 'Reconnect' : 'Connect') + '</button>' + (Sync.on() ? '<button class="tp-btn tp-ghost tp-sm" data-act="syncNow">Sync now</button><button class="tp-btn tp-ghost tp-sm" data-act="inboxTest">Test email reading</button><button class="tp-btn tp-ghost tp-sm" data-act="copyLink">Copy my connect link</button><button class="tp-btn tp-ghost tp-sm" data-act="syncOff">Disconnect</button>' : '') + '</div>' +
     '<p class="small muted mb0">Status: ' + esc({ off: 'not connected. Data is saved in this browser only.', ok: 'synced' + (META.lastSync ? ' ' + new Date(META.lastSync).toLocaleString() : ''), busy: 'syncing…', bad: Sync.msg || 'problem' }[Sync.status]) + '</p><div id="inboxOut"></div></details>';
-  h += '<div class="tp-sect"><span>Your data</span></div><div class="glass pad"><div class="flex"><button class="tp-btn tp-ghost tp-sm" data-act="export">Download a backup</button><label class="tp-btn tp-ghost tp-sm" style="cursor:pointer">Load a file<input type="file" id="importFile" accept=".json,application/json" style="display:none"></label>' +
+  h += '<div class="tp-sect"><span>Your data</span></div><div class="glass pad"><div class="flex"><button class="tp-btn tp-ghost tp-sm" data-act="export">Download a backup</button>' + (CLOUD.on() ? '<button class="tp-btn tp-ghost tp-sm" data-act="versions">Earlier copies</button>' : '') + '<label class="tp-btn tp-ghost tp-sm" style="cursor:pointer">Load a file<input type="file" id="importFile" accept=".json,application/json" style="display:none"></label>' +
     (S.profile.setupDone ? '<button class="tp-btn tp-ghost tp-sm" data-act="setupShow">Show the setup checklist</button>' : '') + '</div>' +
     '<p class="small muted">A backup is one file with everything. Loading a file replaces what’s here.' + (CLOUD.on() ? ' Erasing also signs this device out; your account keeps its copy.' : '') + '</p><button class="tp-btn tp-danger tp-sm" data-act="wipe" data-label="Erase everything on this device">Erase everything on this device</button></div>';
   return h;
@@ -5408,6 +5408,29 @@ ACT.ckSave = function () {
       save(true);
     }
   } catch (e) {}
+};
+
+/* ---------- earlier copies of your data (kept by the database, see migration 20261129230000) ---------- */
+var VERS = null;
+ACT.versions = function () {
+  if (!CLOUD.on()) { toast('Earlier copies need your account. Turn on sync in Settings first.'); return; }
+  VERS = null; sheet(sxHead('Earlier copies') + TP.loading('Getting your saved copies…'));
+  CLOUD.api('GET', '/rest/v1/doc_versions?select=id,saved_at&order=saved_at.desc&limit=30').then(function (rows) { VERS = rows || []; versPaint(); })
+    .catch(function (e) { sheet(sxHead('Earlier copies') + '<div class="tp-err">' + esc(e.message || 'Couldn’t load them') + '</div>'); });
+};
+function versPaint() {
+  sheet(sxHead('Earlier copies') + '<p class="small muted" style="margin-top:0">Tally keeps a copy of your data about twice a day, for about two weeks. Going back replaces what’s here with that copy. What’s here now is kept as a copy too, so you can undo it.</p>' +
+    (VERS.length ? '<div class="glass">' + VERS.map(function (v) { var d = new Date(v.saved_at); return '<div class="tp-row static"><span class="tp-t"><b>' + esc(dowDate(ymd(d))) + '</b><span>' + esc(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + ' · ' + esc(agoTxt(v.saved_at)) + '</span></span><button class="tp-btn tp-ghost tp-sm" data-act="versUse" data-id="' + v.id + '" data-label="Go back to this">Go back to this</button></div>'; }).join('') + '</div>'
+      : '<div class="glass"><div class="empty">No copies yet. The first one is saved the next time your data changes.</div></div>'));
+}
+ACT.versUse = function (d, el) {
+  armDelete(el, function () {
+    el.textContent = 'Loading…';
+    CLOUD.api('GET', '/rest/v1/doc_versions?select=state,saved_at&id=eq.' + encodeURIComponent(d.id)).then(function (rows) {
+      var o = rows && rows[0] && rows[0].state; if (!o || !Array.isArray(o.weeks) || !Array.isArray(o.snaps)) throw new Error('That copy looks empty');
+      S = normalize(o); closeSheet(); VIEW = 'home'; save(); toast('Back to your copy from ' + dowDate(ymd(new Date(rows[0].saved_at))) + '.');
+    }).catch(function (e) { el.textContent = 'Go back to this'; toast(e.message || 'Couldn’t load that copy'); });
+  });
 };
 
 /* ---------- update check: version.json next to the page says what's live ---------- */

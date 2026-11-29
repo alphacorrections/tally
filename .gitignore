@@ -2,3 +2,7 @@ kevin-*
 *.ics
 *-backup*.json
 tally-backup-*.json
+.env
+.env.*
+node_modules/
+__pycache__/

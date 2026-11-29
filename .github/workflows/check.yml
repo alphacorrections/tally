@@ -1,0 +1,46 @@
+name: Check
+
+# Runs on every push and pull request. Fails, and GitHub emails you, if:
+# - index.html was edited by hand or built from different source than src/
+# - the app's JavaScript or a server function has a syntax or type error
+# - something that looks like a secret key got committed (this repo is public)
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: index.html matches src/
+        run: python3 build.py --check
+
+      - name: App JavaScript parses
+        run: |
+          cat src/app1.js src/app2.js src/app3.js src/app4.js src/boot.js > /tmp/app.js
+          node --check /tmp/app.js
+          node --check sw.js
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+
+      - name: Server functions type-check
+        run: for f in supabase/functions/*/index.ts; do echo "$f"; deno check "$f" || exit 1; done
+
+      - name: No secrets committed
+        run: |
+          # Publishable keys are meant to be public; these patterns are the ones that must never be.
+          pat='sb_secret_[A-Za-z0-9_-]{10,}|sk-ant-[A-Za-z0-9_-]{10,}|service_role"?[[:space:]]*[:=][[:space:]]*"?eyJ|-----BEGIN [A-Z ]*PRIVATE KEY-----|https://[^/[:space:]"]+:[^@[:space:]"]+@[a-z0-9.-]*simplefin|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}'
+          if git ls-files -z | xargs -0 grep -nIE "$pat" -- 2>/dev/null; then
+            echo "::error::Something that looks like a secret is committed. Remove it, then rotate that key."
+            exit 1
+          fi
+          for f in $(git ls-files | grep -iE '(^|/)kevin-|tally-backup-.*\.json$|-backup.*\.json$|\.env$'); do echo "::error::Private file committed: $f"; exit 1; done
+          echo "No secrets found"
