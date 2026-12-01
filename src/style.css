@@ -917,3 +917,5 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .chgdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--hi);vertical-align:middle;margin-left:3px}
 .kvbtn{width:100%;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .chgrow{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
+.fctot{border-top:1px dashed var(--tp-line2);margin-top:4px;padding-top:6px}
+.fctot span{color:var(--tp-ink2)}
