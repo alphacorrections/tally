@@ -892,3 +892,18 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .top5 .ibtn svg{width:19px;height:19px}
 .top5 .who span,.top5 .who b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top5 .who b{font-size:23px}
+
+/* forecast week table */
+.fct{border-top:1px solid var(--tp-line2);font-variant-numeric:tabular-nums}
+.fch,.fcw>summary{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr 1fr;gap:6px;align-items:center;padding:9px 2px;font-size:13.5px}
+.fch{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--tp-ink2);padding-top:10px}
+.fch>*:not(:first-child),.fcw>summary>*:not(:first-child){text-align:right}
+.fcw{border-top:1px solid var(--tp-line2)}
+.fcw>summary{list-style:none;cursor:pointer}
+.fcw>summary::-webkit-details-marker{display:none}
+.fcw .fd{font-weight:600}
+.fcw .neg{color:var(--bad)}
+.fcw[open]>summary{background:var(--tp-card)}
+.fcl{padding:4px 2px 10px;font-size:13.5px}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--hi);text-decoration:underline;cursor:pointer}
+.fcl .kv b{white-space:nowrap}

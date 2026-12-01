@@ -468,9 +468,9 @@ function runwayCard() {
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest point <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
   h += lineChart('run', [{ name: 'Checking', color: 'var(--c1)', pts: r.pts.map(function (p) { return { t: +parseD(p.d), y: p.y }; }) }], { h: 170, ref: { y: fl, label: fl ? 'Cushion ' + moneyK(fl) : '$0' }, mark: { t: +parseD(low.d), y: low.y }, label: 'Projected checking balance for the next 30 days' });
   if (below) { var need = Math.ceil((fl - low.y) / 50) * 50; h += '<div class="solid" style="margin:12px 0 0">Move <b>' + money(need) + '</b> from savings by ' + shortDate(addDays(low.d, -2)) + ' and you stay ' + (fl ? 'above your cushion' : 'positive') + '.</div>'; }
-  var big = r.steps.filter(function (s) { return Math.abs(s.amt) >= 100; }).slice(0, 5);
-  if (big.length) h += '<div class="mt">' + big.map(function (s) { return '<div class="kv"><span>' + shortDate(s.d) + ' · ' + esc(s.label) + '</span><b class="' + (s.amt > 0 ? 'up' : '') + '">' + signed(s.amt) + '</b></div>'; }).join('') + '</div>';
-  h += '<div class="small muted" style="margin-top:8px">' + (r.daily ? 'Includes about ' + money(r.daily * 7) + ' a week of everyday spending from your check-ins.' : 'Everyday spending gets added after your first check-ins.') + (S.profile.pay && S.profile.pay.amt ? '' : ' Set your payday to include paychecks.') + '</div></div>';
+  h += runwayWeeks(r);
+  var why = { yours: 'the weekly number you set', bank: 'what left your checking in the last ' + (r.ddays >= 27 ? '4 weeks' : r.ddays + ' days') + ', per your bank (not bills, card payments or transfers)', checkins: 'your recent check-ins' }[r.dsrc];
+  h += '<div class="small muted" style="margin-top:10px">' + (r.daily ? 'Everyday spending: about <b>' + money(r.daily * 7) + '</b> a week, from ' + why + '. Card purchases show up when you pay the card. ' : 'Everyday spending isn’t included yet. ') + '<button class="linkbtn" data-act="fcSpend">' + (r.dsrc === 'yours' ? 'Change' : 'Set your own') + '</button>' + (S.profile.pay && S.profile.pay.amt ? '' : ' Set your payday to include paychecks.') + '</div></div>';
   return h;
 }
 
@@ -1306,3 +1306,17 @@ ACT.siVerify = function () {
 ACT.signOut = function (d, el) { armDelete(el, function () { CLOUD.signOut(); Sync.set('off'); toast('Signed out. Your data stays on this device until you erase it.'); rerender(); }); };
 
 ACT.wizLocal = function () { WIZ.step = 2; render(); };
+
+/* the 30-day forecast as a week-by-week table, like a spreadsheet: start, in, out, end; tap a week for its lines */
+function runwayWeeks(r) {
+  var days = r.days || [], rows = '';
+  for (var i = 1; i < days.length; i += 7) {
+    var a = days[i], b = days[Math.min(i + 6, days.length - 1)], start = days[i - 1].chk, steps = r.steps.filter(function (s) { return s.d >= a.d && s.d <= b.d; });
+    var inn = steps.reduce(function (t, s) { return t + (s.amt > 0 ? s.amt : 0); }, 0), n = daysBetween(a.d, b.d) + 1, spend = r2(r.daily * n), out = r2(start + inn - b.chk);
+    var lines = steps.map(function (s) { return '<div class="kv"><span>' + shortDate(s.d) + ' · ' + esc(s.label) + (s.paid ? ' <em class="muted">already paid</em>' : '') + '</span><b class="' + (s.amt > 0 ? 'up' : '') + '">' + (s.paid ? '<s>' + money(s.was) + '</s>' : signed(s.amt)) + '</b></div>'; }).join('') + (spend ? '<div class="kv"><span>Everyday spending, about</span><b>' + signed(-spend) + '</b></div>' : '');
+    rows += '<details class="fcw"><summary><span class="fd">' + shortDate(a.d) + '–' + (a.d.slice(0, 7) === b.d.slice(0, 7) ? parseD(b.d).getDate() : shortDate(b.d)) + '</span><span>' + moneyK(start) + '</span><span class="up">+' + moneyK(inn) + '</span><span>−' + moneyK(out) + '</span><b class="' + (b.chk < (r.floor || 0) ? 'neg' : '') + '">' + moneyK(b.chk) + '</b></summary><div class="fcl">' + (lines || '<p class="small muted">Nothing scheduled.</p>') + '</div></details>';
+  }
+  return rows ? '<div class="fct mt"><div class="fch"><span>Week</span><span>Start</span><span>In</span><span>Out</span><b>End</b></div>' + rows + '</div>' : '';
+}
+ACT.fcSpend = function () { var cur = +((S.profile.fc || {}).week) || ''; sheet(sxHead('Everyday spending in the forecast') + '<p class="muted small">What you expect to spend from checking each week, not counting bills and card payments. Leave it empty and Tally uses what your bank shows for the last 4 weeks.</p>' + moneyField('fc_week', 'Per week', cur) + '<div class="acts">' + (cur ? '<button class="tp-btn tp-ghost" data-act="fcSpendSave" data-a="clear">Use my bank’s number</button>' : '') + '<button class="tp-btn" data-act="fcSpendSave">Save</button></div>'); };
+ACT.fcSpendSave = function (d) { var v = d && d.a === 'clear' ? 0 : r2(num(val('fc_week'))); S.profile.fc = { week: v > 0 ? v : '' }; closeSheet(); save(); };

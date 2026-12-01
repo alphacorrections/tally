@@ -911,6 +911,21 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .top5 .who span,.top5 .who b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top5 .who b{font-size:23px}
 
+/* forecast week table */
+.fct{border-top:1px solid var(--tp-line2);font-variant-numeric:tabular-nums}
+.fch,.fcw>summary{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr 1fr;gap:6px;align-items:center;padding:9px 2px;font-size:13.5px}
+.fch{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--tp-ink2);padding-top:10px}
+.fch>*:not(:first-child),.fcw>summary>*:not(:first-child){text-align:right}
+.fcw{border-top:1px solid var(--tp-line2)}
+.fcw>summary{list-style:none;cursor:pointer}
+.fcw>summary::-webkit-details-marker{display:none}
+.fcw .fd{font-weight:600}
+.fcw .neg{color:var(--bad)}
+.fcw[open]>summary{background:var(--tp-card)}
+.fcl{padding:4px 2px 10px;font-size:13.5px}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--hi);text-decoration:underline;cursor:pointer}
+.fcl .kv b{white-space:nowrap}
+
 </style>
 </head>
 <body class="tp-page">
@@ -920,7 +935,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.11.29.2';
+var APP_VERSION = '2026.12.01.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -1150,11 +1165,11 @@ function eventsBetween(from, to) {
     });
     S.bills.forEach(function (bl) {
       if (bl.off || !bl.day || bl.freq === 'c') return;
-      if (bl.freq === 'y') { if (+bl.month === m + 1) out.push({ date: ymd(clampDay(y, m, +bl.day)), type: 'bill', title: bl.name + ' (yearly)', amt: +bl.amount || 0 }); }
-      else out.push({ date: ymd(clampDay(y, m, +bl.day)), type: 'bill', title: bl.name, amt: +bl.amount || 0, sub: bl.account });
+      if (bl.freq === 'y') { if (+bl.month === m + 1) out.push({ date: ymd(clampDay(y, m, +bl.day)), type: 'bill', title: bl.name + ' (yearly)', amt: +bl.amount || 0, bill: bl.id }); }
+      else out.push({ date: ymd(clampDay(y, m, +bl.day)), type: 'bill', title: bl.name, amt: +bl.amount || 0, sub: bl.account, bill: bl.id });
     });
   }
-  S.bills.forEach(function (bl) { if (bl.off || bl.freq !== 'c') return; customDates(bl, from, to).forEach(function (d) { out.push({ date: d, type: 'bill', title: bl.name, amt: +bl.amount || 0, sub: bl.account }); }); });
+  S.bills.forEach(function (bl) { if (bl.off || bl.freq !== 'c') return; customDates(bl, from, to).forEach(function (d) { out.push({ date: d, type: 'bill', title: bl.name, amt: +bl.amount || 0, sub: bl.account, bill: bl.id }); }); });
   /* other recurring income: same schedule options as bills */
   (S.incomes || []).forEach(function (x) {
     if (x.off) return; var mk = function (d) { return { date: d, type: 'inc', title: x.name, amt: +x.amount || 0, to: x.to || '', inc: x.id }; };
@@ -1601,11 +1616,34 @@ function cardDueInfo(e) {
 /* month the balance hits zero when paying a set amount each month (no new charges) */
 function payoffMonth(c) { var f = +c.fixedPay || 0, b = cardBal(c); if (!f || !b) return null; var n = Math.ceil(b / f); var nd = c.dueDay ? (function () { var t = parseD(today()), x = ymd(clampDay(t.getFullYear(), t.getMonth(), +c.dueDay)); return x < today() ? ymd(clampDay(t.getFullYear(), t.getMonth() + 1, +c.dueDay)) : x; })() : today(); var z = parseD(nd); z = new Date(z.getFullYear(), z.getMonth() + n - 1, 1); return { months: n, label: MON[z.getMonth()] + ' ' + z.getFullYear() }; }
 function cardDueAmt(e) { return cardDueInfo(e).amt; }
+/* a bill due soon that your bank already shows paid (up to 12 days early) */
+function billPaidAhead(e) {
+  if (!e || e.type !== 'bill' || !e.bill || typeof billCharge !== 'function') return false;
+  var b = S.bills.filter(function (x) { return x.id === e.bill; })[0], td = today(); if (!b || daysBetween(td, e.date) > 12) return false;
+  try { return !!billCharge(b, addDays(e.date, -12), td); } catch (x) { return false; }
+}
+/* everyday spending for the forecast: your own weekly number if you set one, else what left your
+   checking-type accounts in the last 4 weeks per your bank (not bills, card payments or transfers),
+   else your recent check-ins. Card purchases aren't here: they show up when you pay the card. */
+function fcDaily() {
+  var td = today(), mine = +((S.profile.fc || {}).week) || 0; if (mine > 0) return { daily: mine / 7, src: 'yours' };
+  var bf = typeof bankFrom === 'function' ? bankFrom() : null, cash = {}; S.accounts.forEach(function (a) { if (!a.closed && a.kind === 'spend') cash['a:' + a.id] = 1; });
+  var fed = Object.keys(cash).some(function (k) { return typeof bankFed === 'function' && bankFed(k); });
+  if (bf && fed && daysBetween(bf, td) >= 13) {
+    var from = addDays(td, -27) > bf ? addDays(td, -27) : bf, n = daysBetween(from, td) + 1;
+    var t = sumAmt((S.txns || []).filter(function (x) { return x.date >= from && x.date <= td && cash[x.src] && !isBillTxn(x); }));
+    return { daily: Math.max(0, t) / n, src: 'bank', days: n };
+  }
+  var aw = appWeeks().slice(-4).filter(function (w) { return w.spendCash != null; }).map(function (w) { return (+w.spendCash || 0) / (w.period ? Math.max(1, daysBetween(w.period.from, w.period.to) + 1) : 7); }).sort(function (a, b) { return a - b; });
+  if (!aw.length) return { daily: 0, src: '' };
+  var mid = aw.length % 2 ? aw[(aw.length - 1) / 2] : (aw[aw.length / 2 - 1] + aw[aw.length / 2]) / 2;
+  return { daily: mid, src: 'checkins' };
+}
 function dueBetween(from, to) {
   var t = 0, list = [];
   eventsBetween(from, to).forEach(function (e) {
     if (e.type === 'due') { var a = cardDueAmt(e); if (a > 0) { t += a; list.push({ e: e, amt: a }); } }
-    else if (e.type === 'bill' && e.amt && !billOnCard(e)) { t += e.amt; list.push({ e: e, amt: e.amt }); }
+    else if (e.type === 'bill' && e.amt && !billOnCard(e) && !billPaidAhead(e)) { t += e.amt; list.push({ e: e, amt: e.amt }); }
   });
   return { total: r2(t), list: list };
 }
@@ -1670,19 +1708,18 @@ function cardTypicalStmt(c) {
 function forecast(days) {
   var td = today(), chk = spendCash(), sav = 0;
   S.accounts.forEach(function (a) { if (!a.closed && a.kind === 'save') sav += acctBal(a.id); });
-  var aw = appWeeks().slice(-4).filter(function (w) { return w.spendCash != null; }), daily = 0;
-  if (aw.length) { var t = 0, n = 0; aw.forEach(function (w) { t += +w.spendCash || 0; n += w.period ? Math.max(1, daysBetween(w.period.from, w.period.to) + 1) : 7; }); daily = n ? t / n : 0; }
+  var fd = fcDaily(), daily = fd.daily;
   var gross = +(S.profile.pay || {}).amt || 0, pay = netPay(gross), auto = autoSaveOf(gross), plan = currentPlan(), weekly = plan ? +plan.save || 0 : 0;
   var end = addDays(td, days), paydays = paydaysBetween(addDays(td, 1), end), evs = eventsBetween(addDays(td, 1), end), firstDue = {};
   var out = [{ d: td, chk: r2(chk), sav: r2(sav), ev: [] }], steps = [], low = { d: td, y: r2(chk) }, ws = +S.profile.weekStart || 0;
   for (var i = 1; i <= days; i++) {
     var d = addDays(td, i), dc = -daily, dsv = 0, ev = [];
     if (paydays.indexOf(d) >= 0 && gross) { dc += pay; dsv += auto; steps.push({ d: d, label: auto ? 'Payday, after auto-save' : 'Payday', amt: pay }); ev.push({ type: 'pay', title: 'Payday', amt: pay }); }
-    if (weekly && parseD(d).getDay() === ws) { dc -= weekly; dsv += weekly; }
+    if (weekly && parseD(d).getDay() === ws) { dc -= weekly; dsv += weekly; steps.push({ d: d, label: 'To savings (your weekly plan)', amt: -weekly, save: true }); }
     evs.forEach(function (e) {
       if (e.date !== d) return;
       if (e.type === 'inc' && e.amt) { if (incToSpend(e)) dc += e.amt; else dsv += e.amt; steps.push({ d: d, label: e.title, amt: e.amt }); ev.push(e); return; }
-      if (e.type === 'bill' && e.amt) { if (!billOnCard(e)) { dc -= e.amt; steps.push({ d: d, label: e.title, amt: -e.amt }); } ev.push(e); }
+      if (e.type === 'bill' && e.amt) { if (billPaidAhead(e)) { steps.push({ d: d, label: e.title, amt: 0, paid: true, was: e.amt }); } else if (!billOnCard(e)) { dc -= e.amt; steps.push({ d: d, label: e.title, amt: -e.amt }); } ev.push(e); }
       else if (e.type === 'due') {
         var inf = cardDueInfo(e), a = inf.amt, est = inf.est;
         if (a) { dc -= a; steps.push({ d: d, label: e.title.replace(' payment due', ' payment'), amt: -a }); }
@@ -1693,11 +1730,11 @@ function forecast(days) {
     out.push({ d: d, chk: r2(chk), sav: r2(sav), ev: ev });
     if (i <= 30 && chk < low.y) low = { d: d, y: r2(chk) };
   }
-  return { days: out, steps: steps, low: low, daily: r2(daily), weekly: weekly, auto: auto };
+  return { days: out, steps: steps, low: low, daily: r2(daily), dsrc: fd.src, ddays: fd.days, weekly: weekly, auto: auto };
 }
 function runway(days) {
   var f = forecast(days || 30);
-  return { pts: f.days.map(function (x) { return { d: x.d, y: x.chk }; }), low: f.low, steps: f.steps.filter(function (s) { return s.d <= addDays(today(), days || 30); }), daily: f.daily, floor: floorOf('spend') };
+  return { pts: f.days.map(function (x) { return { d: x.d, y: x.chk }; }), days: f.days, low: f.low, steps: f.steps.filter(function (s) { return s.d <= addDays(today(), days || 30); }), daily: f.daily, dsrc: f.dsrc, ddays: f.ddays, floor: floorOf('spend') };
 }
 
 /* Tally v2 — pages, flows, actions, boot */
@@ -2170,9 +2207,9 @@ function runwayCard() {
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest point <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
   h += lineChart('run', [{ name: 'Checking', color: 'var(--c1)', pts: r.pts.map(function (p) { return { t: +parseD(p.d), y: p.y }; }) }], { h: 170, ref: { y: fl, label: fl ? 'Cushion ' + moneyK(fl) : '$0' }, mark: { t: +parseD(low.d), y: low.y }, label: 'Projected checking balance for the next 30 days' });
   if (below) { var need = Math.ceil((fl - low.y) / 50) * 50; h += '<div class="solid" style="margin:12px 0 0">Move <b>' + money(need) + '</b> from savings by ' + shortDate(addDays(low.d, -2)) + ' and you stay ' + (fl ? 'above your cushion' : 'positive') + '.</div>'; }
-  var big = r.steps.filter(function (s) { return Math.abs(s.amt) >= 100; }).slice(0, 5);
-  if (big.length) h += '<div class="mt">' + big.map(function (s) { return '<div class="kv"><span>' + shortDate(s.d) + ' · ' + esc(s.label) + '</span><b class="' + (s.amt > 0 ? 'up' : '') + '">' + signed(s.amt) + '</b></div>'; }).join('') + '</div>';
-  h += '<div class="small muted" style="margin-top:8px">' + (r.daily ? 'Includes about ' + money(r.daily * 7) + ' a week of everyday spending from your check-ins.' : 'Everyday spending gets added after your first check-ins.') + (S.profile.pay && S.profile.pay.amt ? '' : ' Set your payday to include paychecks.') + '</div></div>';
+  h += runwayWeeks(r);
+  var why = { yours: 'the weekly number you set', bank: 'what left your checking in the last ' + (r.ddays >= 27 ? '4 weeks' : r.ddays + ' days') + ', per your bank (not bills, card payments or transfers)', checkins: 'your recent check-ins' }[r.dsrc];
+  h += '<div class="small muted" style="margin-top:10px">' + (r.daily ? 'Everyday spending: about <b>' + money(r.daily * 7) + '</b> a week, from ' + why + '. Card purchases show up when you pay the card. ' : 'Everyday spending isn’t included yet. ') + '<button class="linkbtn" data-act="fcSpend">' + (r.dsrc === 'yours' ? 'Change' : 'Set your own') + '</button>' + (S.profile.pay && S.profile.pay.amt ? '' : ' Set your payday to include paychecks.') + '</div></div>';
   return h;
 }
 
@@ -3008,6 +3045,20 @@ ACT.siVerify = function () {
 ACT.signOut = function (d, el) { armDelete(el, function () { CLOUD.signOut(); Sync.set('off'); toast('Signed out. Your data stays on this device until you erase it.'); rerender(); }); };
 
 ACT.wizLocal = function () { WIZ.step = 2; render(); };
+
+/* the 30-day forecast as a week-by-week table, like a spreadsheet: start, in, out, end; tap a week for its lines */
+function runwayWeeks(r) {
+  var days = r.days || [], rows = '';
+  for (var i = 1; i < days.length; i += 7) {
+    var a = days[i], b = days[Math.min(i + 6, days.length - 1)], start = days[i - 1].chk, steps = r.steps.filter(function (s) { return s.d >= a.d && s.d <= b.d; });
+    var inn = steps.reduce(function (t, s) { return t + (s.amt > 0 ? s.amt : 0); }, 0), n = daysBetween(a.d, b.d) + 1, spend = r2(r.daily * n), out = r2(start + inn - b.chk);
+    var lines = steps.map(function (s) { return '<div class="kv"><span>' + shortDate(s.d) + ' · ' + esc(s.label) + (s.paid ? ' <em class="muted">already paid</em>' : '') + '</span><b class="' + (s.amt > 0 ? 'up' : '') + '">' + (s.paid ? '<s>' + money(s.was) + '</s>' : signed(s.amt)) + '</b></div>'; }).join('') + (spend ? '<div class="kv"><span>Everyday spending, about</span><b>' + signed(-spend) + '</b></div>' : '');
+    rows += '<details class="fcw"><summary><span class="fd">' + shortDate(a.d) + '–' + (a.d.slice(0, 7) === b.d.slice(0, 7) ? parseD(b.d).getDate() : shortDate(b.d)) + '</span><span>' + moneyK(start) + '</span><span class="up">+' + moneyK(inn) + '</span><span>−' + moneyK(out) + '</span><b class="' + (b.chk < (r.floor || 0) ? 'neg' : '') + '">' + moneyK(b.chk) + '</b></summary><div class="fcl">' + (lines || '<p class="small muted">Nothing scheduled.</p>') + '</div></details>';
+  }
+  return rows ? '<div class="fct mt"><div class="fch"><span>Week</span><span>Start</span><span>In</span><span>Out</span><b>End</b></div>' + rows + '</div>' : '';
+}
+ACT.fcSpend = function () { var cur = +((S.profile.fc || {}).week) || ''; sheet(sxHead('Everyday spending in the forecast') + '<p class="muted small">What you expect to spend from checking each week, not counting bills and card payments. Leave it empty and Tally uses what your bank shows for the last 4 weeks.</p>' + moneyField('fc_week', 'Per week', cur) + '<div class="acts">' + (cur ? '<button class="tp-btn tp-ghost" data-act="fcSpendSave" data-a="clear">Use my bank’s number</button>' : '') + '<button class="tp-btn" data-act="fcSpendSave">Save</button></div>'); };
+ACT.fcSpendSave = function (d) { var v = d && d.a === 'clear' ? 0 : r2(num(val('fc_week'))); S.profile.fc = { week: v > 0 ? v : '' }; closeSheet(); save(); };
 
 /* Tally — Together: a shared space for two people (shared bills, who paid, paybacks, shared goals).
    With accounts: a row in "spaces" that only its two members can read; saves merge on the server.
