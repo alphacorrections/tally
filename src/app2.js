@@ -583,7 +583,7 @@ function billDotTap(d) {
 PAGES.bills = function () {
   var td = today(), h = topBar('Bills', 'What leaves every month');
   var mo = S.bills.filter(function (b) { return b.freq !== 'y' && b.freq !== 'c'; }), yr = S.bills.filter(function (b) { return b.freq === 'y' || b.freq === 'c'; });
-  var tm = mo.reduce(function (t, b) { return t + (b.off ? 0 : +b.amount || 0); }, 0), ty = yr.reduce(function (t, b) { return t + (b.off ? 0 : billMonthly(b) * 12); }, 0);
+  var tm = mo.reduce(function (t, b) { return t + (billNow(b) ? billAmtOn(b, td) : 0); }, 0), ty = yr.reduce(function (t, b) { return t + (billNow(b) ? billMonthly({ amount: billAmtOn(b, td), freq: b.freq, n: b.n, unit: b.unit }) * 12 : 0); }, 0);
   var p = S.profile.pay || {}, monthlyPay = p.amt ? (+p.amt) * (+p.every === 15 ? 2 : +p.every === 30 ? 1 : 30.44 / (+p.every || 7)) : 0;
   var dnow = parseD(td), dim = new Date(dnow.getFullYear(), dnow.getMonth() + 1, 0).getDate();
   h += '<div class="glass hero tp-rise"><div class="flex" style="justify-content:space-between;align-items:baseline"><span class="label">Each month</span><span class="disp" style="font-size:32px;font-weight:700" data-count="' + r2(tm + ty / 12) + '">' + money(tm + ty / 12) + '</span></div>' +
@@ -1121,16 +1121,21 @@ var ACT = {
       '<div id="bl_fixed"' + (b.freq === 'c' ? ' hidden' : '') + '><label class="tp-label">Due on day</label>' + dayGrid('bl_day', b.day) + '<div id="bl_yr"' + (b.freq === 'y' ? '' : ' hidden') + '><label class="tp-label" for="bl_month">Month</label><select class="tp-input" id="bl_month"><option value="">—</option>' + MONTHS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (+b.month === i + 1 ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></div></div>' +
       '<div id="bl_custom"' + (b.freq === 'c' ? '' : ' hidden') + '><div class="fgrid"><div><label class="tp-label" for="bl_n">Every</label><select class="tp-input" id="bl_n">' + [1, 2, 3, 4, 5, 6, 8, 10, 12].map(function (x) { return '<option value="' + x + '"' + (+(b.n || 6) === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div><div><label class="tp-label">&nbsp;</label>' + seg('bl_unit', [['w', 'Weeks'], ['m', 'Months']], b.unit || 'w') + '</div></div>' + textField('bl_next', 'Next due date', b.next || '', '', 'date') + '</div>' +
       '<div class="fgrid">' + paidFromField('bl_acct', b.account) + '</div>' +
+      billChangeBox(b) +
       '<label class="tp-opt mt"><input type="checkbox" id="bl_off" ' + (b.off ? 'checked' : '') + '><span><b>Paused</b><span>Keeps it on the list but out of totals and plans.</span></span></label><div id="bl_err"></div>' +
       '<div class="acts">' + (b.id ? '<button class="tp-btn tp-danger" data-act="billDel" data-id="' + b.id + '" data-label="Delete">Delete</button>' : '') + '<button class="tp-btn" data-act="billSave">Save</button></div>');
   },
   billSave: function () {
     var name = val('bl_name').trim(); if (!name) { document.getElementById('bl_err').innerHTML = '<div class="tp-err">Give the bill a name.</div>'; return; }
     if (val('bl_freq') === 'c' && !val('bl_next')) { document.getElementById('bl_err').innerHTML = '<div class="tp-err">Pick the next due date.</div>'; return; }
+    if (val('bl_start') && val('bl_end') && val('bl_end') < val('bl_start')) { document.getElementById('bl_err').innerHTML = '<div class="tp-err">The last payment can’t be before it starts.</div>'; return; }
     var b = byId(S.bills, val('bl_id')); if (!b) { b = { id: uid() }; S.bills.push(b); }
     b.name = name; b.amount = r2(num(val('bl_amt'))); b.freq = val('bl_freq') || 'm';
     if (b.freq === 'c') { b.n = +val('bl_n') || 1; b.unit = val('bl_unit') || 'w'; b.next = val('bl_next'); b.day = ''; b.month = ''; }
     else { b.day = +val('bl_day') || ''; b.month = b.freq === 'y' ? +val('bl_month') || '' : ''; delete b.n; delete b.unit; delete b.next; } b.account = val('bl_acct'); b.off = checked('bl_off');
+    b.start = val('bl_start') || ''; b.end = val('bl_end') || ''; if (!b.start) delete b.start; if (!b.end) delete b.end;
+    var chg = []; $all('#bl_chg .chgrow').forEach(function (r) { var d = r.querySelector('[data-chg-d]').value, a = r.querySelector('[data-chg-a]').value; if (/^\d{4}-\d\d-\d\d$/.test(d) && String(a).trim() !== '') chg.push({ from: d, amount: r2(num(a)) }); });
+    chg.sort(function (x, y) { return x.from < y.from ? -1 : 1; }); if (chg.length) b.changes = chg; else delete b.changes;
     closeSheet(); render._keep = true; save();
   },
   incEdit: function (d) {
@@ -1320,3 +1325,17 @@ function runwayWeeks(r) {
 }
 ACT.fcSpend = function () { var cur = +((S.profile.fc || {}).week) || ''; sheet(sxHead('Everyday spending in the forecast') + '<p class="muted small">What you expect to spend from checking each week, not counting bills and card payments. Leave it empty and Tally uses what your bank shows for the last 4 weeks.</p>' + moneyField('fc_week', 'Per week', cur) + '<div class="acts">' + (cur ? '<button class="tp-btn tp-ghost" data-act="fcSpendSave" data-a="clear">Use my bank’s number</button>' : '') + '<button class="tp-btn" data-act="fcSpendSave">Save</button></div>'); };
 ACT.fcSpendSave = function (d) { var v = d && d.a === 'clear' ? 0 : r2(num(val('fc_week'))); S.profile.fc = { week: v > 0 ? v : '' }; closeSheet(); save(); };
+
+/* ---------- bills that change: the "Changes ahead" part of a bill ---------- */
+function chgRow(c) { return '<div class="chgrow"><input class="tp-input" type="date" data-chg-d value="' + esc((c && c.from) || '') + '" aria-label="From this date"><div class="money"><input class="tp-input" data-chg-a inputmode="decimal" value="' + esc(c && c.amount != null ? c.amount : '') + '" placeholder="New amount" aria-label="New amount"></div><button type="button" class="ibtn" data-act="blChgDel" aria-label="Remove this change">' + TP.svg('close') + '</button></div>'; }
+function billChangeBox(b) {
+  var any = b.start || b.end || (b.changes || []).length;
+  return '<details class="morebox mt"' + (any ? ' open' : '') + '><summary><span>Changes ahead' + (any ? ' · set' : '') + '</span>' + TP.svg('chev') + '</summary><div class="morein">' +
+    '<p class="small muted" style="margin-top:0">Know a bill is changing? Set it here and the calendar, forecast and month-by-month view follow it.</p>' +
+    '<div class="fgrid">' + textField('bl_start', 'Starts on', b.start || '', '', 'date') + textField('bl_end', 'Last payment', b.end || '', '', 'date') + '</div>' +
+    '<p class="small muted">Leave both empty for a bill that’s already going. Cancelling? Set the date of the last charge.</p>' +
+    '<label class="tp-label">Amount changes</label><div id="bl_chg">' + billChanges(b).map(chgRow).join('') + '</div>' +
+    '<button type="button" class="pillbtn sm" data-act="blChgAdd">+ New amount from a date</button></div></details>';
+}
+ACT.blChgAdd = function () { var box = document.getElementById('bl_chg'); if (!box) return; box.insertAdjacentHTML('beforeend', chgRow(null)); var r = box.lastElementChild, i = r && r.querySelector('[data-chg-d]'); if (i) i.focus(); };
+ACT.blChgDel = function (d, el) { var r = el.closest('.chgrow'); if (r) r.remove(); };

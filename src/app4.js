@@ -197,7 +197,7 @@ function aiContext() {
     lowestCheckingNext30Days: low ? { amount: low.y, date: low.d } : null,
     accounts: S.accounts.filter(function (a) { return !a.closed; }).map(function (a) { return { name: a.name, type: { spend: 'checking/spending', save: 'savings', invest: 'investing', retire: 'retirement', loan: 'loan (balance is the amount still owed)' }[a.kind] || a.kind, balance: acctBal(a.id), cushion: +a.floor || 0 }; }),
     cards: S.cards.filter(function (c) { return !c.off; }).map(function (c) { return { name: c.name, balance: cardBal(c), limit: +c.limit || 'none', statementClosesDay: c.stmtDay || '', dueDay: c.dueDay || '', earns: c.perk || '', fixedMonthlyPayment: +c.fixedPay || 0 }; }),
-    bills: S.bills.map(function (b) { return { name: b.name, amount: +b.amount, every: billEveryLabel(b), day: b.day || b.next || '', paidFrom: b.account || '', paused: !!b.off }; }),
+    bills: S.bills.map(function (b) { return { name: b.name, amount: billAmtOn(b, today()), every: billEveryLabel(b), day: b.day || b.next || '', paidFrom: b.account || '', paused: !!b.off, starts: b.start || undefined, lastPayment: b.end || undefined, amountChanges: billChanges(b).length ? billChanges(b) : undefined }; }),
     goals: S.goals.map(function (g) { return { name: g.name, type: g.kind, target: +g.target, progress: g.kind === 'payoff' ? { stillOwed: goalOwed(g) } : { saved: goalNow(g) }, targetDate: g.due || '', setMonthly: +g.monthly || 0, summary: goalLine(g) }; }),
     recurringCharges: recurring().map(function (r) { return { name: r.name, amount: r.amt, every: r.F.label, next: r.next, perYear: Math.round(r.perMo * 12), inBills: !!r.bill, paidWith: srcName(r.src) }; }),
     tallyNoticed: smartItems().slice(0, 12).map(function (i) { return i.title + '. ' + i.text; }),
@@ -485,14 +485,14 @@ function billDoubles() {
   return out;
 }
 function billsBody(td, ty) {
-  var act = S.bills.filter(function (b) { return !b.off; }), paused = S.bills.filter(function (b) { return b.off; }), dn = parseD(td), h = '';
-  var rows = act.map(function (b) { return { b: b, i: billInfo(b, td) }; });
+  var act = S.bills.filter(function (b) { return !b.off && !(b.end && b.end < td); }), paused = S.bills.filter(function (b) { return b.off || (b.end && b.end < td); }), dn = parseD(td), h = '';
+  var rows = act.map(function (b) { if (b.start && b.start > td) { var f = eventsBetween(b.start, addDays(b.start, 400)).filter(function (e) { return e.bill === b.id; })[0]; return { b: b, i: { d: f ? f.date : b.start, st: 'future' } }; } return { b: b, i: billInfo(b, td) }; });
   var sets = { all: rows, due: rows.filter(function (r) { return r.i.st === 'due'; }), paid: rows.filter(function (r) { return r.i.st === 'paid' || r.i.st === 'past'; }), other: rows.filter(function (r) { return r.i.st === 'other'; }), paused: paused.map(function (b) { return { b: b, i: billInfo(b, td) }; }) };
   if (!sets[BILLV] || (BILLV === 'paused' && !paused.length)) BILLV = 'all';
   var dbl = billDoubles();
   if (dbl.length) h += '<div class="solid dblcard"><b>' + dbl.length + ' possible double' + (dbl.length > 1 ? 's' : '') + '</b><div class="muted" style="margin:2px 0 8px">The same bill, once typed by you and once found by Tally in your bank charges. Merging keeps your name for it and uses the real amount and date from your bank.</div>' +
     dbl.map(function (p) { return '<div class="dblrow"><div><b>' + esc(p.a.name) + '</b> ' + (p.a.amount ? money(+p.a.amount, 1) : '') + ' <span class="muted">you added</span><br><b>' + esc(p.b.name) + '</b> ' + money(+p.b.amount || 0, 1) + ' <span class="muted">found by Tally</span></div><div class="flex" style="gap:6px;flex-wrap:nowrap"><button class="tp-btn tp-sm" data-act="billMerge" data-a="' + p.a.id + '" data-b="' + p.b.id + '">Merge</button><button class="pillbtn sm" data-act="billNotDup" data-a="' + p.a.id + '" data-b="' + p.b.id + '">Not the same</button></div></div>'; }).join('') + '</div>';
-  var tabs = [['all', 'All'], ['due', 'Still due'], ['paid', 'Paid this month'], ['other', 'Not monthly']]; if (paused.length) tabs.push(['paused', 'Paused']);
+  var tabs = [['all', 'All'], ['due', 'Still due'], ['paid', 'Paid this month'], ['other', 'Not monthly']]; if (paused.length) tabs.push(['paused', 'Paused or ended']);
   h += '<div class="chips billchips" role="tablist">' + tabs.map(function (t) { return '<button class="chip' + (BILLV === t[0] ? ' on' : '') + '" role="tab" aria-selected="' + (BILLV === t[0]) + '" data-act="billView" data-a="' + t[0] + '">' + t[1] + ' <em>' + sets[t[0]].length + '</em></button>'; }).join('') + '</div>';
   var list = sets[BILLV].slice().sort(function (p, q) { var x = p.i.d || '9999', y = q.i.d || '9999'; return x < y ? -1 : x > y ? 1 : String(p.b.name).localeCompare(String(q.b.name)); });
   var total = list.reduce(function (t, r) { return t + (r.i.st === 'other' ? 0 : +r.b.amount || 0); }, 0);
@@ -505,8 +505,10 @@ function billsBody(td, ty) {
     else if (i.st === 'past') st = '<span class="bst">Due date passed</span>';
     else if (i.st === 'due') { var n = i.d ? daysBetween(td, i.d) : null; st = i.nodate ? '<span class="bst warn">No due day set</span>' : '<span class="bst">' + (n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : 'Due in ' + n + ' days') + '</span>'; }
     else st = '<span class="bst">' + esc(b.freq === 'c' ? billEveryLabel(b) + (b.next ? '' : ' · pick the next date') : b.month ? 'Yearly' : 'Yearly · pick the month') + (i.d ? ' · ' + money(billMonthly(b)) + '/mo set aside' : '') + '</span>';
+    if (b.start && b.start > td) st = '<span class="bst">Starts ' + shortDate(b.start) + '</span>'; else if (b.end && b.end < td) st = '<span class="bst">Ended ' + shortDate(b.end) + '</span>';
+    var nx = billNext(b, td); if (nx) st += '<span class="bst warn">' + esc(nx) + '</span>';
     var src = billDetected(b) ? '<span class="srct bank"><i class="bkdot"></i>Found by Tally</span>' : '<span class="srct you">' + TP.svg('pencil') + 'You added</span>';
-    return '<button class="tp-row billrow' + (i.st === 'paid' || i.st === 'past' ? ' done' : '') + '" data-act="billEdit" data-id="' + b.id + '">' + (i.d ? dateBox(i.d) : '<span class="datebox"><b>?</b>Set</span>') + '<span class="tp-t"><b>' + esc(b.name) + '</b><span class="bl">' + st + '</span><span class="bl">' + src + (b.account ? ' · ' + esc(b.account) : '') + '</span></span><span class="amt">' + (b.amount ? money(+b.amount) : '—') + '</span></button>';
+    return '<button class="tp-row billrow' + (i.st === 'paid' || i.st === 'past' ? ' done' : '') + '" data-act="billEdit" data-id="' + b.id + '">' + (i.d ? dateBox(i.d) : '<span class="datebox"><b>?</b>Set</span>') + '<span class="tp-t"><b>' + esc(b.name) + '</b><span class="bl">' + st + '</span><span class="bl">' + src + (b.account ? ' · ' + esc(b.account) : '') + '</span></span><span class="amt">' + (billAmtOn(b, b.start && b.start > td ? b.start : td) ? money(billAmtOn(b, b.start && b.start > td ? b.start : td)) : '—') + '</span></button>';
   }).join('') : '<div class="empty">' + empty + '</div>') + '</div>';
   if (BILLV === 'paid' && list.some(function (r) { return r.i.st === 'past'; })) h += '<p class="small muted">“Charged” means Tally saw it in your bank or card purchases this month. “Due date passed” means the day has gone by and no matching charge has shown up yet.</p>';
   return h;
@@ -1739,4 +1741,68 @@ ACT.versUse = function (d, el) {
       S = normalize(o); closeSheet(); VIEW = 'home'; save(); toast('Back to your copy from ' + dowDate(ymd(new Date(rows[0].saved_at))) + '.');
     }).catch(function (e) { el.textContent = 'Go back to this'; toast(e.message || 'Couldn’t load that copy'); });
   });
+};
+
+/* ---------- bills over time: what's changing, and month by month or week by week ---------- */
+function billNext(b, td) { var c = billChanges(b).filter(function (x) { return x.from > td; })[0], out = []; if (c) out.push(money(+c.amount) + ' from ' + shortDate(c.from)); if (b.end && b.end >= td) out.push('Last payment ' + shortDate(b.end)); return out.join(' · '); }
+function billFind(name) {
+  var n = String(name || '').toLowerCase().trim(); if (!n) return null; var live = S.bills.filter(function (b) { return !b.off; });
+  return live.filter(function (b) { return String(b.name).toLowerCase() === n; })[0] || live.filter(function (b) { var bn = String(b.name).toLowerCase(); return bn.indexOf(n) >= 0 || n.indexOf(bn) >= 0; })[0] || live.filter(function (b) { var w = n.split(/[^a-z0-9]+/).filter(function (x) { return x.length >= 4; }); return w.some(function (x) { return String(b.name).toLowerCase().indexOf(x) >= 0; }); })[0] || null;
+}
+function billsAhead(td, until) {
+  var out = [];
+  S.bills.forEach(function (b) {
+    if (b.off) return; var before = billAmtOn(b, addDays(td, -1));
+    if (b.start && b.start > td && b.start <= until) out.push({ d: b.start, t: b.name + ' starts', s: money(billAmtOn(b, b.start)) + (b.freq === 'y' ? ' a year' : b.freq === 'c' ? ' ' + billEveryLabel(b).toLowerCase() : ' a month'), diff: billMonthly({ amount: billAmtOn(b, b.start), freq: b.freq, n: b.n, unit: b.unit }), b: b });
+    billChanges(b).forEach(function (c) { if (c.from > td && c.from <= until) { var old = billAmtOn(b, addDays(c.from, -1)); out.push({ d: c.from, t: b.name + ': ' + money(old) + ' → ' + money(+c.amount), s: 'from ' + shortDate(c.from), diff: billMonthly({ amount: +c.amount - old, freq: b.freq, n: b.n, unit: b.unit }), b: b }); } });
+    if (b.end && b.end >= td && b.end <= until) out.push({ d: b.end, t: b.name + ' ends', s: 'last payment ' + shortDate(b.end), diff: -billMonthly({ amount: billAmtOn(b, b.end), freq: b.freq, n: b.n, unit: b.unit }), b: b, end: true });
+  });
+  return out.sort(function (x, y) { return x.d < y.d ? -1 : 1; });
+}
+var PLANV = 'm';
+function billPlanner() {
+  if (!S.bills.length) return '';
+  var td = today(), periods = [], p = S.profile.pay || {}, pay = netPay(p.amt);
+  if (PLANV === 'w') { for (var i = 0; i < 12; i++) { var a = addDays(td, i * 7); periods.push({ from: a, to: addDays(a, 6), label: shortDate(a) }); } }
+  else { var d0 = parseD(td); for (var j = 0; j < 12; j++) { var ms = ymd(new Date(d0.getFullYear(), d0.getMonth() + j, 1)), me = monthEnd(ms); periods.push({ from: j ? ms : td, to: me, label: MON[parseD(ms).getMonth()] + (parseD(ms).getMonth() === 0 || j === 0 ? ' ’' + String(parseD(ms).getFullYear()).slice(2) : ''), part: j === 0 }); } }
+  var ahead = billsAhead(td, periods[periods.length - 1].to);
+  periods.forEach(function (q) {
+    var ev = eventsBetween(q.from, q.to); q.bills = ev.filter(function (e) { return e.type === 'bill' && e.amt; });
+    q.billT = r2(q.bills.reduce(function (t, e) { return t + e.amt; }, 0));
+    q.inT = r2(paydaysBetween(q.from, q.to).length * pay + ev.filter(function (e) { return e.type === 'inc' && e.amt && incToSpend(e); }).reduce(function (t, e) { return t + e.amt; }, 0));
+    q.left = r2(q.inT - q.billT); q.chg = ahead.filter(function (c) { return c.d >= q.from && c.d <= q.to; });
+  });
+  var mx = Math.max.apply(null, periods.map(function (q) { return q.billT; }).concat([1]));
+  var h = '<div class="tp-sect"><span>' + (PLANV === 'w' ? 'Week by week' : 'Month by month') + '</span><span class="sp"></span>' + '<span class="seg" style="flex:none"><button type="button" data-act="planView" data-a="m" class="' + (PLANV === 'm' ? 'on' : '') + '">Months</button><button type="button" data-act="planView" data-a="w" class="' + (PLANV === 'w' ? 'on' : '') + '">Weeks</button></span></div><div class="glass pad">';
+  if (ahead.length) h += '<div class="small muted" style="margin-bottom:6px">Changes ahead</div>' + ahead.map(function (c) { return '<button class="kv kvbtn" data-act="billEdit" data-id="' + c.b.id + '"><span>' + shortDate(c.d) + ' · ' + esc(c.t) + '</span><b class="' + (c.diff < 0 ? 'up' : '') + '">' + (c.diff ? (c.diff < 0 ? '−' : '+') + money(Math.abs(c.diff)) + '/mo' : '') + '</b></button>'; }).join('');
+  else h += '<p class="small muted" style="margin-top:0">Know a bill is changing, starting or ending? Open it and use <b>Changes ahead</b>, or tell Ask Tally. It shows up here.</p>';
+  h += '<div class="pbars" role="img" aria-label="Bills per ' + (PLANV === 'w' ? 'week' : 'month') + ' ahead">' + periods.map(function (q) { return '<span class="pb' + (q.chg.length ? ' chg' : '') + '"><i style="height:' + Math.max(3, q.billT / mx * 100).toFixed(1) + '%"></i><em>' + esc(q.label.replace(/ ’\d\d$/, '')) + '</em></span>'; }).join('') + '</div>';
+  h += '<div class="fct"><div class="fch"><span>' + (PLANV === 'w' ? 'Week of' : 'Month') + '</span><span>In</span><span>Bills</span><span></span><b>Left</b></div>' + periods.map(function (q) {
+    var lines = q.chg.map(function (c) { return '<div class="kv"><span><b>' + shortDate(c.d) + ' · ' + esc(c.t) + '</b></span><b>' + (c.diff ? (c.diff < 0 ? '−' : '+') + money(Math.abs(c.diff)) + '/mo' : '') + '</b></div>'; }).join('') + q.bills.map(function (e) { return '<div class="kv"><span>' + shortDate(e.date) + ' · ' + esc(e.title) + (billOnCard(e) ? ' <em class="muted">on ' + esc(e.sub) + '</em>' : '') + '</span><b>' + money(e.amt) + '</b></div>'; }).join('');
+    return '<details class="fcw"><summary><span class="fd">' + esc(q.label) + (q.part ? ' <em class="muted">rest</em>' : '') + (q.chg.length ? ' <i class="chgdot" title="A bill changes"></i>' : '') + '</span><span class="up">+' + moneyK(q.inT) + '</span><span>−' + moneyK(q.billT) + '</span><span></span><b class="' + (q.left < 0 ? 'neg' : '') + '">' + moneyK(q.left) + '</b></summary><div class="fcl">' + (lines || '<p class="small muted">No bills.</p>') + '</div></details>';
+  }).join('') + '</div>';
+  h += '<p class="small muted mb0" style="margin-top:8px">In is your paychecks after auto-save plus other income. Left is before everyday spending and card purchases. Tap a ' + (PLANV === 'w' ? 'week' : 'month') + ' for its bills.</p></div>';
+  return h;
+}
+ACT.planView = function (d) { PLANV = d.a === 'w' ? 'w' : 'm'; render._keep = true; render(); };
+var _bills21 = PAGES.bills;
+PAGES.bills = function () { var h = _bills21.apply(this, arguments), pl = billPlanner(); if (!pl) return h; var at = h.indexOf('<div class="tp-sect"><span>Your bills</span>'); return at >= 0 ? h.slice(0, at) + pl + h.slice(at) : h + pl; };
+/* Ask Tally can change, start and end bills */
+var _askLabel21 = askActLabel;
+askActLabel = function (a) {
+  if (a.type === 'change_bill') { var b = billFind(a.name); return b && /^\d{4}-\d\d-\d\d$/.test(a.from || '') ? 'Change ' + b.name + ' to ' + money(num(a.amount)) + ' from ' + shortDate(a.from) : ''; }
+  if (a.type === 'end_bill') { var b2 = billFind(a.name); return b2 && /^\d{4}-\d\d-\d\d$/.test(a.last || '') ? 'End ' + b2.name + ' after ' + shortDate(a.last) : ''; }
+  var l = _askLabel21(a); if (a.type === 'add_bill' && l && /^\d{4}-\d\d-\d\d$/.test(a.start || '')) l += ', starting ' + shortDate(a.start); return l;
+};
+var _askDo21 = ACT.askDo;
+ACT.askDo = function (d) {
+  var m = CHAT.msgs[+d.i], a = m && m.actions && m.actions[+d.k]; if (!a || a.done) return;
+  if (a.type === 'change_bill' || a.type === 'end_bill') {
+    var b = billFind(a.name); if (!b) { toast('Couldn’t find a bill called ' + a.name + '.'); return; }
+    if (a.type === 'change_bill') { if (!/^\d{4}-\d\d-\d\d$/.test(a.from || '')) return; b.changes = billChanges(b).filter(function (c) { return c.from !== a.from; }).concat([{ from: a.from, amount: r2(num(a.amount)) }]).sort(function (x, y) { return x.from < y.from ? -1 : 1; }); }
+    else { if (!/^\d{4}-\d\d-\d\d$/.test(a.last || '')) return; b.end = a.last; }
+    a.done = true; chatKeep(); save(true); askPaint(); toast('Done. ' + b.name + ' is updated.'); return;
+  }
+  if (a.type === 'add_bill' && /^\d{4}-\d\d-\d\d$/.test(a.start || '')) { var n0 = S.bills.length, r = _askDo21.apply(this, arguments); if (S.bills.length > n0) { S.bills[S.bills.length - 1].start = a.start; save(true); } return r; }
+  return _askDo21.apply(this, arguments);
 };

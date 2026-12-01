@@ -1,1 +1,1 @@
-Tally only points out your paychecks when they come in under your payday setting
+Bills can change ahead of time: set a start, a last payment, or a new amount from a date. See bills month by month or week by week

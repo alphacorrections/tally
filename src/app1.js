@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.01.2';
+var APP_VERSION = '2026.12.01.3';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -175,7 +175,13 @@ function flows(from, to) {
   return f;
 }
 function billMonthly(b) { var a = +b.amount || 0, n = Math.max(1, +b.n || 1); if (b.freq === 'y') return a / 12; if (b.freq === 'c') return b.unit === 'w' ? a * 52 / 12 / n : a / n; return a; }
-function monthlyBills() { var t = 0; S.bills.forEach(function (b) { if (!b.off) t += billMonthly(b); }); return r2(t); }
+/* bills can change: start on a date, stop after a last payment, or change amount from a date on */
+function billById(id) { for (var i = 0; i < S.bills.length; i++) if (S.bills[i].id === id) return S.bills[i]; return null; }
+function billChanges(b) { return (b.changes || []).filter(function (c) { return c && /^\d{4}-\d\d-\d\d$/.test(c.from || ''); }).sort(function (x, y) { return x.from < y.from ? -1 : x.from > y.from ? 1 : 0; }); }
+function billAmtOn(b, d) { var a = +b.amount || 0; billChanges(b).forEach(function (c) { if (c.from <= d) a = +c.amount || 0; }); return a; }
+function billLive(b, d) { return (!b.start || d >= b.start) && (!b.end || d <= b.end); }
+function billNow(b) { var td = today(); return !b.off && billLive(b, td); }
+function monthlyBills() { var t = 0, td = today(); S.bills.forEach(function (b) { if (b.off || !billLive(b, td)) return; t += billMonthly({ amount: billAmtOn(b, td), freq: b.freq, n: b.n, unit: b.unit }); }); return r2(t); }
 function billEveryLabel(b) { var n = +b.n || 1; if (b.freq !== 'c') return b.freq === 'y' ? 'Once a year' : 'Every month'; return b.unit === 'w' ? (n === 1 ? 'Every week' : n === 2 ? 'Every 2 weeks' : 'Every ' + n + ' weeks') : (n === 1 ? 'Every month' : 'Every ' + n + ' months'); }
 /* dates of a custom-schedule bill between from and to (inclusive), stepping from its anchor date */
 function customDates(b, from, to) {
@@ -241,6 +247,7 @@ function eventsBetween(from, to) {
     if (x.freq === 'c') customDates(x, from, to).forEach(function (d) { out.push(mk(d)); });
     else if (x.day) { var a2 = parseD(from), b2 = parseD(to); for (var yy = a2.getFullYear(), mm = a2.getMonth(); new Date(yy, mm, 1) <= b2; mm++) { if (mm > 11) { mm = 0; yy++; } if (x.freq !== 'y' || +x.month === mm + 1) out.push(mk(ymd(clampDay(yy, mm, +x.day)))); } }
   });
+  out = out.filter(function (e) { if (e.type !== 'bill' || !e.bill) return true; var b = billById(e.bill); if (!b) return true; if (!billLive(b, e.date)) return false; e.amt = billAmtOn(b, e.date); return true; });
   return out.filter(function (e) { return e.date >= from && e.date <= to; }).sort(function (p, q) { return p.date < q.date ? -1 : p.date > q.date ? 1 : 0; });
 }
 
