@@ -935,7 +935,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.01.1';
+var APP_VERSION = '2026.12.01.2';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -3840,7 +3840,7 @@ function smartItems() {
   var pg = payGuess(), p = S.profile.pay || {};
   if (pg) { var lab = { 7: 'every week', 14: 'every 2 weeks', 30: 'every month' }[pg.every];
     if (!(+p.amt > 0)) add({ key: 'pay:new', tone: 'todo', icon: 'piggy', title: 'Looks like you’re paid about ' + money(pg.amt) + ' ' + lab, text: pg.n + ' matching deposits, the last on ' + shortDate(pg.last) + '. Next one around ' + shortDate(pg.next) + '.', btn: 'Use this', run: function () { S.profile.pay = { amt: pg.amt, every: pg.every, next: pg.next, auto: p.auto }; save(); toast('Payday set'); } });
-    else if (pg.n >= 3 && Math.abs(pg.amt - +p.amt) > p.amt * 0.06 && Math.abs(pg.amt - netPay(p.amt)) > p.amt * 0.06) add({ key: 'pay:diff' + Math.round(pg.amt), tone: 'info', icon: 'piggy', title: 'Your paychecks have been about ' + money(pg.amt), text: 'Your payday setting says ' + money(+p.amt) + '. If your pay changed, update it so your limit and forecast are right.', btn: 'Review payday', run: function () { ACT.payEdit(); } }); }
+    else if (pg.n >= 3 && pg.amt < Math.min(+p.amt, netPay(p.amt)) * 0.94) add({ key: 'pay:low' + Math.round(pg.amt), tone: 'info', icon: 'piggy', title: 'Your paychecks have been less than your setting', text: 'Recent deposits are about ' + money(pg.amt) + '. Your payday setting says ' + money(+p.amt) + ', so the forecast and your limit may be too high. Lower it if your pay dropped.', btn: 'Review payday', run: function () { ACT.payEdit(); } }); }
   /* brand-new subscriptions and small "trial" charges (only once there's enough history to know they're new) */
   if (bf && bf <= addDays(td, -60)) { var firsts = {}; tx.forEach(function (x) { if (!x.note) return; var k = mkey(x); if (!firsts[k] || x.date < firsts[k].date) firsts[k] = x; });
     Object.keys(firsts).forEach(function (k) { var x = firsts[k]; if (!x.ext || x.date < addDays(td, -21) || billForKey(k) || recs.some(function (r) { return r.key === k; })) return; var n = tx.filter(function (y) { return mkey(y) === k; }).length;
