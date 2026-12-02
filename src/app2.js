@@ -817,8 +817,8 @@ PAGES.checkin = function () {
     h += rows.length ? rows.map(function (r) { return '<div class="tp-row static">' + dateBox(r.d) + '<span class="tp-t"><b>' + esc(r.l) + '</b></span><span class="amt ' + (r.a > 0 ? 'up' : '') + '">' + signed(r.a) + '</span></div>'; }).join('') : '<div class="empty">Nothing scheduled. Add cards, bills, and your payday for a real plan.</div>';
     var avg = avgWeeklySpend();
     h += '</div><div class="tp-sect"><span>Your plan for the week</span></div><div class="glass pad">' +
-      '<div class="flex" style="justify-content:space-between;flex-wrap:nowrap"><span><b>Everyday spending</b><span class="small muted" style="display:block">' + (avg != null ? 'Your recent average: ' + money(avg) : 'Your first weeks set the average') + '</span></span><span class="stepper"><button data-act="ckStep" data-a="spend" data-v="-10" aria-label="Spend 10 dollars less">−</button><span class="v" id="ck_spend" aria-live="polite">' + money(CK.spend) + '</span><button data-act="ckStep" data-a="spend" data-v="10" aria-label="Spend 10 dollars more">+</button></span></div>' +
-      '<div class="flex mt" style="justify-content:space-between;flex-wrap:nowrap"><span><b>' + (d.auto ? 'Extra to savings' : 'Move to savings') + '</b><span class="small muted" style="display:block">' + esc(d.auto ? 'On top of ' + money(d.auto) + ' auto-saved' : firstGoal() ? 'Toward ' + firstGoal().name : 'Toward your goals') + '</span></span><span class="stepper"><button data-act="ckStep" data-a="save" data-v="-10" aria-label="Save 10 dollars less">−</button><span class="v" id="ck_save" aria-live="polite">' + money(CK.save) + '</span><button data-act="ckStep" data-a="save" data-v="10" aria-label="Save 10 dollars more">+</button></span></div>' +
+      '<div class="flex" style="justify-content:space-between;flex-wrap:nowrap"><span><b>Everyday spending</b><span class="small muted" style="display:block">' + (avg != null ? 'Your recent average: ' + money(avg) : 'Your first weeks set the average') + '</span></span><span class="stepper"><button data-act="ckStep" data-a="spend" data-v="-10" aria-label="Spend 10 dollars less">−</button><span class="money stepv"><input class="tp-input" id="ck_spend" inputmode="decimal" enterkeyhint="done" value="' + r2(CK.spend) + '" aria-label="Everyday spending this week"></span><button data-act="ckStep" data-a="spend" data-v="10" aria-label="Spend 10 dollars more">+</button></span></div>' +
+      '<div class="flex mt" style="justify-content:space-between;flex-wrap:nowrap"><span><b>' + (d.auto ? 'Extra to savings' : 'Move to savings') + '</b><span class="small muted" style="display:block">' + esc(d.auto ? 'On top of ' + money(d.auto) + ' auto-saved' : firstGoal() ? 'Toward ' + firstGoal().name : 'Toward your goals') + '</span></span><span class="stepper"><button data-act="ckStep" data-a="save" data-v="-10" aria-label="Save 10 dollars less">−</button><span class="money stepv"><input class="tp-input" id="ck_save" inputmode="decimal" enterkeyhint="done" value="' + r2(CK.save) + '" aria-label="Move to savings this week"></span><button data-act="ckStep" data-a="save" data-v="10" aria-label="Save 10 dollars more">+</button></span></div>' +
       '<div id="ck_left" class="small" style="margin-top:12px"></div></div>';
     h += '<button class="tp-btn tp-block mt big1" data-act="ckSave">Use this plan</button>';
   } else {
@@ -830,7 +830,7 @@ PAGES.checkin = function () {
 function ckPlanLine() {
   var el = document.getElementById('ck_left'); if (!el || !CK) return;
   var d = ckPlanDefaults(), cash = spendCash(), left = r2(cash + d.pays - d.bills - d.cards - CK.spend - CK.save), fl = floorOf('spend');
-  document.getElementById('ck_spend').textContent = money(CK.spend); document.getElementById('ck_save').textContent = money(CK.save);
+  ['spend', 'save'].forEach(function (k) { var i = document.getElementById('ck_' + k); if (i && document.activeElement !== i) i.value = r2(CK[k]); });
   el.innerHTML = 'By ' + shortDate(d.w.to) + ', spending accounts land near <b>' + money(left) + '</b>' + (left < 0 ? '. <span class="badtxt">That’s negative. Save or spend less.</span>' : left < fl ? '. <span class="badtxt">That’s under your ' + money(fl) + ' cushion. Save or spend less.</span>' : '.');
 }
 function ckCashLine() {
@@ -1339,3 +1339,7 @@ function billChangeBox(b) {
 }
 ACT.blChgAdd = function () { var box = document.getElementById('bl_chg'); if (!box) return; box.insertAdjacentHTML('beforeend', chgRow(null)); var r = box.lastElementChild, i = r && r.querySelector('[data-chg-d]'); if (i) i.focus(); };
 ACT.blChgDel = function (d, el) { var r = el.closest('.chgrow'); if (r) r.remove(); };
+
+/* the plan amounts can be typed as well as stepped */
+document.addEventListener('input', function (e) { var id = e.target && e.target.id; if ((id === 'ck_spend' || id === 'ck_save') && CK) { CK[id.slice(3)] = Math.max(0, r2(num(e.target.value))); ckPlanLine(); } });
+document.addEventListener('focusin', function (e) { var id = e.target && e.target.id; if (id === 'ck_spend' || id === 'ck_save') { try { e.target.select(); } catch (x) {} } });

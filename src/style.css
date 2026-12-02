@@ -919,3 +919,5 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .chgrow{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
 .fctot{border-top:1px dashed var(--tp-line2);margin-top:4px;padding-top:6px}
 .fctot span{color:var(--tp-ink2)}
+.stepper .stepv{width:108px}
+.stepper .stepv .tp-input{text-align:center;font-family:var(--tp-display);font-size:18px;font-weight:700;padding-left:26px;padding-right:10px}
