@@ -934,3 +934,15 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .newdot{position:relative}
 .newdot::after{content:'';position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:var(--bad,#ff5d6c);box-shadow:0 0 0 2px var(--tp-bg,#0b2a1e)}
 .newtxt{font-style:normal;color:var(--hi)}
+/* recording */
+.recopen{margin-right:8px;text-transform:none;letter-spacing:0}
+.recdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff4d5e;margin-right:6px;vertical-align:middle}
+.recbig{display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px 0 10px}
+.recbtn{width:84px;height:84px;border-radius:50%;border:4px solid var(--tp-ink);background:transparent;display:grid;place-items:center;cursor:pointer;padding:0}
+.recbtn i{display:block;width:62px;height:62px;border-radius:50%;background:#ff4d5e;transition:all .2s}
+.recbtn.on i{width:30px;height:30px;border-radius:7px;animation:recpulse 1.4s ease-in-out infinite}
+@keyframes recpulse{50%{opacity:.6}}
+.recclock{font-family:var(--tp-display);font-size:40px;font-weight:700;font-variant-numeric:tabular-nums}
+.recmeter{width:70%;height:6px;border-radius:3px;background:var(--tp-line2);overflow:hidden}
+.recmeter i{display:block;height:100%;width:0;background:var(--hi);transition:width .08s}
+@media (prefers-reduced-motion: reduce){ .recbtn.on i{animation:none} }

@@ -1,1 +1,1 @@
-Songs: takes keep playing to the end instead of stopping after a second
+Songs: record a take straight into a song with the Record button

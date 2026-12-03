@@ -1834,7 +1834,7 @@ function songPage(s) {
   var h = '<button class="tp-btn tp-ghost tp-sm songback" data-act="songBack">← All songs</button>';
   h += '<div class="glass pad"><input class="tp-input songttl" id="sg_title" value="' + esc(s.title || '') + '" aria-label="Song title" placeholder="Untitled">' +
     '<div class="chips" style="margin-top:10px" role="group" aria-label="Where this song is at">' + SONGST.map(function (x) { return '<button class="chip' + (s.status === x[0] || (!s.status && x[0] === 'idea') ? ' on' : '') + '" data-act="songStatus" data-a="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
-  h += '<div class="tp-sect"><span>Audio</span><span class="sp"></span>' + (songAudioOK() ? '<label class="tp-btn tp-sm" for="sg_file">' + (up ? 'Uploading…' : '+ Add audio') + '</label><input type="file" id="sg_file" accept="audio/*,.m4a,.mp3,.wav,.aif,.aiff,.caf,.ogg,.flac" multiple hidden>' : '') + '</div><div class="glass">';
+  h += '<div class="tp-sect"><span>Audio</span><span class="sp"></span>' + (songAudioOK() ? (recOK() ? '<button class="tp-btn tp-ghost tp-sm recopen" data-act="recOpen"><i class="recdot"></i>Record</button>' : '') + '<label class="tp-btn tp-sm" for="sg_file">' + (up ? 'Uploading…' : '+ Add audio') + '</label><input type="file" id="sg_file" accept="audio/*,.m4a,.mp3,.wav,.aif,.aiff,.caf,.ogg,.flac" multiple hidden>' : '') + '</div><div class="glass">';
   if (!songAudioOK()) h += '<div class="empty">Audio needs your Tally account and a shared space set up with it.</div>';
   else if (!files.length && !up) h += '<div class="empty">No takes yet. Add a voice memo, a demo or a bounce. Up to 50 MB each.</div>';
   if (up) h += '<div class="tp-row static"><span class="tp-tile">' + TP.svg('music') + '</span><span class="tp-t"><b>' + esc(up) + '</b><span>Uploading…</span></span></div>';
@@ -1880,16 +1880,19 @@ var AUDIOTYPE = { m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', mp3: 'au
 document.addEventListener('change', function (e) {
   if (!e.target || e.target.id !== 'sg_file') return; var s = songById(SONG), fl = [].slice.call(e.target.files || []); e.target.value = ''; if (!s || !fl.length) return;
   var big = fl.filter(function (f) { return f.size > 52428800; }); if (big.length) toast(big.map(function (f) { return f.name; }).join(', ') + ' is over 50 MB. Export a smaller version, like an M4A or MP3.');
-  fl = fl.filter(function (f) { return f.size <= 52428800; }); var sid = s.id;
+  songUploadFiles(s.id, fl.filter(function (f) { return f.size <= 52428800; }));
+});
+/* uploads files (picked or recorded) as takes on a song, one after another */
+function songUploadFiles(sid, fl, done) {
   (function next() {
-    var f = fl.shift(); if (!f) { delete SONGUP[sid]; render._keep = true; render(); return; }
-    var ext = (String(f.name).split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5), type = /^audio\//.test(f.type) ? f.type : AUDIOTYPE[ext] || 'audio/mpeg', fid = 'f' + uid(), path = SH.cfg.sid + '/' + sid + '/' + fid + (ext ? '.' + ext : '');
+    var f = fl.shift(); if (!f) { delete SONGUP[sid]; render._keep = true; render(); if (done) done(); return; }
+    var ext = (String(f.name).split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5), type = /^audio\//.test(f.type) ? String(f.type).split(';')[0] : AUDIOTYPE[ext] || 'audio/mpeg', fid = 'f' + uid(), path = SH.cfg.sid + '/' + sid + '/' + fid + (ext ? '.' + ext : '');
     SONGUP[sid] = f.name; render._keep = true; render();
     songStore('POST', 'object/songs/' + path, new Blob([f], { type: type }), type).then(function () {
-      var cur = songById(sid); if (!cur) return; cur.files = (cur.files || []).concat([{ id: fid, name: String(f.name).slice(0, 120), label: String(f.name).replace(/\.[a-z0-9]+$/i, '').slice(0, 80), path: path, size: f.size, type: type, at: new Date().toISOString(), by: SH.cfg.me }]); cur.by = SH.cfg.me; songMark(cur, 'added a take: ' + String(f.name).replace(/\.[a-z0-9]+$/i, '').slice(0, 40)); shTouch('songs', cur); toast('Added ' + f.name + '.'); next();
+      var cur = songById(sid); if (!cur) return; cur.files = (cur.files || []).concat([{ id: fid, name: String(f.name).slice(0, 120), label: (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, '')).slice(0, 80), path: path, rec: f.rec ? 1 : undefined, secs: f.secs || undefined, size: f.size, type: type, at: new Date().toISOString(), by: SH.cfg.me }]); cur.by = SH.cfg.me; songMark(cur, (f.rec ? 'recorded ' : 'added a take: ') + (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, '')).slice(0, 40)); shTouch('songs', cur); toast('Added ' + f.name + '.'); next();
     }).catch(function (err) { toast('Couldn’t upload ' + f.name + ': ' + err.message); next(); });
   })();
-});
+}
 function takeById(id) { var s = songById(SONG); return s ? (s.files || []).filter(function (f) { return f.id === id; })[0] : null; }
 function takeLink(f) { var c = SONGURL[f.path]; if (c && c.t > Date.now()) return Promise.resolve(c.u); return songStore('POST', 'object/sign/songs/' + f.path, { expiresIn: 3600 }).then(function (j) { var u = CLOUD.url + '/storage/v1' + (j.signedURL || j.signedUrl); SONGURL[f.path] = { u: u, t: Date.now() + 3300000 }; return u; }); }
 ACT.takePlay = function (d, el) { var f = takeById(d.id); if (!f) return; el.textContent = 'Loading…'; takeLink(f).then(function () { render._keep = true; render(); var a = document.querySelector('.take audio[data-path="' + f.path + '"]'); if (a) a.play().catch(function () {}); }).catch(function (e) { el.textContent = '▶ Play'; toast(e.message); }); };
@@ -1966,3 +1969,70 @@ render = function () {
   try { $all('#app audio[data-path]').forEach(function (n) { var o = keep[n.getAttribute('data-path')]; if (o && o !== n) n.parentNode.replaceChild(o, n); }); } catch (e) {}
   return r;
 };
+
+/* ---------- record a take straight into a song ----------
+   Uses the phone's microphone through the browser (MediaRecorder). On iPhone it records AAC (.m4a);
+   on Chrome it records Opus (.webm). Keep the app open while recording: iPhone stops web apps in the background. */
+var REC = null;
+function recOK() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); }
+function recType() { var c = ['audio/mp4', 'audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']; for (var i = 0; i < c.length; i++) { try { if (MediaRecorder.isTypeSupported(c[i])) return c[i]; } catch (e) {} } return ''; }
+function recClock(ms) { var s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+var REC_MAX = 30 * 60000;
+ACT.recOpen = function () {
+  var s = songById(SONG); if (!s) return;
+  if (!recOK()) { toast('This browser can’t record. Record in Voice Memos and use + Add audio.'); return; }
+  REC = { sid: s.id, state: 'idle' };
+  sheet(sxHead('Record a take') + '<p class="small muted" style="margin-top:0">For ' + esc(s.title || 'this song') + '. Keep Tally open while you record; locking the phone or switching apps stops it.</p><div id="recbox"></div>');
+  recPaint();
+};
+function recPaint() {
+  var box = document.getElementById('recbox'); if (!box || !REC) return; var st = REC.state, h = '';
+  if (st === 'idle') h = '<div class="recbig"><button class="recbtn" data-act="recStart" aria-label="Start recording"><i></i></button><div class="small muted">Tap to start</div></div>';
+  else if (st === 'asking') h = '<div class="recbig"><div class="small muted">Allow the microphone when your phone asks.</div></div>';
+  else if (st === 'rec') h = '<div class="recbig"><div class="recclock" id="recclock">' + recClock(Date.now() - REC.t0) + '</div><div class="recmeter"><i id="reclevel"></i></div><button class="recbtn on" data-act="recStop" aria-label="Stop recording"><i></i></button><div class="small muted">Recording · tap to stop</div></div>';
+  else if (st === 'done') h = '<audio controls playsinline src="' + REC.url + '" style="width:100%;margin:6px 0 12px"></audio>' + textField('rec_name', 'Name', REC.name, 'e.g. Chorus idea') + '<p class="small muted">' + recClock(REC.ms) + ' · ' + fileSize(REC.blob.size) + '</p><div class="acts"><button class="tp-btn tp-ghost" data-act="recAgain">Record again</button><button class="tp-btn" data-act="recSave">Save to song</button></div>';
+  else if (st === 'saving') h = '<div class="recbig"><div class="small muted">Saving…</div></div>';
+  box.innerHTML = h;
+}
+function recRelease() {
+  if (!REC) return; try { clearInterval(REC.tick); } catch (e) {} try { REC.stream && REC.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} try { REC.ctx && REC.ctx.close(); } catch (e) {} try { REC.lock && REC.lock.release(); } catch (e) {}
+  REC.stream = REC.ctx = REC.lock = null;
+}
+ACT.recStart = function () {
+  if (!REC) return; REC.state = 'asking'; recPaint();
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+    if (!REC) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+    var type = recType(), mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 128000 } : undefined); } catch (e) { mr = new MediaRecorder(stream); }
+    REC.stream = stream; REC.mr = mr; REC.chunks = []; REC.type = (mr.mimeType || type || 'audio/mp4').split(';')[0];
+    var mine = REC; mr.ondataavailable = function (ev) { if (ev.data && ev.data.size && mine.chunks) mine.chunks.push(ev.data); };
+    mr.onstop = function () {
+      if (!REC || REC !== mine || REC.cancel) return; REC.ms = Date.now() - REC.t0; REC.blob = new Blob(REC.chunks, { type: REC.type }); recRelease();
+      if (!REC.blob.size) { REC.state = 'idle'; recPaint(); toast('Nothing was recorded. Try again.'); return; }
+      REC.url = URL.createObjectURL(REC.blob); var d = new Date(); REC.name = 'Idea ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); REC.state = 'done'; recPaint();
+    };
+    mr.start(1000); REC.t0 = Date.now(); REC.state = 'rec'; recPaint();
+    try { var C = window.AudioContext || window.webkitAudioContext, ctx = new C(), an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an); REC.ctx = ctx; REC.an = an; REC.buf = new Uint8Array(an.fftSize); } catch (e) {}
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (REC) REC.lock = l; }).catch(function () {}); } catch (e) {}
+    REC.tick = setInterval(function () {
+      if (!REC || REC.state !== 'rec') return; var el = Date.now() - REC.t0, c = document.getElementById('recclock'); if (c) c.textContent = recClock(el);
+      if (REC.an) { REC.an.getByteTimeDomainData(REC.buf); var pk = 0; for (var i = 0; i < REC.buf.length; i++) pk = Math.max(pk, Math.abs(REC.buf[i] - 128)); var lv = document.getElementById('reclevel'); if (lv) lv.style.width = Math.min(100, pk / 128 * 140).toFixed(0) + '%'; }
+      if (el >= REC_MAX) { ACT.recStop(); toast('Stopped at 30 minutes.'); }
+    }, 100);
+  }).catch(function (e) {
+    if (!REC) return; REC.state = 'idle'; recPaint();
+    toast(/denied|NotAllowed|Permission/i.test(String(e && (e.name + e.message))) ? 'Tally needs the microphone. Allow it in Settings, Safari, Microphone, then try again.' : 'Couldn’t start recording: ' + (e && e.message || e));
+  });
+};
+ACT.recStop = function () { if (!REC || !REC.mr || REC.state !== 'rec') return; REC.state = 'saving'; recPaint(); try { REC.mr.stop(); } catch (e) {} };
+ACT.recAgain = function () { if (REC && REC.url) URL.revokeObjectURL(REC.url); REC = { sid: REC.sid, state: 'idle' }; ACT.recStart(); };
+ACT.recSave = function () {
+  if (!REC || !REC.blob) return; var name = val('rec_name').trim() || REC.name, ext = /mp4|m4a|aac/.test(REC.type) ? 'm4a' : /webm/.test(REC.type) ? 'webm' : /ogg/.test(REC.type) ? 'ogg' : 'm4a';
+  if (REC.blob.size > 52428800) { toast('That recording is over 50 MB. Record it in shorter parts.'); return; }
+  var f = new File([REC.blob], name.replace(/[^\w ,.-]+/g, '').slice(0, 60) + '.' + ext, { type: REC.type }); f.label = name.slice(0, 80); f.rec = true; f.secs = Math.round(REC.ms / 1000);
+  var sid = REC.sid, url = REC.url; REC.state = 'saving'; recPaint();
+  songUploadFiles(sid, [f], function () { URL.revokeObjectURL(url); REC = null; closeSheet(); });
+};
+var _close25 = closeSheet;
+closeSheet = function () { if (REC && document.getElementById('recbox')) { if (REC.state === 'saving' && REC.blob) return; REC.cancel = true; try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) {} recRelease(); if (REC.url) URL.revokeObjectURL(REC.url); REC = null; } return _close25.apply(this, arguments); };
+/* a stray tap outside the recorder doesn't throw a recording away; the X still does */
+document.addEventListener('click', function (e) { if (e.target && e.target.id === 'sheet' && REC && document.getElementById('recbox') && (REC.state === 'rec' || REC.state === 'done' || REC.state === 'saving')) { e.stopPropagation(); toast(REC.state === 'rec' ? 'Still recording. Tap stop first.' : 'Save it to the song, or tap X to throw it away.'); } }, true);
