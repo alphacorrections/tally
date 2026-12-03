@@ -190,12 +190,13 @@ function aiContext() {
   var ctx = {
     name: S.profile.name, today: td, weekStartsOn: DOW[+S.profile.weekStart || 0],
     pay: +p.amt > 0 ? { perPaycheck: +p.amt, how_often: payLabel(p), next: nextPayday(td), autoSavedPerPaycheck: au ? autoSaveOf(p.amt) + ' to ' + au.name : 0 } : 'not set',
-    otherIncome: (S.incomes || []).filter(function (x) { return !x.off; }).map(function (x) { return { name: x.name, amount: +x.amount, every: billEveryLabel(x) }; }),
+    otherIncome: (S.incomes || []).map(function (x) { return { name: x.name, amount: +x.amount, every: billEveryLabel(x), day: x.day || '', paused: !!x.off }; }),
+    settings: { forecastWeeklySpend: +((S.profile.fc || {}).week) || 'automatic', spendingLimitPerWeek: +((S.profile.limit || {}).week) || 'automatic' },
     spendingLimit: L.ok ? { perWeek: Math.round(L.week), perMonth: Math.round(L.month), setByUser: !!L.custom, takeHomePerMonth: Math.round(L.inc), billsPerMonth: Math.round(L.bills), goalsPerMonth: L.goals } : { none: true, takeHomePerMonth: Math.round(L.inc), billsPerMonth: Math.round(L.bills), goalsPerMonth: L.goals, shortBy: Math.round(-L.autoLimit) },
     spentNotCountingBills: { thisWeek: sumAmt(everyday(weekStartOf(td), td)), thisMonth: sumAmt(everyday(monthStart(td), td)) },
     beforeNextPayday: { until: st.end, checkingNow: st.cash, payComing: st.pays, billsAndCardPaymentsDue: st.due.total, spare: st.room, due: st.due.list.map(function (x) { return { what: x.e.title, date: x.e.date, amount: x.amt }; }) },
     lowestCheckingNext30Days: low ? { amount: low.y, date: low.d } : null,
-    accounts: S.accounts.filter(function (a) { return !a.closed; }).map(function (a) { return { name: a.name, type: { spend: 'checking/spending', save: 'savings', invest: 'investing', retire: 'retirement', loan: 'loan (balance is the amount still owed)' }[a.kind] || a.kind, balance: acctBal(a.id), cushion: +a.floor || 0 }; }),
+    accounts: S.accounts.filter(function (a) { return !a.closed; }).map(function (a) { return { name: a.name, bankLinked: bankFed('a:' + a.id), type: { spend: 'checking/spending', save: 'savings', invest: 'investing', retire: 'retirement', loan: 'loan (balance is the amount still owed)' }[a.kind] || a.kind, balance: acctBal(a.id), cushion: +a.floor || 0 }; }),
     cards: S.cards.filter(function (c) { return !c.off; }).map(function (c) { return { name: c.name, balance: cardBal(c), limit: +c.limit || 'none', statementClosesDay: c.stmtDay || '', dueDay: c.dueDay || '', earns: c.perk || '', fixedMonthlyPayment: +c.fixedPay || 0 }; }),
     bills: S.bills.map(function (b) { return { name: b.name, amount: billAmtOn(b, today()), every: billEveryLabel(b), day: b.day || b.next || '', paidFrom: b.account || '', paused: !!b.off, starts: b.start || undefined, lastPayment: b.end || undefined, amountChanges: billChanges(b).length ? billChanges(b) : undefined }; }),
     goals: S.goals.map(function (g) { return { name: g.name, type: g.kind, target: +g.target, progress: g.kind === 'payoff' ? { stillOwed: goalOwed(g) } : { saved: goalNow(g) }, targetDate: g.due || '', setMonthly: +g.monthly || 0, summary: goalLine(g) }; }),
@@ -211,7 +212,7 @@ function aiContext() {
     ctx.together = { partner: th.name, balance: Math.abs(net) < 0.5 ? 'all square' : net > 0 ? th.name + ' owes me ' + money(net, 1) : 'I owe ' + th.name + ' ' + money(-net, 1), sharedBills: shLive('bills').map(function (b) { return { name: b.name, amount: +b.amt, usuallyPaidBy: shPerson(b.payer).name, split: b.split }; }),
       sharedGoals: shLive('goals').map(function (g) { return { name: g.name, target: +g.target, saved: sumAmt(shLive('contrib').filter(function (c) { return c.goal === g.id; })) }; }),
       shoppingList: shLive('shop').filter(function (x) { return !x.got; }).map(function (x) { return x.name; }), todos: shLive('todo').filter(function (x) { return !x.done; }).map(function (x) { return x.text + (x.due ? ' (by ' + x.due + ')' : ''); }),
-      comingUp: shLive('plans').filter(function (x) { return x.date >= td; }).slice(0, 8).map(function (x) { return x.date + ' ' + x.title; }) }; }
+      comingUp: shLive('plans').filter(function (x) { return x.date >= td; }).slice(0, 12).map(function (x) { return x.date + ' ' + x.title; }), songs: (shLive('songs') || []).map(function (x) { return x.title; }) }; }
   return ctx;
 }
 /* the answer comes back as light markdown: bold, lists, small tables, links */
@@ -691,7 +692,7 @@ function askActLabel(a) {
 }
 function askActBtns(m, mi) {
   if (!m.actions || !m.actions.length) return '';
-  return '<div class="askacts">' + m.actions.map(function (a, k) { var l = askActLabel(a); return l ? (a.done ? '<span class="askdone">' + TP.svg('check', 2.6) + esc(l.replace(/^Add |^Log /, 'Added ').replace(/^Added purchase/, 'Logged purchase')) + '</span>' : '<button class="tp-btn tp-sm" data-act="askDo" data-i="' + mi + '" data-k="' + k + '">' + TP.svg('plus', 2.4) + esc(l) + '</button>') : ''; }).join('') + '</div>';
+  return '<div class="askacts">' + m.actions.map(function (a, k) { var l = askActLabel(a); return l ? (a.done ? '<span class="askdone">' + TP.svg('check', 2.6) + esc(l.replace(/^Add |^Log /, 'Added ').replace(/^Added purchase/, 'Logged purchase').replace(/^Change /, 'Changed ').replace(/^Remove /, 'Removed ').replace(/^End /, 'Ended ')) + '</span>' : '<button class="tp-btn tp-sm" data-act="askDo" data-i="' + mi + '" data-k="' + k + '">' + TP.svg(/^(Change|Remove|End)/.test(l) ? 'pencil' : 'plus', 2.4) + esc(l) + '</button>') : ''; }).join('') + '</div>';
 }
 ACT.askDo = function (d) {
   var m = CHAT.msgs[+d.i], a = m && m.actions && m.actions[+d.k]; if (!a || a.done) return; var td = today(), tog = typeof SH !== 'undefined' && SH.on() && SH.doc, now = new Date().toISOString();
@@ -2036,3 +2037,118 @@ var _close25 = closeSheet;
 closeSheet = function () { if (REC && document.getElementById('recbox')) { if (REC.state === 'saving' && REC.blob) return; REC.cancel = true; try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) {} recRelease(); if (REC.url) URL.revokeObjectURL(REC.url); REC = null; } return _close25.apply(this, arguments); };
 /* a stray tap outside the recorder doesn't throw a recording away; the X still does */
 document.addEventListener('click', function (e) { if (e.target && e.target.id === 'sheet' && REC && document.getElementById('recbox') && (REC.state === 'rec' || REC.state === 'done' || REC.state === 'saving')) { e.stopPropagation(); toast(REC.state === 'rec' ? 'Still recording. Tap stop first.' : 'Save it to the song, or tap X to throw it away.'); } }, true);
+
+/* ---------- Tally AI can change almost anything, with a tap to confirm ----------
+   Three action types cover most of the app: "edit" (change fields on one thing), "remove" (delete one thing),
+   and "add" (add an income or a Together calendar date; the other adds have their own types).
+   Each action is checked here against a fixed list of what may change and how; anything else is dropped.
+   The button spells out the change as before → after, and nothing is saved until it's tapped. */
+var AI_EVERY = { weekly: 7, 'every week': 7, 'every 2 weeks': 14, biweekly: 14, 'every two weeks': 14, 'twice a month': 15, semimonthly: 15, monthly: 30, 'once a month': 30 };
+function aiNorm(s) { return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function aiFind(list, name, key) {
+  var n = aiNorm(name); if (!n) return null; key = key || 'name';
+  var nm = function (x) { return aiNorm(x[key]); };
+  return list.filter(function (x) { return nm(x) === n; })[0] || list.filter(function (x) { return nm(x).indexOf(n) >= 0 || (nm(x) && n.indexOf(nm(x)) >= 0); })[0] ||
+    list.filter(function (x) { return n.split(' ').filter(function (w) { return w.length >= 4; }).some(function (w) { return nm(x).indexOf(w) >= 0; }); })[0] || null;
+}
+var AIF = {
+  money: function (v) { var n = r2(num(v)); return isFinite(n) && n >= 0 ? n : undefined; },
+  pct: function (v) { var n = num(v); return isFinite(n) && n >= 0 && n <= 100 ? r2(n) : undefined; },
+  day: function (v) { var n = Math.round(num(v)); return n >= 1 && n <= 31 ? n : undefined; },
+  date: function (v) { return /^\d{4}-\d\d-\d\d$/.test(String(v || '')) ? String(v) : v === '' ? '' : undefined; },
+  text: function (v) { var t = String(v == null ? '' : v).trim(); return t ? t.slice(0, 80) : undefined; },
+  note: function (v) { return String(v == null ? '' : v).trim().slice(0, 200); },
+  bool: function (v) { return v === true || v === 'true' || v === 'yes' ? true : v === false || v === 'false' || v === 'no' ? false : undefined; },
+  cat: function (v) { var c = CATS.filter(function (x) { return aiNorm(x) === aiNorm(v); })[0]; return c || undefined; },
+  every: function (v) { if (+v > 0) return [7, 14, 15, 30].indexOf(+v) >= 0 ? +v : undefined; return AI_EVERY[aiNorm(v)]; },
+  payer: function (v) { var all = S.accounts.filter(function (a) { return !a.closed && (a.kind === 'spend' || a.kind === 'save'); }).map(function (a) { return a.name; }).concat(S.cards.filter(function (c) { return !c.off; }).map(function (c) { return c.name; })); var hit = aiFind(all.map(function (n) { return { name: n }; }), v); return hit ? hit.name : undefined; },
+  wday: function (v) { var i = DOW.map(aiNorm).indexOf(aiNorm(v).slice(0, 3)); if (i < 0) i = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(aiNorm(v)); return i >= 0 ? i : undefined; }
+};
+var AI_EVERY_TXT = { 7: 'every week', 14: 'every 2 weeks', 15: 'twice a month', 30: 'monthly' };
+/* what: [how to find it, its label, { field: [stored as, kind, how to show] }] */
+var AIT = {
+  pay: { one: function () { return S.profile.pay = S.profile.pay || {}; }, label: function () { return 'pay'; }, f: { amount: ['amt', 'money'], every: ['every', 'every'], next: ['next', 'date'], autoSavePercent: ['auto', 'pct'] } },
+  bill: { list: function () { return S.bills; }, f: { name: ['name', 'text'], amount: ['amount', 'money'], day: ['day', 'day'], paidFrom: ['account', 'payer'], paused: ['off', 'bool'], starts: ['start', 'date'], lastPayment: ['end', 'date'] } },
+  income: { list: function () { return S.incomes = S.incomes || []; }, f: { name: ['name', 'text'], amount: ['amount', 'money'], day: ['day', 'day'], paused: ['off', 'bool'] } },
+  goal: { list: function () { return S.goals; }, f: { name: ['name', 'text'], target: ['target', 'money'], targetDate: ['due', 'date'], monthly: ['monthly', 'money'], note: ['note', 'note'] } },
+  card: { list: function () { return S.cards.filter(function (c) { return !c.off; }); }, f: { name: ['name', 'text'], limit: ['limit', 'money'], dueDay: ['dueDay', 'day'], statementClosesDay: ['stmtDay', 'day'], fixedMonthlyPayment: ['fixedPay', 'money'], earns: ['perk', 'note'] } },
+  account: { list: function () { return S.accounts.filter(function (a) { return !a.closed; }); }, f: { name: ['name', 'text'], cushion: ['floor', 'money'] } },
+  purchase: { list: function () { return S.txns || []; }, f: { category: ['cat', 'cat'], note: ['note', 'note'], amount: ['amt', 'money'], date: ['date', 'date'] } },
+  setting: { one: function () { return S.profile; }, label: function () { return 'settings'; }, f: { forecastWeeklySpend: ['fc', 'money'], spendingLimitPerWeek: ['limit', 'money'], weekStartsOn: ['weekStart', 'wday'] } },
+  todo: { tog: 'todo', key: 'text', f: { text: ['text', 'text'], done: ['done', 'bool'], due: ['due', 'date'] } },
+  shopping: { tog: 'shop', f: { name: ['name', 'text'], got: ['got', 'bool'] } },
+  plan: { tog: 'plans', key: 'title', f: { title: ['title', 'text'], date: ['date', 'date'], time: ['time', 'note'], note: ['note', 'note'] } },
+  song: { tog: 'songs', key: 'title', f: { title: ['title', 'text'] } }
+};
+function aiTogOK() { return typeof SH !== 'undefined' && SH.on() && SH.doc; }
+function aiTarget(a) {
+  var T = AIT[a.what]; if (!T) return null;
+  if (T.one) return { T: T, x: T.one(), name: T.label() };
+  if (T.tog) { if (!aiTogOK()) return { err: 'Set up Together first.' }; var l = shLive(T.tog), x = aiFind(l, a.name, T.key || 'name'); return x ? { T: T, x: x, name: x[T.key || 'name'] } : { err: 'Couldn’t find “' + (a.name || '') + '”.' }; }
+  if (a.what === 'purchase') {
+    var m = a.match || {}, amt = num(m.amount), cand = (S.txns || []).filter(function (t) { return !t.backOf && (!m.date || Math.abs(daysBetween(m.date, t.date)) <= 1) && (!(amt > 0) || Math.abs(+t.amt - amt) < 0.01) && (!m.place || aiNorm(spMerchant(t)).indexOf(aiNorm(m.place)) >= 0 || aiNorm(m.place).indexOf(aiNorm(spMerchant(t))) >= 0); });
+    if (cand.length !== 1) return { err: cand.length ? 'More than one purchase matches. Tap it in Spending to change it.' : 'Couldn’t find that purchase.' };
+    return { T: T, x: cand[0], name: spMerchant(cand[0]) + ' ' + money(+cand[0].amt, 1) + ' on ' + shortDate(cand[0].date) };
+  }
+  var x2 = aiFind(T.list(), a.name); return x2 ? { T: T, x: x2, name: x2.name } : { err: 'Couldn’t find “' + (a.name || '') + '”.' };
+}
+var AI_NAMES = { autoSavePercent: 'auto-save', paidFrom: 'paid from', dueDay: 'due day', statementClosesDay: 'statement closes', fixedMonthlyPayment: 'fixed payment', forecastWeeklySpend: 'forecast spending per week', spendingLimitPerWeek: 'spending limit per week', weekStartsOn: 'week starts', targetDate: 'target date', lastPayment: 'last payment', every: 'paid' };
+function aiShow(kind, v) { if (v === '' || v == null) return 'none'; if (kind === 'money') return money(+v, +v % 1 ? 1 : 0); if (kind === 'pct') return v + '%'; if (kind === 'bool') return v ? 'yes' : 'no'; if (kind === 'date') return shortDate(v); if (kind === 'every') return AI_EVERY_TXT[v] || v; if (kind === 'wday') return DOW[v]; if (kind === 'day') return ordinal(+v); return String(v); }
+function aiCur(a, t, field, spec) {
+  var x = t.x; if (a.what === 'pay' && field === 'autoSavePercent') return x.auto ? +x.auto.pct : 0;
+  if (a.what === 'setting') return field === 'forecastWeeklySpend' ? +((x.fc || {}).week) || '' : field === 'spendingLimitPerWeek' ? +((x.limit || {}).week) || '' : +x.weekStart || 0;
+  return x[spec[0]];
+}
+/* returns { label, apply } for a valid change, or { err } */
+function aiPlan(a) {
+  if (!a || !AIT[a.what]) return { err: 'Not something Tally can change.' };
+  var t = aiTarget(a); if (!t || t.err) return t || { err: 'Couldn’t find it.' };
+  if (a.type === 'remove') {
+    if (t.T.one) return { err: 'That can’t be removed.' };
+    if (a.what === 'purchase' && t.x.ext) return { err: 'Purchases from your bank can’t be deleted. Change the category, or mark it as not spending in Spending.' };
+    return { label: 'Remove ' + a.what + ': ' + t.name, apply: function () {
+      if (t.T.tog) { t.x.del = true; shTouch(t.T.tog, t.x); return; }
+      if (a.what === 'card' || a.what === 'account') { if (a.what === 'card') t.x.off = true; else t.x.closed = true; return; }
+      var L = a.what === 'bill' ? 'bills' : a.what === 'income' ? 'incomes' : a.what === 'goal' ? 'goals' : 'txns'; S[L] = S[L].filter(function (y) { return y !== t.x; });
+    } };
+  }
+  var set = a.set || {}, ch = [], parts = [];
+  Object.keys(set).forEach(function (k) {
+    var spec = t.T.f[k]; if (!spec) return; var v = AIF[spec[1]](set[k]); if (v === undefined) return;
+    if (a.what === 'purchase' && t.x.ext && (k === 'amount' || k === 'date')) return; /* the bank's numbers stay */
+    var cur = aiCur(a, t, k, spec); if (String(cur == null ? '' : cur) === String(v)) return;
+    ch.push({ k: k, spec: spec, v: v }); parts.push((a.what === 'pay' && k === 'amount' ? '' : (AI_NAMES[k] || k.replace(/([A-Z])/g, ' $1').toLowerCase()) + ' ') + aiShow(spec[1], cur) + ' → ' + aiShow(spec[1], v) + (a.what === 'pay' && k === 'amount' ? ' per paycheck' : ''));
+  });
+  if (!ch.length) return { err: 'Nothing to change: it’s already set that way.' };
+  return { label: 'Change ' + (a.what === 'setting' ? 'settings' : a.what === 'pay' ? 'pay' : a.what + ' “' + t.name + '”') + ': ' + parts.join('; '), apply: function () {
+    ch.forEach(function (c) {
+      var x = t.x;
+      if (a.what === 'pay' && c.k === 'autoSavePercent') { if (!c.v) x.auto = null; else { var to = x.auto && x.auto.to || ((S.accounts.filter(function (z) { return !z.closed && z.kind === 'save'; })[0]) || {}).id; if (to) x.auto = { pct: c.v, to: to }; } return; }
+      if (a.what === 'setting') { if (c.k === 'forecastWeeklySpend') S.profile.fc = { week: c.v || '' }; else if (c.k === 'spendingLimitPerWeek') S.profile.limit = Object.assign({}, S.profile.limit || {}, { week: c.v || '' }); else S.profile.weekStart = c.v; return; }
+      x[c.spec[0]] = c.v; if (a.what === 'bill' && (c.k === 'starts' || c.k === 'lastPayment') && !c.v) delete x[c.spec[0]];
+    });
+    if (t.T.tog) shTouch(t.T.tog, t.x);
+  } };
+}
+function aiAddPlan(a) {
+  if (a.type === 'add_income') { var amt = AIF.money(a.amount), day = AIF.day(a.day); if (!a.name || !amt || !day) return { err: 'Needs a name, amount and day.' }; return { label: 'Add income: ' + a.name + ' ' + money(amt) + ' on the ' + ordinal(day) + (a.freq === 'yearly' ? ', yearly' : ''), apply: function () { S.incomes = S.incomes || []; S.incomes.push({ id: 'i' + uid(), name: String(a.name).slice(0, 60), amount: amt, freq: a.freq === 'yearly' ? 'y' : 'm', day: day, month: a.freq === 'yearly' ? +a.month || '' : '', to: '', off: false }); } }; }
+  if (a.type === 'add_plan') { if (!aiTogOK()) return { err: 'Set up Together first.' }; var d = AIF.date(a.date); if (!a.title || !d) return { err: 'Needs a title and a date.' }; var rep = { weekly: 'w', 'every 2 weeks': '2w', monthly: 'm', yearly: 'y' }[aiNorm(a.repeat)] || ''; return { label: 'Add to the calendar: ' + a.title + ', ' + dowDate(d) + (a.time ? ' at ' + a.time : '') + (rep ? ', repeats ' + aiNorm(a.repeat) : ''), apply: function () { shTouch('plans', { id: 'p' + uid(), by: SH.cfg.me, addedAt: new Date().toISOString(), title: String(a.title).slice(0, 80), date: d, time: String(a.time || '').slice(0, 10), who: '', rep: rep, note: String(a.note || '').slice(0, 200) }); } }; }
+  return null;
+}
+function aiAny(a) { return a.type === 'edit' || a.type === 'remove' ? aiPlan(a) : aiAddPlan(a); }
+var _askLabel26 = askActLabel;
+askActLabel = function (a) { var p = aiAny(a); if (p) return p.err ? '' : p.label; return _askLabel26(a); };
+var _askDo26 = ACT.askDo;
+ACT.askDo = function (d) {
+  var m = CHAT.msgs[+d.i], a = m && m.actions && m.actions[+d.k]; if (!a || a.done) return;
+  var p = aiAny(a); if (!p) return _askDo26.apply(this, arguments);
+  if (p.err) { toast(p.err); return; }
+  p.apply(); a.done = true; chatKeep(); save(true); askPaint(); render._keep = true; if (VIEW !== 'ask') render(); toast('Done.');
+};
+/* an action Tally can't apply still gets a line saying why, instead of disappearing */
+var _askBtns26 = askActBtns;
+askActBtns = function (m, mi) {
+  var h = _askBtns26(m, mi); if (!m.actions) return h;
+  var bad = m.actions.map(function (a) { var p = aiAny(a); return p && p.err && !a.done ? '<div class="small muted">Couldn’t set this up: ' + esc(p.err) + '</div>' : ''; }).join('');
+  return h + bad;
+};
