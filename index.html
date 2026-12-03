@@ -962,7 +962,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.03.2';
+var APP_VERSION = '2026.12.03.3';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -5641,7 +5641,7 @@ function songPage(s) {
   h += files.map(function (f) {
     var url = SONGURL[f.path], who = f.by === SH.cfg.me ? 'You' : shPerson(f.by).name;
     return '<div class="take"><div class="flex" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><span class="tp-t"><b>' + esc(f.label || f.name) + '</b><span>' + esc(who) + ' · ' + esc(agoTxt(f.at)) + ' · ' + fileSize(f.size) + '</span></span><button class="ibtn" data-act="takeMenu" data-id="' + esc(f.id) + '" aria-label="Options for ' + esc(f.label || f.name) + '">' + TP.svg('more') + '</button></div>' +
-      (url ? '<audio controls preload="metadata" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + '</div>';
+      (url ? '<audio controls playsinline preload="metadata" data-path="' + esc(f.path) + '" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + '</div>';
   }).join('');
   h += '</div>';
   h += '<div class="tp-sect"><span>Lyrics</span><span class="sp"></span><span class="small muted" id="sg_lsaved">' + (s.lyricsBy ? 'Last edit: ' + esc(s.lyricsBy === SH.cfg.me ? 'you' : shPerson(s.lyricsBy).name) + ', ' + esc(agoTxt(s.lyricsAt)) : '') + '</span></div><div class="glass pad"><textarea class="tp-input lyrics" id="sg_lyrics" rows="12" placeholder="Verse 1…" aria-label="Lyrics">' + esc(s.lyrics || '') + '</textarea></div>';
@@ -5692,7 +5692,7 @@ document.addEventListener('change', function (e) {
 });
 function takeById(id) { var s = songById(SONG); return s ? (s.files || []).filter(function (f) { return f.id === id; })[0] : null; }
 function takeLink(f) { var c = SONGURL[f.path]; if (c && c.t > Date.now()) return Promise.resolve(c.u); return songStore('POST', 'object/sign/songs/' + f.path, { expiresIn: 3600 }).then(function (j) { var u = CLOUD.url + '/storage/v1' + (j.signedURL || j.signedUrl); SONGURL[f.path] = { u: u, t: Date.now() + 3300000 }; return u; }); }
-ACT.takePlay = function (d, el) { var f = takeById(d.id); if (!f) return; el.textContent = 'Loading…'; takeLink(f).then(function () { render._keep = true; render(); var a = [].slice.call(document.querySelectorAll('.take audio')).filter(function (x) { return x.src === SONGURL[f.path].u; })[0]; if (a) a.play().catch(function () {}); }).catch(function (e) { el.textContent = '▶ Play'; toast(e.message); }); };
+ACT.takePlay = function (d, el) { var f = takeById(d.id); if (!f) return; el.textContent = 'Loading…'; takeLink(f).then(function () { render._keep = true; render(); var a = document.querySelector('.take audio[data-path="' + f.path + '"]'); if (a) a.play().catch(function () {}); }).catch(function (e) { el.textContent = '▶ Play'; toast(e.message); }); };
 ACT.takeMenu = function (d) { var f = takeById(d.id); if (!f) return; sheet(sxHead(f.label || f.name) + '<p class="small muted" style="margin-top:0">' + esc(f.name) + ' · ' + fileSize(f.size) + '</p>' + textField('tk_label', 'Name', f.label || '', 'e.g. Chorus idea, demo 2') + '<div class="acts" style="flex-wrap:wrap"><button class="tp-btn tp-ghost" data-act="takeDel" data-id="' + esc(f.id) + '" data-label="Delete this take">Delete</button><button class="tp-btn tp-ghost" data-act="takeGet" data-id="' + esc(f.id) + '">Download</button><button class="tp-btn" data-act="takeSave" data-id="' + esc(f.id) + '">Save</button></div>'); };
 ACT.takeSave = function (d) { var s = songById(SONG), f = takeById(d.id); if (!s || !f) return; var nl = val('tk_label').trim().slice(0, 80) || f.name; if (nl !== f.label) { f.label = nl; songMark(s, 'renamed a take to ' + nl); } shTouch('songs', s); closeSheet(); render._keep = true; render(); };
 ACT.takeGet = function (d) { var f = takeById(d.id); if (!f) return; takeLink(f).then(function (u) { var a = document.createElement('a'); a.href = u + '&download=' + encodeURIComponent(f.name); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }).catch(function (e) { toast(e.message); }); };
@@ -5755,6 +5755,16 @@ badgeItems = function () {
   var out = _badge23(), seen = S.profile.badgeSeen || {};
   try { songsNew().forEach(function (s) { var n = songNews(s), k = 'song:' + s.id + ':' + n[0].at; if (seen[k]) return; out.push({ key: k, icon: 'music', title: shPerson(n[0].by).name + ' worked on ' + (s.title || 'a song'), sub: n.slice(0, 2).map(function (x) { return x.what; }).join(' · '), act: 'songGo', id: s.id }); }); } catch (e) {}
   return out;
+};
+
+/* a redraw (the 15-second Together refresh, tapping a status, a new take) must not cut off a take that's playing:
+   the player you're listening to is carried over into the redrawn page as is */
+var _render24 = render;
+render = function () {
+  var keep = {}; try { $all('#app audio[data-path]').forEach(function (a) { keep[a.getAttribute('data-path')] = a; }); } catch (e) {}
+  var r = _render24.apply(this, arguments);
+  try { $all('#app audio[data-path]').forEach(function (n) { var o = keep[n.getAttribute('data-path')]; if (o && o !== n) n.parentNode.replaceChild(o, n); }); } catch (e) {}
+  return r;
 };
 
 /* ---------- update check: version.json next to the page says what's live ---------- */
