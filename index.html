@@ -939,6 +939,16 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .fctot span{color:var(--tp-ink2)}
 .stepper .stepv{width:108px}
 .stepper .stepv .tp-input{text-align:center;font-family:var(--tp-display);font-size:18px;font-weight:700;padding-left:26px;padding-right:10px}
+/* Together: songs */
+.shtabs .mtab{flex:0 0 44px;display:grid;place-items:center;padding:7px 0}
+.shtabs .mtab svg{width:19px;height:19px}
+.songttl{font-family:var(--tp-display);font-size:20px;font-weight:700}
+.lyrics{min-height:260px;line-height:1.55;font-size:15.5px;white-space:pre-wrap}
+.take{padding:12px 16px;border-top:1px solid var(--tp-line2)}
+.take:first-child{border-top:0}
+.take .tp-t span{display:block;font-size:12.5px;color:var(--tp-ink2)}
+.songback{margin-bottom:12px}
+.tp-sect label.tp-btn{text-transform:none;letter-spacing:0;cursor:pointer}
 
 </style>
 </head>
@@ -949,7 +959,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.01.5';
+var APP_VERSION = '2026.12.03.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -4645,7 +4655,7 @@ function noteBtn(list, id, title, wide) {
 var NOTEK = '';
 function noteTitle(key) { var i = key.indexOf(':'), list = key.slice(0, i), id = key.slice(i + 1), x = shLive(list).filter(function (y) { return y.id === id; })[0]; return x ? (x.text || x.name || x.title || 'Item') : 'Item'; }
 function notesSheet(key, keepText) {
-  NOTEK = key; var list = notesOn(key), ttl = noteTitle(key), kind = { todo: 'To-do', shop: 'Shopping list', goals: 'Shared goal', plans: 'Calendar', recipes: 'Recipe' }[key.split(':')[0]] || 'Together';
+  NOTEK = key; var list = notesOn(key), ttl = noteTitle(key), kind = { todo: 'To-do', shop: 'Shopping list', goals: 'Shared goal', plans: 'Calendar', recipes: 'Recipe', songs: 'Song' }[key.split(':')[0]] || 'Together';
   sheet(sxHead(ttl) + '<p class="small muted" style="margin:-4px 0 10px">' + kind + ' · notes you both see</p>' +
     (list.length ? '<div class="notes">' + list.map(function (n) { var mine = n.by === SH.cfg.me; return '<div class="nt' + (mine ? ' me' : '') + '"><div class="nth"><b>' + esc(mine ? 'You' : shPerson(n.by).name) + '</b><span>' + esc(agoTxt(n.at)) + '</span>' + (mine ? '<button data-act="noteDel" data-id="' + n.id + '" aria-label="Delete this note">' + TP.svg('close', 2.2) + '</button>' : '') + '</div><div class="ntt">' + esc(n.text) + '</div></div>'; }).join('') + '</div>' : '<div class="empty" style="padding:10px 0 14px">No notes yet. Brand, size, a link, who’s doing what, anything the other person should know.</div>') +
     '<textarea class="tp-input" id="nt_text" rows="3" placeholder="Write a note" aria-label="Write a note">' + esc(keepText || '') + '</textarea><div class="acts"><button class="tp-btn" data-act="noteAdd">Add note</button></div>');
@@ -5595,6 +5605,107 @@ ACT.askDo = function (d) {
   if (a.type === 'add_bill' && /^\d{4}-\d\d-\d\d$/.test(a.start || '')) { var n0 = S.bills.length, r = _askDo21.apply(this, arguments); if (S.bills.length > n0) { S.bills[S.bills.length - 1].start = a.start; save(true); } return r; }
   return _askDo21.apply(this, arguments);
 };
+
+/* ---------- Together: songs you're making, with audio takes, lyrics and notes ---------- */
+TP.icons.music = '<path d="M9 18V5.5l11-2.2v12.4"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.7" r="2.5"/><path d="M9 9.4l11-2.2"/>';
+var SONG = null, SONGUP = {}, SONGURL = {};
+var SONGST = [['idea', 'Idea'], ['writing', 'Writing'], ['recording', 'Recording'], ['mixing', 'Mixing'], ['done', 'Done']];
+function songById(id) { return shLive('songs').filter(function (s) { return s.id === id; })[0] || null; }
+function songStatus(s) { var t = SONGST.filter(function (x) { return x[0] === s.status; })[0]; return t ? t[1] : 'Idea'; }
+function songAudioOK() { return SH.cloud && SH.cloud() && SH.cfg.sid && CLOUD.on(); }
+function fileSize(n) { n = +n || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+function songsPage() {
+  if (SONG && songById(SONG)) return songPage(songById(SONG));
+  SONG = null;
+  var list = shLive('songs').sort(function (a, b) { return (a.upd || '') < (b.upd || '') ? 1 : -1; });
+  var h = '<div class="glass pad"><div class="addline"><input class="tp-input" id="sg_new" placeholder="New song title" aria-label="New song title" enterkeyhint="done"><button class="tp-btn tp-sm" data-act="songAdd">Add</button></div></div>';
+  if (!list.length) return h + '<div class="glass"><div class="empty">No songs yet. Add a title, then drop in voice memos, demos and lyrics as you go.</div></div>';
+  return h + '<div class="tp-sect"><span>Songs</span><span class="sp"></span><span class="small muted">' + list.length + '</span></div><div class="glass">' + list.map(function (s) {
+    var nf = (s.files || []).length, nn = notesOn('songs:' + s.id).length, who = s.by ? (s.by === SH.cfg.me ? 'you' : shPerson(s.by).name) : '';
+    return '<button class="tp-row" data-act="songOpen" data-id="' + s.id + '"><span class="tp-tile">' + TP.svg('music') + '</span><span class="tp-t"><b>' + esc(s.title || 'Untitled') + '</b><span>' + songStatus(s) + (nf ? ' · ' + nf + ' take' + (nf > 1 ? 's' : '') : '') + ((s.lyrics || '').trim() ? ' · lyrics' : '') + (nn ? ' · ' + nn + ' note' + (nn > 1 ? 's' : '') : '') + (s.upd ? ' · ' + agoTxt(s.upd) + (who ? ' by ' + esc(who) : '') : '') + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>';
+  }).join('') + '</div>';
+}
+function songPage(s) {
+  var files = (s.files || []).slice().sort(function (a, b) { return (a.at || '') < (b.at || '') ? 1 : -1; }), notes = notesOn('songs:' + s.id), up = SONGUP[s.id];
+  var h = '<button class="tp-btn tp-ghost tp-sm songback" data-act="songBack">← All songs</button>';
+  h += '<div class="glass pad"><input class="tp-input songttl" id="sg_title" value="' + esc(s.title || '') + '" aria-label="Song title" placeholder="Untitled">' +
+    '<div class="chips" style="margin-top:10px" role="group" aria-label="Where this song is at">' + SONGST.map(function (x) { return '<button class="chip' + (s.status === x[0] || (!s.status && x[0] === 'idea') ? ' on' : '') + '" data-act="songStatus" data-a="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
+  h += '<div class="tp-sect"><span>Audio</span><span class="sp"></span>' + (songAudioOK() ? '<label class="tp-btn tp-sm" for="sg_file">' + (up ? 'Uploading…' : '+ Add audio') + '</label><input type="file" id="sg_file" accept="audio/*,.m4a,.mp3,.wav,.aif,.aiff,.caf,.ogg,.flac" multiple hidden>' : '') + '</div><div class="glass">';
+  if (!songAudioOK()) h += '<div class="empty">Audio needs your Tally account and a shared space set up with it.</div>';
+  else if (!files.length && !up) h += '<div class="empty">No takes yet. Add a voice memo, a demo or a bounce. Up to 50 MB each.</div>';
+  if (up) h += '<div class="tp-row static"><span class="tp-tile">' + TP.svg('music') + '</span><span class="tp-t"><b>' + esc(up) + '</b><span>Uploading…</span></span></div>';
+  h += files.map(function (f) {
+    var url = SONGURL[f.path], who = f.by === SH.cfg.me ? 'You' : shPerson(f.by).name;
+    return '<div class="take"><div class="flex" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><span class="tp-t"><b>' + esc(f.label || f.name) + '</b><span>' + esc(who) + ' · ' + esc(agoTxt(f.at)) + ' · ' + fileSize(f.size) + '</span></span><button class="ibtn" data-act="takeMenu" data-id="' + esc(f.id) + '" aria-label="Options for ' + esc(f.label || f.name) + '">' + TP.svg('more') + '</button></div>' +
+      (url ? '<audio controls preload="metadata" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + '</div>';
+  }).join('');
+  h += '</div>';
+  h += '<div class="tp-sect"><span>Lyrics</span><span class="sp"></span><span class="small muted" id="sg_lsaved">' + (s.lyricsBy ? 'Last edit: ' + esc(s.lyricsBy === SH.cfg.me ? 'you' : shPerson(s.lyricsBy).name) + ', ' + esc(agoTxt(s.lyricsAt)) : '') + '</span></div><div class="glass pad"><textarea class="tp-input lyrics" id="sg_lyrics" rows="12" placeholder="Verse 1…" aria-label="Lyrics">' + esc(s.lyrics || '') + '</textarea></div>';
+  h += '<div class="tp-sect"><span>Song notes</span></div><div class="glass pad">' + (notes.length ? '<div class="notes" style="max-height:none">' + notes.map(function (n) { var mine = n.by === SH.cfg.me; return '<div class="nt' + (mine ? ' me' : '') + '"><div class="nth"><b>' + esc(mine ? 'You' : shPerson(n.by).name) + '</b><span>' + esc(agoTxt(n.at)) + '</span>' + (mine ? '<button data-act="songNoteDel" data-id="' + n.id + '" aria-label="Delete this note">' + TP.svg('close', 2.2) + '</button>' : '') + '</div><div class="ntt">' + esc(n.text) + '</div></div>'; }).join('') + '</div>' : '<p class="small muted" style="margin-top:0">Ideas, structure, what to change in the next take.</p>') +
+    '<textarea class="tp-input" id="sg_note" rows="2" placeholder="Add a note" aria-label="Add a note"></textarea><div class="acts"><button class="tp-btn tp-sm" data-act="songNoteAdd">Add note</button></div></div>';
+  h += '<button class="tp-btn tp-ghost tp-block mt" data-act="songDel" data-label="Delete this song">Delete this song</button>';
+  return h;
+}
+ACT.songAdd = function () { var t = val('sg_new').trim(); if (!t) return; var s = { id: 's' + uid(), title: t.slice(0, 80), status: 'idea', lyrics: '', files: [], by: SH.cfg.me, date: today() }; shTouch('songs', s); SONG = s.id; render(); window.scrollTo(0, 0); };
+ACT.songOpen = function (d) { SONG = d.id; render(); window.scrollTo(0, 0); };
+ACT.songBack = function () { songLyricsSave(); SONG = null; render(); };
+ACT.songStatus = function (d) { var s = songById(SONG); if (!s) return; s.status = d.a; s.by = SH.cfg.me; shTouch('songs', s); render._keep = true; render(); };
+function songLyricsSave() {
+  var s = songById(SONG), ta = document.getElementById('sg_lyrics'), ti = document.getElementById('sg_title'); if (!s) return;
+  var ch = false;
+  if (ta && ta.value !== (s.lyrics || '')) { s.lyrics = ta.value.slice(0, 20000); s.lyricsBy = SH.cfg.me; s.lyricsAt = new Date().toISOString(); ch = true; }
+  if (ti && ti.value.trim() && ti.value.trim() !== s.title) { s.title = ti.value.trim().slice(0, 80); ch = true; }
+  if (ch) { s.by = SH.cfg.me; shTouch('songs', s); var l = document.getElementById('sg_lsaved'); if (l) l.textContent = 'Saved'; }
+}
+var SONGT = null;
+document.addEventListener('input', function (e) { var id = e.target && e.target.id; if (id === 'sg_lyrics' || id === 'sg_title') { var l = document.getElementById('sg_lsaved'); if (l) l.textContent = 'Saving…'; clearTimeout(SONGT); SONGT = setTimeout(songLyricsSave, 1200); } });
+document.addEventListener('focusout', function (e) { var id = e.target && e.target.id; if (id === 'sg_lyrics' || id === 'sg_title') { clearTimeout(SONGT); songLyricsSave(); } });
+document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target && e.target.id === 'sg_new') { e.preventDefault(); ACT.songAdd(); } });
+ACT.songNoteAdd = function () { var t = val('sg_note').trim(), s = songById(SONG); if (!t || !s) return; songLyricsSave(); shTouch('notes', { id: 'n' + uid(), on: 'songs:' + s.id, by: SH.cfg.me, at: new Date().toISOString(), text: t.slice(0, 1000), ttl: String(s.title || 'Song').slice(0, 40) }); render._keep = true; render(); };
+ACT.songNoteDel = function (d, el) { armDelete(el, function () { var n = shLive('notes').filter(function (x) { return x.id === d.id; })[0]; if (!n || n.by !== SH.cfg.me) return; n.del = true; shTouch('notes', n); render._keep = true; render(); }); };
+/* audio: stored privately; playing makes a link that works for an hour */
+function songStore(method, path, body, type) {
+  return CLOUD.token().then(function (at) {
+    var h = { apikey: CLOUD.key, Authorization: 'Bearer ' + at }; if (type) h['Content-Type'] = type; else if (body != null && !(body instanceof Blob)) h['Content-Type'] = 'application/json'; if (method === 'POST' && body instanceof Blob) h['x-upsert'] = 'false';
+    return fetch(CLOUD.url + '/storage/v1/' + path, { method: method, headers: h, body: body instanceof Blob ? body : body == null ? undefined : JSON.stringify(body) }).then(function (r) {
+      return r.text().then(function (t) { var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {} if (!r.ok) throw new Error((j && (j.message || j.error)) || 'Storage error ' + r.status); return j; });
+    });
+  });
+}
+var AUDIOTYPE = { m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', wav: 'audio/wav', aif: 'audio/aiff', aiff: 'audio/aiff', caf: 'audio/x-caf', ogg: 'audio/ogg', flac: 'audio/flac', webm: 'audio/webm' };
+document.addEventListener('change', function (e) {
+  if (!e.target || e.target.id !== 'sg_file') return; var s = songById(SONG), fl = [].slice.call(e.target.files || []); e.target.value = ''; if (!s || !fl.length) return;
+  var big = fl.filter(function (f) { return f.size > 52428800; }); if (big.length) toast(big.map(function (f) { return f.name; }).join(', ') + ' is over 50 MB. Export a smaller version, like an M4A or MP3.');
+  fl = fl.filter(function (f) { return f.size <= 52428800; }); var sid = s.id;
+  (function next() {
+    var f = fl.shift(); if (!f) { delete SONGUP[sid]; render._keep = true; render(); return; }
+    var ext = (String(f.name).split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5), type = /^audio\//.test(f.type) ? f.type : AUDIOTYPE[ext] || 'audio/mpeg', fid = 'f' + uid(), path = SH.cfg.sid + '/' + sid + '/' + fid + (ext ? '.' + ext : '');
+    SONGUP[sid] = f.name; render._keep = true; render();
+    songStore('POST', 'object/songs/' + path, new Blob([f], { type: type }), type).then(function () {
+      var cur = songById(sid); if (!cur) return; cur.files = (cur.files || []).concat([{ id: fid, name: String(f.name).slice(0, 120), label: String(f.name).replace(/\.[a-z0-9]+$/i, '').slice(0, 80), path: path, size: f.size, type: type, at: new Date().toISOString(), by: SH.cfg.me }]); cur.by = SH.cfg.me; shTouch('songs', cur); toast('Added ' + f.name + '.'); next();
+    }).catch(function (err) { toast('Couldn’t upload ' + f.name + ': ' + err.message); next(); });
+  })();
+});
+function takeById(id) { var s = songById(SONG); return s ? (s.files || []).filter(function (f) { return f.id === id; })[0] : null; }
+function takeLink(f) { var c = SONGURL[f.path]; if (c && c.t > Date.now()) return Promise.resolve(c.u); return songStore('POST', 'object/sign/songs/' + f.path, { expiresIn: 3600 }).then(function (j) { var u = CLOUD.url + '/storage/v1' + (j.signedURL || j.signedUrl); SONGURL[f.path] = { u: u, t: Date.now() + 3300000 }; return u; }); }
+ACT.takePlay = function (d, el) { var f = takeById(d.id); if (!f) return; el.textContent = 'Loading…'; takeLink(f).then(function () { render._keep = true; render(); var a = [].slice.call(document.querySelectorAll('.take audio')).filter(function (x) { return x.src === SONGURL[f.path].u; })[0]; if (a) a.play().catch(function () {}); }).catch(function (e) { el.textContent = '▶ Play'; toast(e.message); }); };
+ACT.takeMenu = function (d) { var f = takeById(d.id); if (!f) return; sheet(sxHead(f.label || f.name) + '<p class="small muted" style="margin-top:0">' + esc(f.name) + ' · ' + fileSize(f.size) + '</p>' + textField('tk_label', 'Name', f.label || '', 'e.g. Chorus idea, demo 2') + '<div class="acts" style="flex-wrap:wrap"><button class="tp-btn tp-ghost" data-act="takeDel" data-id="' + esc(f.id) + '" data-label="Delete this take">Delete</button><button class="tp-btn tp-ghost" data-act="takeGet" data-id="' + esc(f.id) + '">Download</button><button class="tp-btn" data-act="takeSave" data-id="' + esc(f.id) + '">Save</button></div>'); };
+ACT.takeSave = function (d) { var s = songById(SONG), f = takeById(d.id); if (!s || !f) return; f.label = val('tk_label').trim().slice(0, 80) || f.name; shTouch('songs', s); closeSheet(); render._keep = true; render(); };
+ACT.takeGet = function (d) { var f = takeById(d.id); if (!f) return; takeLink(f).then(function (u) { var a = document.createElement('a'); a.href = u + '&download=' + encodeURIComponent(f.name); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }).catch(function (e) { toast(e.message); }); };
+ACT.takeDel = function (d, el) { armDelete(el, function () { var s = songById(SONG), f = takeById(d.id); if (!s || !f) return; songStore('DELETE', 'object/songs/' + f.path).catch(function () {}).then(function () { s.files = (s.files || []).filter(function (x) { return x.id !== f.id; }); shTouch('songs', s); closeSheet(); render._keep = true; render(); toast('Deleted.'); }); }); };
+ACT.songDel = function (d, el) { armDelete(el, function () { var s = songById(SONG); if (!s) return; var paths = (s.files || []).map(function (f) { return f.path; }); (paths.length ? songStore('DELETE', 'object/songs', { prefixes: paths }).catch(function () {}) : Promise.resolve()).then(function () { s.del = true; s.files = []; shTouch('songs', s); SONG = null; render(); toast('Song deleted.'); }); }); };
+/* the music note tab in Together */
+var _together22 = PAGES.together;
+PAGES.together = function () {
+  var h = _together22.apply(this, arguments); if (!SH.on() || !SH.doc || !shLive('people').length) return h;
+  var n = shLive('songs').length, tab = '<button role="tab" aria-label="Songs" title="Songs" aria-selected="' + (SHV === 'music') + '" class="mtab' + (SHV === 'music' ? ' on' : '') + '" data-act="shTab" data-a="music">' + TP.svg('music') + '</button>';
+  h = h.replace(/(<div class="seg shtabs" role="tablist">[\s\S]*?)(<\/div>)/, function (m, a, b) { return (SHV === 'music' ? a.replace(/ class="on"/g, ' class=""').replace(/aria-selected="true"/g, 'aria-selected="false"') : a) + tab + b; });
+  if (SHV !== 'music') return h;
+  var at = h.indexOf('<div class="seg shtabs"'), end = h.indexOf('</div>', at) + 6;
+  return h.slice(0, end) + songsPage();
+};
+var _shTab22 = ACT.shTab;
+ACT.shTab = function (d) { if (SHV === 'music' && d.a !== 'music') songLyricsSave(); if (d.a !== 'music') SONG = null; return _shTab22.apply(this, arguments); };
 
 /* ---------- update check: version.json next to the page says what's live ---------- */
 var UPD = { last: 0, shown: '' };
