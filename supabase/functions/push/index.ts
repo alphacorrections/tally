@@ -202,7 +202,7 @@ Deno.serve(async (req) => {
     }
     /* Someone changed something in a shared space: tell the other people in it, right away. */
     if (b.action === "together") {
-      const sid = String(b.sid || ""), what = String(b.what || "").replace(/\s+/g, " ").trim().slice(0, 140);
+      const sid = String(b.sid || ""), what = String(b.what || "").replace(/\s+/g, " ").trim().slice(0, 180);
       if (!sid || !what) return json({ ok: false });
       const mem = await sql`select user_id from public.space_members where space_id = ${sid}`;
       if (!mem.some((m) => m.user_id === user.id)) return json({ ok: false, error: "Not your space." }, 403);
@@ -211,7 +211,7 @@ Deno.serve(async (req) => {
         if (m.user_id === user.id) continue;
         const d = await sql`select state from public.docs where user_id = ${m.user_id}`, pref = (d[0] && d[0].state && d[0].state.profile && d[0].state.profile.push) || {};
         if (pref.on === false || pref.together === false) continue;
-        n += await notify(m.user_id, { title: "Together", body: what, tag: "together", url: "#together", badge: null });
+        n += await notify(m.user_id, { title: "Together", body: what, tag: "together", url: /^#together(\/[a-z0-9]+){0,2}$/.test(String(b.url || "")) ? String(b.url) : "#together", badge: null });
       }
       return json({ ok: true, devices: n });
     }
