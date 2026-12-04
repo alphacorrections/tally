@@ -946,3 +946,5 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .recmeter{width:70%;height:6px;border-radius:3px;background:var(--tp-line2);overflow:hidden}
 .recmeter i{display:block;height:100%;width:0;background:var(--hi);transition:width .08s}
 @media (prefers-reduced-motion: reduce){ .recbtn.on i{animation:none} }
+.overbtn{margin-top:8px;margin-left:6px;text-transform:none;letter-spacing:0}
+.ovrr{width:100%;accent-color:var(--hi);margin:4px 0 10px}

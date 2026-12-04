@@ -1842,7 +1842,7 @@ function songPage(s) {
   h += files.map(function (f) {
     var url = SONGURL[f.path], who = f.by === SH.cfg.me ? 'You' : shPerson(f.by).name;
     return '<div class="take"><div class="flex" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><span class="tp-t"><b>' + esc(f.label || f.name) + '</b><span>' + esc(who) + ' · ' + esc(agoTxt(f.at)) + ' · ' + fileSize(f.size) + '</span></span><button class="ibtn" data-act="takeMenu" data-id="' + esc(f.id) + '" aria-label="Options for ' + esc(f.label || f.name) + '">' + TP.svg('more') + '</button></div>' +
-      (url ? '<audio controls playsinline preload="metadata" data-path="' + esc(f.path) + '" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + '</div>';
+      (url ? '<audio controls playsinline preload="metadata" data-path="' + esc(f.path) + '" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + (recOK() ? '<button class="tp-btn tp-ghost tp-sm overbtn" data-act="takeOver" data-id="' + esc(f.id) + '"><i class="recdot"></i>Sing over this</button>' : '') + (f.over ? '' : '') + '</div>';
   }).join('');
   h += '</div>';
   h += '<div class="tp-sect"><span>Lyrics</span><span class="sp"></span><span class="small muted" id="sg_lsaved">' + (s.lyricsBy ? 'Last edit: ' + esc(s.lyricsBy === SH.cfg.me ? 'you' : shPerson(s.lyricsBy).name) + ', ' + esc(agoTxt(s.lyricsAt)) : '') + '</span></div><div class="glass pad"><textarea class="tp-input lyrics" id="sg_lyrics" rows="12" placeholder="Verse 1…" aria-label="Lyrics">' + esc(s.lyrics || '') + '</textarea></div>';
@@ -1890,7 +1890,7 @@ function songUploadFiles(sid, fl, done) {
     var ext = (String(f.name).split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5), type = /^audio\//.test(f.type) ? String(f.type).split(';')[0] : AUDIOTYPE[ext] || 'audio/mpeg', fid = 'f' + uid(), path = SH.cfg.sid + '/' + sid + '/' + fid + (ext ? '.' + ext : '');
     SONGUP[sid] = f.name; render._keep = true; render();
     songStore('POST', 'object/songs/' + path, new Blob([f], { type: type }), type).then(function () {
-      var cur = songById(sid); if (!cur) return; cur.files = (cur.files || []).concat([{ id: fid, name: String(f.name).slice(0, 120), label: (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, '')).slice(0, 80), path: path, rec: f.rec ? 1 : undefined, secs: f.secs || undefined, size: f.size, type: type, at: new Date().toISOString(), by: SH.cfg.me }]); cur.by = SH.cfg.me; songMark(cur, (f.rec ? 'recorded ' : 'added a take: ') + (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, '')).slice(0, 40)); shTouch('songs', cur); toast('Added ' + f.name + '.'); next();
+      var cur = songById(sid); if (!cur) return; cur.files = (cur.files || []).concat([{ id: fid, name: String(f.name).slice(0, 120), label: (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, '')).slice(0, 80), path: path, rec: f.rec ? 1 : undefined, secs: f.secs || undefined, over: f.over || undefined, size: f.size, type: type, at: new Date().toISOString(), by: SH.cfg.me }]); cur.by = SH.cfg.me; if (!f.quiet) songMark(cur, (f.over ? 'sang over a take: ' : f.rec ? 'recorded ' : 'added a take: ') + (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, '')).slice(0, 40)); shTouch('songs', cur); toast('Added ' + f.name + '.'); next();
     }).catch(function (err) { toast('Couldn’t upload ' + f.name + ': ' + err.message); next(); });
   })();
 }
@@ -2152,3 +2152,98 @@ askActBtns = function (m, mi) {
   var bad = m.actions.map(function (a) { var p = aiAny(a); return p && p.err && !a.done ? '<div class="small muted">Couldn’t set this up: ' + esc(p.err) + '</div>' : ''; }).join('');
   return h + bad;
 };
+
+/* ---------- sing over a take: the track plays in your headphones while you record, then both are mixed into a new take ----------
+   The mix is made on the phone (Web Audio), saved as an MP3 (lamejs, vendor/lamejs) and uploaded like any take.
+   Phones add a delay between playing and recording, so the voice is lined up by an estimate plus a "line up" slider
+   that's remembered on this phone. */
+var OVR = null;
+function ovrNudge(v) { try { if (v == null) return +localStorage.getItem('tally.ovrNudge') || 0; localStorage.setItem('tally.ovrNudge', String(v)); } catch (e) { return 0; } }
+function ovrTime(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+var LAME = null;
+function lameLoad() { if (window.lamejs && window.lamejs.Mp3Encoder) return Promise.resolve(window.lamejs); if (LAME) return LAME; LAME = new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = 'vendor/lamejs/lame.min.js'; sc.onload = function () { window.lamejs && window.lamejs.Mp3Encoder ? res(window.lamejs) : rej(new Error('MP3 encoder didn’t load')); }; sc.onerror = function () { LAME = null; rej(new Error('MP3 encoder didn’t load')); }; document.head.appendChild(sc); }); return LAME; }
+ACT.takeOver = function (d) {
+  var s = songById(SONG), f = takeById(d.id), C = window.AudioContext || window.webkitAudioContext; if (!s || !f) return;
+  if (!recOK() || !C || !window.OfflineAudioContext) { toast('This browser can’t record over a take.'); return; }
+  closeSheet(); OVR = { sid: s.id, f: f, state: 'loading', ctx: new C(), gT: 0.85, gV: 1, nudge: ovrNudge() };
+  sheet(sxHead('Sing over this') + '<p class="small muted" style="margin-top:0">Over <b>' + esc(f.label || f.name) + '</b>. Wear headphones so the track isn’t recorded twice. Wired ones line up best; AirPods work with a little delay you can fix after.</p><div id="ovrbox"></div>');
+  ovrPaint();
+  takeLink(f).then(function (u) { return fetch(u); }).then(function (r) { if (!r.ok) throw new Error('Couldn’t load the take (' + r.status + ')'); return r.arrayBuffer(); })
+    .then(function (ab) { return new Promise(function (res, rej) { OVR.ctx.decodeAudioData(ab, res, rej); }); })
+    .then(function (buf) { if (!OVR) return; OVR.bed = buf; OVR.state = 'ready'; ovrPaint(); })
+    .catch(function (e) { if (!OVR) return; OVR.state = 'err'; OVR.err = (e && e.message) || 'This file type can’t be played here'; ovrPaint(); });
+};
+function ovrPaint() {
+  var box = document.getElementById('ovrbox'); if (!box || !OVR) return; var o = OVR, h = '';
+  if (o.state === 'loading') h = '<div class="recbig"><div class="small muted">Loading the track…</div></div>';
+  else if (o.state === 'err') h = '<div class="tp-err">' + esc(o.err) + '</div>';
+  else if (o.state === 'ready' || o.state === 'asking') h = '<div class="recbig"><button class="recbtn" data-act="ovrStart" aria-label="Start: the track plays and you record"><i></i></button><div class="small muted">' + (o.state === 'asking' ? 'Allow the microphone when your phone asks.' : 'Tap to start. The track (' + ovrTime(o.bed.duration) + ') plays and you sing.') + '</div></div>';
+  else if (o.state === 'rec') h = '<div class="recbig"><div class="recclock" id="ovrclock">0:00</div><div class="small muted">of ' + ovrTime(o.bed.duration) + '</div><div class="recmeter"><i id="ovrlevel"></i></div><button class="recbtn on" data-act="ovrStop" aria-label="Stop"><i></i></button><div class="small muted">Recording · stops when the track ends</div></div>';
+  else if (o.state === 'prep') h = '<div class="recbig"><div class="small muted">Getting your take ready…</div></div>';
+  else if (o.state === 'done') h = '<div class="flex" style="justify-content:center;margin:4px 0 10px"><button class="tp-btn tp-sm" data-act="ovrPlay">' + (o.play ? '■ Stop' : '▶ Play the mix') + '</button></div>' +
+    '<label class="tp-label" for="ovr_t">Track volume</label><input type="range" id="ovr_t" min="0" max="150" value="' + Math.round(o.gT * 100) + '" class="ovrr">' +
+    '<label class="tp-label" for="ovr_v">Voice volume</label><input type="range" id="ovr_v" min="0" max="200" value="' + Math.round(o.gV * 100) + '" class="ovrr">' +
+    '<label class="tp-label" for="ovr_n">Line up: voice <span id="ovr_nv">' + ovrNudgeTxt(o.nudge) + '</span></label><input type="range" id="ovr_n" min="-300" max="300" step="5" value="' + o.nudge + '" class="ovrr"><p class="small muted" style="margin:2px 0 8px">If your voice sounds late against the track, slide left. Tally remembers this for next time.</p>' +
+    textField('ovr_name', 'Name', o.name, 'e.g. Melody idea 2') + '<label class="tp-opt"><input type="checkbox" id="ovr_solo"' + (o.solo ? ' checked' : '') + '><span><b>Also save my voice by itself</b><span>As a separate take, without the track.</span></span></label>' +
+    '<div class="acts"><button class="tp-btn tp-ghost" data-act="ovrAgain">Record again</button><button class="tp-btn" data-act="ovrSave">Save to song</button></div>';
+  else if (o.state === 'saving') h = '<div class="recbig"><div class="small muted" id="ovrmsg">' + esc(o.msg || 'Mixing…') + '</div><div class="recmeter"><i id="ovrprog" style="width:' + (o.pct || 0) + '%"></i></div></div>';
+  box.innerHTML = h;
+}
+function ovrNudgeTxt(n) { return n === 0 ? 'as recorded' : Math.abs(n) + ' ms ' + (n < 0 ? 'earlier' : 'later'); }
+function ovrRelease(all) { var o = OVR; if (!o) return; try { clearInterval(o.tick); } catch (e) {} try { o.src && o.src.stop(); } catch (e) {} try { o.stream && o.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} o.stream = null; try { if (o.lock) o.lock.release(); } catch (e) {} ovrStopPlay(); if (all) { try { o.ctx.close(); } catch (e) {} } }
+ACT.ovrStart = function () {
+  var o = OVR; if (!o || !o.bed) return; o.state = 'asking'; ovrPaint(); try { o.ctx.resume(); } catch (e) {}
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+    if (OVR !== o) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+    var type = recType(), mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 128000 } : undefined); } catch (e) { mr = new MediaRecorder(stream); }
+    o.stream = stream; o.mr = mr; o.chunks = []; o.type = (mr.mimeType || type || 'audio/mp4').split(';')[0];
+    mr.ondataavailable = function (ev) { if (ev.data && ev.data.size) o.chunks.push(ev.data); };
+    mr.onstop = function () { if (OVR !== o || o.cancel) return; ovrRelease(false); o.state = 'prep'; ovrPaint(); o.voiceBlob = new Blob(o.chunks, { type: o.type });
+      o.voiceBlob.arrayBuffer().then(function (ab) { return new Promise(function (res, rej) { o.ctx.decodeAudioData(ab, res, rej); }); }).then(function (vb) { if (OVR !== o) return; o.voice = vb; var d = new Date(); o.name = o.name || 'Melody ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' over ' + (o.f.label || o.f.name).slice(0, 40); o.state = 'done'; ovrPaint(); })
+        .catch(function (e) { o.state = 'err'; o.err = 'Couldn’t read the recording: ' + (e && e.message || e); ovrPaint(); }); };
+    mr.start(500); var c0 = o.ctx.currentTime, when = c0 + 0.25, src = o.ctx.createBufferSource(); src.buffer = o.bed; src.connect(o.ctx.destination); src.start(when); o.src = src;
+    var inLat = 0; try { inLat = +(stream.getAudioTracks()[0].getSettings().latency) || 0; } catch (e) {}
+    o.lead = (when - c0) + (o.ctx.baseLatency || 0) + (o.ctx.outputLatency || 0) + inLat; o.t0 = when;
+    src.onended = function () { if (o.mr && o.mr.state === 'recording') setTimeout(function () { try { o.mr.state === 'recording' && o.mr.stop(); } catch (e) {} }, 400); };
+    o.state = 'rec'; ovrPaint();
+    try { var an = o.ctx.createAnalyser(); an.fftSize = 512; o.ctx.createMediaStreamSource(stream).connect(an); o.an = an; o.buf = new Uint8Array(512); } catch (e) {}
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { o.lock = l; }).catch(function () {}); } catch (e) {}
+    o.tick = setInterval(function () { if (o.state !== 'rec') return; var c = document.getElementById('ovrclock'); if (c) c.textContent = ovrTime(o.ctx.currentTime - o.t0); if (o.an) { o.an.getByteTimeDomainData(o.buf); var pk = 0; for (var i = 0; i < o.buf.length; i++) pk = Math.max(pk, Math.abs(o.buf[i] - 128)); var lv = document.getElementById('ovrlevel'); if (lv) lv.style.width = Math.min(100, pk / 128 * 140).toFixed(0) + '%'; } }, 100);
+  }).catch(function (e) { if (OVR !== o) return; o.state = 'ready'; ovrPaint(); toast(/denied|NotAllowed|Permission/i.test(String(e && (e.name + e.message))) ? 'Tally needs the microphone. Allow it in Settings, Safari, Microphone, then try again.' : 'Couldn’t start: ' + (e && e.message || e)); });
+};
+ACT.ovrStop = function () { var o = OVR; if (!o || o.state !== 'rec') return; o.state = 'prep'; ovrPaint(); try { o.src.stop(); } catch (e) {} try { o.mr.stop(); } catch (e) {} };
+ACT.ovrAgain = function () { var o = OVR; if (!o) return; ovrStopPlay(); o.voice = o.voiceBlob = null; o.state = 'ready'; ACT.ovrStart(); };
+/* where the voice starts against the track, in seconds into the voice recording */
+function ovrSkip(o) { return o.lead + o.nudge / 1000; }
+function ovrWire(ctx, o, t, dest) {
+  var lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.15; lim.connect(dest);
+  var gT = ctx.createGain(), gV = ctx.createGain(); gT.gain.value = o.gT; gV.gain.value = o.gV; gT.connect(lim); gV.connect(lim);
+  var b = ctx.createBufferSource(); b.buffer = o.bed; b.connect(gT); b.start(t);
+  var v = ctx.createBufferSource(); v.buffer = o.voice; v.connect(gV); var sk = ovrSkip(o); if (sk >= 0) v.start(t, Math.min(sk, o.voice.duration)); else v.start(t - sk);
+  return { b: b, v: v, gT: gT, gV: gV };
+}
+function ovrStopPlay() { var o = OVR; if (!o || !o.play) return; try { o.play.b.stop(); o.play.v.stop(); } catch (e) {} o.play = null; var btn = document.querySelector('[data-act=ovrPlay]'); if (btn) btn.textContent = '▶ Play the mix'; }
+ACT.ovrPlay = function () { var o = OVR; if (!o || !o.voice) return; if (o.play) { ovrStopPlay(); return; } try { o.ctx.resume(); } catch (e) {} o.play = ovrWire(o.ctx, o, o.ctx.currentTime + 0.05, o.ctx.destination); o.play.b.onended = function () { if (OVR === o) ovrStopPlay(); }; var btn = document.querySelector('[data-act=ovrPlay]'); if (btn) btn.textContent = '■ Stop'; };
+document.addEventListener('input', function (e) {
+  var o = OVR, id = e.target && e.target.id; if (!o || !/^ovr_[tvn]$/.test(id || '')) return; var v = +e.target.value;
+  if (id === 'ovr_t') { o.gT = v / 100; if (o.play) o.play.gT.gain.value = o.gT; } else if (id === 'ovr_v') { o.gV = v / 100; if (o.play) o.play.gV.gain.value = o.gV; }
+  else { o.nudge = v; ovrNudge(v); var l = document.getElementById('ovr_nv'); if (l) l.textContent = ovrNudgeTxt(v); if (o.play) { ovrStopPlay(); ACT.ovrPlay(); } }
+});
+ACT.ovrSave = function () {
+  var o = OVR; if (!o || !o.voice) return; ovrStopPlay(); o.name = (val('ovr_name').trim() || o.name).slice(0, 80); o.solo = checked('ovr_solo'); o.state = 'saving'; o.msg = 'Mixing…'; o.pct = 2; ovrPaint();
+  var sr = o.bed.sampleRate || 44100, sk = ovrSkip(o), len = Math.ceil(Math.max(o.bed.duration, o.voice.duration - sk) * sr) + Math.round(sr * 0.2);
+  var off = new OfflineAudioContext(2, len, sr); ovrWire(off, o, 0, off.destination);
+  var prog = function (msg, pct) { o.msg = msg; o.pct = pct; var m = document.getElementById('ovrmsg'), p = document.getElementById('ovrprog'); if (m) m.textContent = msg; if (p) p.style.width = pct + '%'; };
+  Promise.all([off.startRendering(), lameLoad()]).then(function (r) {
+    var buf = r[0], L = r[1], enc = new L.Mp3Encoder(2, sr, 160), ch = [0, 1].map(function (c) { var f = buf.getChannelData(c), out = new Int16Array(f.length); for (var i = 0; i < f.length; i++) { var x = Math.max(-1, Math.min(1, f[i])); out[i] = x < 0 ? x * 32768 : x * 32767; } return out; }), parts = [], i = 0, step = 1152 * 40;
+    return new Promise(function (res) { (function go() { if (OVR !== o) return; var end = Math.min(ch[0].length, i + step); for (; i < end; i += 1152) { var m = enc.encodeBuffer(ch[0].subarray(i, i + 1152), ch[1].subarray(i, i + 1152)); if (m.length) parts.push(m); } prog('Saving as MP3… ' + Math.round(i / ch[0].length * 100) + '%', 10 + Math.round(i / ch[0].length * 70)); if (i < ch[0].length) setTimeout(go, 0); else { var t = enc.flush(); if (t.length) parts.push(t); res(new Blob(parts, { type: 'audio/mpeg' })); } })(); });
+  }).then(function (mp3) {
+    if (!mp3 || OVR !== o) return; if (mp3.size > 52428800) throw new Error('The mix is over 50 MB. Try a shorter track.');
+    prog('Uploading…', 85); var files = [], f = new File([mp3], o.name.replace(/[^\w ,.-]+/g, '').slice(0, 60) + '.mp3', { type: 'audio/mpeg' }); f.label = o.name; f.rec = true; f.over = o.f.id; files.push(f);
+    if (o.solo && o.voiceBlob) { var ext = /mp4|m4a|aac/.test(o.type) ? 'm4a' : /webm/.test(o.type) ? 'webm' : 'm4a', v = new File([o.voiceBlob], (o.name + ' voice').replace(/[^\w ,.-]+/g, '').slice(0, 60) + '.' + ext, { type: o.type }); v.label = o.name + ' (voice only)'; v.rec = true; v.quiet = true; files.push(v); }
+    songUploadFiles(o.sid, files, function () { ovrRelease(true); OVR = null; closeSheet(); });
+  }).catch(function (e) { if (OVR !== o) return; o.state = 'done'; ovrPaint(); toast('Couldn’t save the mix: ' + (e && e.message || e)); });
+};
+var _close27 = closeSheet;
+closeSheet = function () { if (OVR && document.getElementById('ovrbox')) { if (OVR.state === 'saving') return; OVR.cancel = true; try { OVR.mr && OVR.mr.state !== 'inactive' && OVR.mr.stop(); } catch (e) {} ovrRelease(true); OVR = null; } return _close27.apply(this, arguments); };
+document.addEventListener('click', function (e) { if (e.target && e.target.id === 'sheet' && OVR && document.getElementById('ovrbox') && /rec|done|saving|prep/.test(OVR.state)) { e.stopPropagation(); toast(OVR.state === 'rec' ? 'Still recording. Tap stop first.' : 'Save it to the song, or tap X to throw it away.'); } }, true);
