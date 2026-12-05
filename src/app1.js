@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.05.2';
+var APP_VERSION = '2026.12.05.3';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -788,7 +788,11 @@ function forecast(days) {
   var fd = fcDaily(), daily = fd.daily;
   var gross = +(S.profile.pay || {}).amt || 0, pay = netPay(gross), auto = autoSaveOf(gross), plan = currentPlan(), weekly = plan ? +plan.save || 0 : 0;
   var end = addDays(td, days), paydays = paydaysBetween(addDays(td, 1), end), evs = eventsBetween(addDays(td, 1), end), firstDue = {};
-  var out = [{ d: td, chk: r2(chk), sav: r2(sav), ev: [] }], steps = [], low = { d: td, y: r2(chk) }, ws = +S.profile.weekStart || 0;
+  /* bills and card payments due today that haven't left checking yet come off today's balance
+     (same rule as "before next payday": a bill your bank already shows paid is skipped) */
+  var start0 = r2(chk), steps = [], ev0 = [];
+  dueBetween(td, td).list.forEach(function (x) { chk -= x.amt; steps.push({ d: td, label: x.e.type === 'due' ? x.e.title.replace(' payment due', ' payment') : x.e.title, amt: -x.amt, today: true }); ev0.push(x.e); });
+  var out = [{ d: td, chk: r2(chk), sav: r2(sav), ev: ev0 }], low = { d: td, y: r2(chk) }, ws = +S.profile.weekStart || 0;
   for (var i = 1; i <= days; i++) {
     var d = addDays(td, i), dc = -daily, dsv = 0, ev = [];
     if (paydays.indexOf(d) >= 0 && gross) { dc += pay; dsv += auto; steps.push({ d: d, label: auto ? 'Payday, after auto-save' : 'Payday', amt: pay }); ev.push({ type: 'pay', title: 'Payday', amt: pay }); }
@@ -805,11 +809,11 @@ function forecast(days) {
     });
     chk += dc; sav += dsv;
     out.push({ d: d, chk: r2(chk), sav: r2(sav), ev: ev });
-    if (i <= 30 && chk < low.y) low = { d: d, y: r2(chk) };
+    if (i <= 30 && r2(chk) < low.y) low = { d: d, y: r2(chk) };
   }
-  return { days: out, steps: steps, low: low, daily: r2(daily), dsrc: fd.src, ddays: fd.days, weekly: weekly, auto: auto };
+  return { days: out, steps: steps, low: low, daily: r2(daily), dsrc: fd.src, ddays: fd.days, weekly: weekly, auto: auto, start0: start0 };
 }
 function runway(days) {
   var f = forecast(days || 30);
-  return { pts: f.days.map(function (x) { return { d: x.d, y: x.chk }; }), days: f.days, low: f.low, steps: f.steps.filter(function (s) { return s.d <= addDays(today(), days || 30); }), daily: f.daily, dsrc: f.dsrc, ddays: f.ddays, floor: floorOf('spend') };
+  return { pts: f.days.map(function (x) { return { d: x.d, y: x.chk }; }), days: f.days, start0: f.start0, low: f.low, steps: f.steps.filter(function (s) { return s.d <= addDays(today(), days || 30); }), daily: f.daily, dsrc: f.dsrc, ddays: f.ddays, floor: floorOf('spend') };
 }

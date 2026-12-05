@@ -1317,9 +1317,10 @@ function runwayWeeks(r) {
   var days = r.days || [], rows = '';
   for (var i = 1; i < days.length; i += 7) {
     var a = days[i], b = days[Math.min(i + 6, days.length - 1)], start = days[i - 1].chk, steps = r.steps.filter(function (s) { return s.d >= a.d && s.d <= b.d; });
+    if (i === 1 && r.start0 != null && r.steps.some(function (s) { return s.today; })) { a = days[0]; start = r.start0; steps = r.steps.filter(function (s) { return s.d <= b.d; }); } /* today's unpaid bills open the first week */
     var inn = steps.reduce(function (t, s) { return t + (s.amt > 0 ? s.amt : 0); }, 0), n = daysBetween(a.d, b.d) + 1, spend = r2(r.daily * n), out = r2(start + inn - b.chk);
     var lines = steps.map(function (s) { return '<div class="kv"><span>' + shortDate(s.d) + ' · ' + esc(s.label) + (s.paid ? ' <em class="muted">already paid</em>' : '') + '</span><b class="' + (s.amt > 0 ? 'up' : '') + '">' + (s.paid ? '<s>' + money(s.was) + '</s>' : signed(s.amt)) + '</b></div>'; }).join('') + (spend ? '<div class="kv"><span>Everyday spending, about</span><b>' + signed(-spend) + '</b></div>' : '');
-    var dip = null; days.slice(i, Math.min(i + 7, days.length)).forEach(function (x) { if (!dip || x.chk < dip.chk) dip = x; }); if (dip && dip.chk >= Math.min(start, b.chk) - 1) dip = null;
+    var dip = null; days.slice(days.indexOf(a), Math.min(i + 7, days.length)).forEach(function (x) { if (!dip || x.chk < dip.chk) dip = x; }); if (dip && dip.chk >= Math.min(start, b.chk) - 1) dip = null;
     rows += '<details class="fcw"><summary><span class="fd">' + shortDate(a.d) + '–' + (a.d.slice(0, 7) === b.d.slice(0, 7) ? parseD(b.d).getDate() : shortDate(b.d)) + (dip ? '<em class="fdip' + (dip.chk < (r.floor || 0) ? ' neg' : '') + '">low ' + moneyK(dip.chk) + ' ' + shortDate(dip.d) + '</em>' : '') + '</span><span>' + moneyK(start) + '</span><span class="up">+' + moneyK(inn) + '</span><span>−' + moneyK(out) + '</span><b class="' + (b.chk < (r.floor || 0) ? 'neg' : '') + '">' + moneyK(b.chk) + '</b></summary><div class="fcl">' + (lines || '<p class="small muted">Nothing scheduled.</p>') + '</div></details>';
   }
   return rows ? '<div class="fct mt"><div class="fch"><span>Week</span><span>Start</span><span>In</span><span>Out</span><b>End</b></div>' + rows + '</div>' : '';
