@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.05.1';
+var APP_VERSION = '2026.12.05.2';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -430,6 +430,10 @@ function lineChart(id, series, opts) {
   var xl = '', d0 = new Date(x0), d1 = new Date(x1), spanM = (d1.getFullYear() - d0.getFullYear()) * 12 + d1.getMonth() - d0.getMonth();
   var every = spanM > 30 ? 12 : spanM > 14 ? 6 : spanM > 7 ? 2 : 1;
   var c = new Date(d0.getFullYear(), d0.getMonth() + 1, 1);
+  if ((x1 - x0) / 864e5 <= 62) { /* a month or two: a date each week, from the first day */
+    for (var wt = x0; wt <= x1 - 2 * 864e5; wt += 7 * 864e5) { var wd = new Date(wt); xl += '<text x="' + X(wt).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (wt === x0 ? 'start' : 'middle') + '">' + MON[wd.getMonth()] + ' ' + wd.getDate() + '</text>'; }
+    c = new Date(d1.getTime() + 864e5);
+  }
   while (c <= d1) {
     var mi = c.getFullYear() * 12 + c.getMonth();
     if (mi % every === 0) { var lab = every >= 12 ? String(c.getFullYear()) : MON[c.getMonth()] + (c.getMonth() === 0 || spanM > 14 ? ' ’' + String(c.getFullYear()).slice(2) : ''); xl += '<text x="' + X(+c).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + lab + '</text>'; }
@@ -444,9 +448,10 @@ function lineChart(id, series, opts) {
   });
   var mark = '';
   if (opts.mark) mark = '<circle class="ping" r="5" cx="' + X(opts.mark.t).toFixed(1) + '" cy="' + Y(opts.mark.y).toFixed(1) + '" style="stroke:var(--hi)"/><circle class="dot" r="5" cx="' + X(opts.mark.t).toFixed(1) + '" cy="' + Y(opts.mark.y).toFixed(1) + '" style="fill:var(--hi)"/>';
+  if (opts.mark && opts.mark.label) { var mx = X(opts.mark.t), my = Y(opts.mark.y), below = my < H - B - 22; mark += '<text class="mlab" x="' + Math.max(L + 4, Math.min(W - R - 4, mx)).toFixed(1) + '" y="' + (below ? my + 20 : my - 11).toFixed(1) + '" text-anchor="' + (mx < L + 60 ? 'start' : mx > W - R - 60 ? 'end' : 'middle') + '">' + esc(opts.mark.label) + '</text>'; }
   var ref = '';
   if (opts.ref) ref = '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(opts.ref.y).toFixed(1) + '" y2="' + Y(opts.ref.y).toFixed(1) + '" style="stroke:var(--tp-ink2);stroke-dasharray:2 4;stroke-width:1"/>' +
-    '<text x="' + (L + 4) + '" y="' + (Y(opts.ref.y) - 5).toFixed(1) + '">' + esc(opts.ref.label) + '</text>';
+    (opts.ref.label ? '<text x="' + (L + 4) + '" y="' + (Y(opts.ref.y) - 5).toFixed(1) + '">' + esc(opts.ref.label) + '</text>' : '');
   var legend = series.length > 1 ? '<div class="legend">' + series.map(function (s) { return '<span><i class="' + (s.dash ? 'dash' : '') + '" style="background:' + s.color + ';color:' + s.color + '"></i>' + esc(s.name) + '</span>'; }).join('') + '</div>' : '';
   CH[id] = { series: series, X: X, Y: Y, W: W, H: H, L: L, R: R, T: T, B: B, x0: x0, x1: x1, fmt: opts.fmt, num: opts.num };
   return legend + '<div class="chart" id="' + id + '" data-chart="' + id + '"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.label || 'Line chart') + '">' +

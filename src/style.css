@@ -951,3 +951,8 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 
 /* Home's top bar with the music button too: six buttons on a phone */
 @media (max-width:440px){.top.top6{gap:4px}.top.top6 .ibtn{width:35px;height:35px;border-radius:11px}.top.top6 .ibtn svg{width:18px;height:18px}.top.top6 .who b{font-size:21px}.top.top6 .who span{font-size:12px}.top.top6 .ibtn.bell em{top:-6px;right:-6px}}
+
+/* forecast: the low point labeled on the chart, and a week's dip under its dates */
+.chart svg text.mlab{fill:var(--tp-ink);font-weight:700;font-size:12px}
+.fcw .fd .fdip{display:block;font-style:normal;font-size:11.5px;font-weight:600;color:var(--hi);margin-top:1px}
+.fcw .fd .fdip.neg{color:#ff8a8a}

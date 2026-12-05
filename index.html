@@ -970,6 +970,11 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 /* Home's top bar with the music button too: six buttons on a phone */
 @media (max-width:440px){.top.top6{gap:4px}.top.top6 .ibtn{width:35px;height:35px;border-radius:11px}.top.top6 .ibtn svg{width:18px;height:18px}.top.top6 .who b{font-size:21px}.top.top6 .who span{font-size:12px}.top.top6 .ibtn.bell em{top:-6px;right:-6px}}
 
+/* forecast: the low point labeled on the chart, and a week's dip under its dates */
+.chart svg text.mlab{fill:var(--tp-ink);font-weight:700;font-size:12px}
+.fcw .fd .fdip{display:block;font-style:normal;font-size:11.5px;font-weight:600;color:var(--hi);margin-top:1px}
+.fcw .fd .fdip.neg{color:#ff8a8a}
+
 </style>
 </head>
 <body class="tp-page">
@@ -979,7 +984,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.05.1';
+var APP_VERSION = '2026.12.05.2';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -1409,6 +1414,10 @@ function lineChart(id, series, opts) {
   var xl = '', d0 = new Date(x0), d1 = new Date(x1), spanM = (d1.getFullYear() - d0.getFullYear()) * 12 + d1.getMonth() - d0.getMonth();
   var every = spanM > 30 ? 12 : spanM > 14 ? 6 : spanM > 7 ? 2 : 1;
   var c = new Date(d0.getFullYear(), d0.getMonth() + 1, 1);
+  if ((x1 - x0) / 864e5 <= 62) { /* a month or two: a date each week, from the first day */
+    for (var wt = x0; wt <= x1 - 2 * 864e5; wt += 7 * 864e5) { var wd = new Date(wt); xl += '<text x="' + X(wt).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (wt === x0 ? 'start' : 'middle') + '">' + MON[wd.getMonth()] + ' ' + wd.getDate() + '</text>'; }
+    c = new Date(d1.getTime() + 864e5);
+  }
   while (c <= d1) {
     var mi = c.getFullYear() * 12 + c.getMonth();
     if (mi % every === 0) { var lab = every >= 12 ? String(c.getFullYear()) : MON[c.getMonth()] + (c.getMonth() === 0 || spanM > 14 ? ' ’' + String(c.getFullYear()).slice(2) : ''); xl += '<text x="' + X(+c).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + lab + '</text>'; }
@@ -1423,9 +1432,10 @@ function lineChart(id, series, opts) {
   });
   var mark = '';
   if (opts.mark) mark = '<circle class="ping" r="5" cx="' + X(opts.mark.t).toFixed(1) + '" cy="' + Y(opts.mark.y).toFixed(1) + '" style="stroke:var(--hi)"/><circle class="dot" r="5" cx="' + X(opts.mark.t).toFixed(1) + '" cy="' + Y(opts.mark.y).toFixed(1) + '" style="fill:var(--hi)"/>';
+  if (opts.mark && opts.mark.label) { var mx = X(opts.mark.t), my = Y(opts.mark.y), below = my < H - B - 22; mark += '<text class="mlab" x="' + Math.max(L + 4, Math.min(W - R - 4, mx)).toFixed(1) + '" y="' + (below ? my + 20 : my - 11).toFixed(1) + '" text-anchor="' + (mx < L + 60 ? 'start' : mx > W - R - 60 ? 'end' : 'middle') + '">' + esc(opts.mark.label) + '</text>'; }
   var ref = '';
   if (opts.ref) ref = '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(opts.ref.y).toFixed(1) + '" y2="' + Y(opts.ref.y).toFixed(1) + '" style="stroke:var(--tp-ink2);stroke-dasharray:2 4;stroke-width:1"/>' +
-    '<text x="' + (L + 4) + '" y="' + (Y(opts.ref.y) - 5).toFixed(1) + '">' + esc(opts.ref.label) + '</text>';
+    (opts.ref.label ? '<text x="' + (L + 4) + '" y="' + (Y(opts.ref.y) - 5).toFixed(1) + '">' + esc(opts.ref.label) + '</text>' : '');
   var legend = series.length > 1 ? '<div class="legend">' + series.map(function (s) { return '<span><i class="' + (s.dash ? 'dash' : '') + '" style="background:' + s.color + ';color:' + s.color + '"></i>' + esc(s.name) + '</span>'; }).join('') + '</div>' : '';
   CH[id] = { series: series, X: X, Y: Y, W: W, H: H, L: L, R: R, T: T, B: B, x0: x0, x1: x1, fmt: opts.fmt, num: opts.num };
   return legend + '<div class="chart" id="' + id + '" data-chart="' + id + '"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.label || 'Line chart') + '">' +
@@ -2256,7 +2266,7 @@ function runwayCard() {
   if (!lastSnap()) return '';
   var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Next 30 days · checking</span></div><div class="glass pad tp-rise" style="--i:3">';
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest point <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
-  h += lineChart('run', [{ name: 'Checking', color: 'var(--c1)', pts: r.pts.map(function (p) { return { t: +parseD(p.d), y: p.y }; }) }], { h: 170, ref: { y: fl, label: fl ? 'Cushion ' + moneyK(fl) : '$0' }, mark: { t: +parseD(low.d), y: low.y }, label: 'Projected checking balance for the next 30 days' });
+  h += lineChart('run', [{ name: 'Checking', color: 'var(--c1)', pts: r.pts.map(function (p) { return { t: +parseD(p.d), y: p.y }; }) }], { h: 170, ref: { y: fl, label: fl ? 'Cushion ' + moneyK(fl) : '' }, mark: { t: +parseD(low.d), y: low.y, label: 'Low ' + money(low.y) + ' · ' + shortDate(low.d) }, label: 'Projected checking balance for the next 30 days' });
   if (below) { var need = Math.ceil((fl - low.y) / 50) * 50; h += '<div class="solid" style="margin:12px 0 0">Move <b>' + money(need) + '</b> from savings by ' + shortDate(addDays(low.d, -2)) + ' and you stay ' + (fl ? 'above your cushion' : 'positive') + '.</div>'; }
   h += runwayWeeks(r);
   var why = { yours: 'the weekly number you set', bank: 'what left your checking in the last ' + (r.ddays >= 27 ? '4 weeks' : r.ddays + ' days') + ', per your bank (not bills, card payments or transfers)', checkins: 'your recent check-ins' }[r.dsrc];
@@ -3109,7 +3119,8 @@ function runwayWeeks(r) {
     var a = days[i], b = days[Math.min(i + 6, days.length - 1)], start = days[i - 1].chk, steps = r.steps.filter(function (s) { return s.d >= a.d && s.d <= b.d; });
     var inn = steps.reduce(function (t, s) { return t + (s.amt > 0 ? s.amt : 0); }, 0), n = daysBetween(a.d, b.d) + 1, spend = r2(r.daily * n), out = r2(start + inn - b.chk);
     var lines = steps.map(function (s) { return '<div class="kv"><span>' + shortDate(s.d) + ' · ' + esc(s.label) + (s.paid ? ' <em class="muted">already paid</em>' : '') + '</span><b class="' + (s.amt > 0 ? 'up' : '') + '">' + (s.paid ? '<s>' + money(s.was) + '</s>' : signed(s.amt)) + '</b></div>'; }).join('') + (spend ? '<div class="kv"><span>Everyday spending, about</span><b>' + signed(-spend) + '</b></div>' : '');
-    rows += '<details class="fcw"><summary><span class="fd">' + shortDate(a.d) + '–' + (a.d.slice(0, 7) === b.d.slice(0, 7) ? parseD(b.d).getDate() : shortDate(b.d)) + '</span><span>' + moneyK(start) + '</span><span class="up">+' + moneyK(inn) + '</span><span>−' + moneyK(out) + '</span><b class="' + (b.chk < (r.floor || 0) ? 'neg' : '') + '">' + moneyK(b.chk) + '</b></summary><div class="fcl">' + (lines || '<p class="small muted">Nothing scheduled.</p>') + '</div></details>';
+    var dip = null; days.slice(i, Math.min(i + 7, days.length)).forEach(function (x) { if (!dip || x.chk < dip.chk) dip = x; }); if (dip && dip.chk >= Math.min(start, b.chk) - 1) dip = null;
+    rows += '<details class="fcw"><summary><span class="fd">' + shortDate(a.d) + '–' + (a.d.slice(0, 7) === b.d.slice(0, 7) ? parseD(b.d).getDate() : shortDate(b.d)) + (dip ? '<em class="fdip' + (dip.chk < (r.floor || 0) ? ' neg' : '') + '">low ' + moneyK(dip.chk) + ' ' + shortDate(dip.d) + '</em>' : '') + '</span><span>' + moneyK(start) + '</span><span class="up">+' + moneyK(inn) + '</span><span>−' + moneyK(out) + '</span><b class="' + (b.chk < (r.floor || 0) ? 'neg' : '') + '">' + moneyK(b.chk) + '</b></summary><div class="fcl">' + (lines || '<p class="small muted">Nothing scheduled.</p>') + '</div></details>';
   }
   return rows ? '<div class="fct mt"><div class="fch"><span>Week</span><span>Start</span><span>In</span><span>Out</span><b>End</b></div>' + rows + '</div>' : '';
 }

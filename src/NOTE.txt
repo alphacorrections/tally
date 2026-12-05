@@ -1,4 +1,1 @@
-One-time money: add a bonus, refund, repair or gift on a date (Bills › One-time, or tap a day on the calendar). It goes into the forecast, calendar and month-by-month plan.
-This month only: tap a bill on the calendar to change or skip it for one month. Ask Tally can do the same for a card payment.
-Ask Tally can now change almost everything: one-time money, single months, statements, balances, cards, accounts, ideas, notes, songs and Together expenses. It also remembers which buttons it showed you.
-Music button on Home for Songs.
+Forecast chart: dates along the bottom, the low point labeled, one $0 line. The week table shows a week's low when it dips mid-week.
