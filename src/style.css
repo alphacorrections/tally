@@ -948,3 +948,6 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 @media (prefers-reduced-motion: reduce){ .recbtn.on i{animation:none} }
 .overbtn{margin-top:8px;margin-left:6px;text-transform:none;letter-spacing:0}
 .ovrr{width:100%;accent-color:var(--hi);margin:4px 0 10px}
+
+/* Home's top bar with the music button too: six buttons on a phone */
+@media (max-width:440px){.top.top6{gap:4px}.top.top6 .ibtn{width:35px;height:35px;border-radius:11px}.top.top6 .ibtn svg{width:18px;height:18px}.top.top6 .who b{font-size:21px}.top.top6 .who span{font-size:12px}.top.top6 .ibtn.bell em{top:-6px;right:-6px}}
