@@ -25,10 +25,10 @@ jobs:
           [ -z "$SUPABASE_DB_PASSWORD" ] && missing="$missing SUPABASE_DB_PASSWORD"
           [ -z "$PROJECT_ID" ] && missing="$missing SUPABASE_PROJECT_ID"
           if [ -n "$missing" ]; then echo "::error::Add these repository secrets:$missing"; exit 1; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: supabase/setup-cli@v1
         with:
-          version: 3.2.0
+          version: 3.4.0
       - name: Link project
         run: supabase link --project-ref "$PROJECT_ID"
       - name: Database changes
