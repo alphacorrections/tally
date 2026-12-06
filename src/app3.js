@@ -4,7 +4,7 @@
 var LS_SHARED = 'tally.shared', LS_SHDOC = 'tally.shared.doc';
 TP.icons.people = '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/>';
 var SH = {
-  cfg: lsGet(LS_SHARED) || null, doc: lsGet(LS_SHDOC) || null, status: 'off', msg: '', timer: null,
+  cfg: lsGet(LS_SHARED) || null, doc: shClean(lsGet(LS_SHDOC) || null), status: 'off', msg: '', timer: null,
   on: function () { var c = this.cfg; return !!(c && c.me && (c.cloud ? c.sid && CLOUD.on() : c.url && c.key)); },
   cloud: function () { return !!(this.cfg && this.cfg.cloud); },
   get: function (params) { var c = this.cfg, q = Object.keys(params).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&'); return fetch(c.url + (c.url.indexOf('?') >= 0 ? '&' : '?') + q, { redirect: 'follow' }).then(function (r) { return r.json(); }); },
@@ -37,7 +37,10 @@ var SH = {
 };
 function shStrip(d) { if (!d) return null; var c = JSON.parse(JSON.stringify(d)); delete c.updatedAt; return c; }
 function shBlank() { return { v: 1, updatedAt: '', people: [], exp: [], bills: [], goals: [], contrib: [], settle: [], todo: [], shop: [], plans: [], stores: [] }; }
-function shMerge(a, b) {
+/* shared items come from another device: drop any whose id isn't plain letters, digits, _ or - (ids go into attributes) */
+function shClean(d) { if (!d) return d; Object.keys(d).forEach(function (k) { if (Array.isArray(d[k])) d[k] = d[k].filter(function (x) { return x && typeof x === 'object' && typeof x.id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x.id); }); }); return d; }
+function shMerge(a, b) { return shClean(shMerge0(a, b)); }
+function shMerge0(a, b) {
   if (!a) return b ? JSON.parse(JSON.stringify(b)) : null; if (!b) return a;
   var out = shBlank(), keys = {};
   Object.keys(out).concat(Object.keys(a), Object.keys(b)).forEach(function (k) { if (Array.isArray(out[k]) || Array.isArray(a[k]) || Array.isArray(b[k])) keys[k] = 1; });
@@ -63,7 +66,7 @@ function shNet() {
 }
 function shBillDue(b, from) { if (!b.day) return null; var f = parseD(from), d = ymd(clampDay(f.getFullYear(), f.getMonth(), +b.day)); return d < from ? ymd(clampDay(f.getFullYear(), f.getMonth() + 1, +b.day)) : d; }
 function shBillLogged(b, ym) { return shLive('exp').some(function (x) { return x.bill === b.id && x.date.slice(0, 7) === ym; }); }
-function splitLabel(x) { var p = shPerson(x.payer).name; return x.split === 'other' ? 'All ' + (x.payer === SH.cfg.me ? shThem().name + '’s' : 'yours') : x.split === 'solo' ? 'Not split' : x.split === 'pct' ? p + ' ' + (+x.pct) + '% / ' + (100 - +x.pct) + '%' : '50/50'; }
+function splitLabel(x) { var p = esc(shPerson(x.payer).name); return x.split === 'other' ? 'All ' + (x.payer === SH.cfg.me ? esc(shThem().name) + '’s' : 'yours') : x.split === 'solo' ? 'Not split' : x.split === 'pct' ? p + ' ' + (+x.pct) + '% / ' + (100 - +x.pct) + '%' : '50/50'; }
 
 /* ---------- page ---------- */
 function togetherPage() {
@@ -107,7 +110,7 @@ function togetherPage() {
     if (r.t === 's') return '<button class="tp-row" data-act="shSettle" data-id="' + x.id + '">' + dateBox(x.date) + '<span class="tp-t"><b>' + esc(shPerson(x.from).name) + ' paid back ' + esc(shPerson(x.to).name) + '</b><span>' + esc(x.note || 'Payback') + '</span></span><span class="amt">' + money(+x.amt, 1) + '</span></button>';
     if (r.t === 'c') { var g = shLive('goals').filter(function (gg) { return gg.id === x.goal; })[0]; return '<button class="tp-row" data-act="shContrib" data-cid="' + x.id + '" data-id="' + x.goal + '">' + dateBox(x.date) + '<span class="tp-t"><b>' + esc(shPerson(x.who).name) + ' added to ' + esc(g ? g.name : 'a goal') + '</b><span>Shared goal</span></span><span class="amt up">+' + money(+x.amt, 1) + '</span></button>'; }
     var other = r2((+x.amt || 0) * (1 - payerShare(x)));
-    return '<button class="tp-row" data-act="shExp" data-id="' + x.id + '">' + dateBox(x.date) + '<span class="tp-t"><b>' + esc(x.note || x.cat || 'Shared expense') + '</b><span>' + (x.payer === 'joint' ? 'Paid from ' + esc(shPerson('joint').name) + ' · shared, nobody owes' : esc(shPerson(x.payer).name) + ' paid · ' + splitLabel(x)) + (other ? ' · ' + (x.payer === SH.cfg.me ? shThem().name + ' owes ' : 'you owe ') + money(other, 1) : '') + '</span></span><span class="amt">' + money(+x.amt, 1) + '</span></button>';
+    return '<button class="tp-row" data-act="shExp" data-id="' + x.id + '">' + dateBox(x.date) + '<span class="tp-t"><b>' + esc(x.note || x.cat || 'Shared expense') + '</b><span>' + (x.payer === 'joint' ? 'Paid from ' + esc(shPerson('joint').name) + ' · shared, nobody owes' : esc(shPerson(x.payer).name) + ' paid · ' + splitLabel(x)) + (other ? ' · ' + (x.payer === SH.cfg.me ? esc(shThem().name) + ' owes ' : 'you owe ') + money(other, 1) : '') + '</span></span><span class="amt">' + money(+x.amt, 1) + '</span></button>';
   }).join('') : '<div class="empty">Shared expenses and paybacks show up here for both of you.</div>') + '</div>';
   /* invite / settings */
   if (!SH.cloud() && CLOUD.on()) h += '<div class="glass pad"><b>Move Together to your account</b><p class="small muted">Right now this space lives in your Google Sheet. Moving it keeps everything here and gives you an invite code for ' + esc(them.name) + ' to join with her own account.</p><div id="sh_err"></div><button class="tp-btn tp-sm" data-act="shMove">Move it</button></div>';
@@ -133,7 +136,7 @@ function whoName(id) { return id === SH.cfg.me ? 'You' : shPerson(id).name; }
 function localDay(iso) { if (!iso) return ''; if (!/T.*(Z|[+-]\d\d:?\d\d)$/.test(iso)) return iso.slice(0, 10); var d = new Date(iso); return isNaN(d) ? iso.slice(0, 10) : ymd(d); }
 function agoTxt(iso) { if (!iso) return ''; var d = localDay(iso), td = today(), n = daysBetween(d, td); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 7 ? DOW[parseD(d).getDay()] : shortDate(d); }
 /* shared calendar: dates you both add (dinners, trips, appointments), by day */
-function timeTxt(t) { if (!t) return ''; var p = t.split(':'), hh = +p[0], mm = p[1] || '00'; return (hh % 12 || 12) + (mm !== '00' ? ':' + mm : '') + (hh < 12 ? 'am' : 'pm'); }
+function timeTxt(t) { if (!t || !/^\d{1,2}:\d\d$/.test(String(t))) return ''; var p = t.split(':'), hh = +p[0], mm = p[1] || '00'; return (hh % 12 || 12) + (mm !== '00' ? ':' + mm : '') + (hh < 12 ? 'am' : 'pm'); }
 function shAgenda(from, to) {
   var out = [];
   shLive('plans').forEach(function (x) { if (x.date >= from && x.date <= to) out.push({ k: 'plan', d: x.date, t: x.time || '', x: x }); });
@@ -340,6 +343,17 @@ function shInviteLink() { if (SH.cloud()) return appUrl() + '#invite=' + SH.cfg.
 ACT.shInvite = function () { var l = shInviteLink(), done = function () { toast('Invite link copied. Send it to ' + shThem().name + ' privately. It only opens the shared space.'); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(done, function () { prompt('Copy this link', l); }); else prompt('Copy this link', l); };
 ACT.shLeave = function (d, el) { var cl = SH.cloud(), sid = cl && SH.cfg.sid; el.setAttribute('data-label', cl ? 'Leave this space' : 'Disconnect this device'); armDelete(el, function () { if (cl) CLOUD.rpc('space_leave', { sid: sid }).catch(function () {}); SH.cfg = null; SH.doc = null; lsDel(LS_SHARED); lsDel(LS_SHDOC); rerender(); }); };
 ACT.sheetClose = function () { closeSheet(); };
+/* old Google Sheet links (#sync= and #join=) change where this device syncs, so they never apply silently */
+function oldLinkAsk() {
+  var o = window.OLDLINK; if (!o || CLOUD.on()) { window.OLDLINK = null; return; }
+  sheet(sxHead(o.kind === 'join' ? 'Join a shared Sheet?' : 'Connect a Google Sheet?') + '<p class="muted">This link would make this device ' + (o.kind === 'join' ? 'share Together data through' : 'sync your data with') + ' the Google Sheet script at:</p><p class="small" style="word-break:break-all"><b>' + esc(o.u) + '</b></p><p class="small muted">Only continue if you or your partner made this link.</p><div class="acts"><button class="tp-btn tp-ghost" data-act="oldLinkNo">Cancel</button><button class="tp-btn" data-act="oldLinkYes">Connect</button></div>');
+}
+ACT.oldLinkNo = function () { window.OLDLINK = null; closeSheet(); };
+ACT.oldLinkYes = function () {
+  var o = window.OLDLINK; window.OLDLINK = null; closeSheet(); if (!o || CLOUD.on()) return;
+  if (o.kind === 'join') { SH.cfg = { url: o.u, key: o.k, me: o.p, owner: false }; lsSet(LS_SHARED, SH.cfg); SH.joined = true; if (SH.pull) SH.pull().then(rerender, rerender); }
+  else { Sync.cfg = { url: o.u, key: o.k }; lsSet(LS_SYNC, Sync.cfg); Sync.start().then(rerender); }
+};
 ACT.shJoin = function () {
   var c = (val('sh_code') || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), box = document.getElementById('sh_jerr');
   if (c.length !== 8) { box.innerHTML = '<div class="tp-err">The code is 8 letters and numbers.</div>'; return; }
@@ -405,7 +419,8 @@ function shInviteNote() {
 }
 (function () {
   var m = /#join=([A-Za-z0-9_\-]+)/.exec(location.hash || ''); if (!m) return;
-  try { var o = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (/^https:\/\/script\.google\.com\//.test(o.u) && o.k && o.p) { SH.cfg = { url: o.u, key: o.k, me: o.p, owner: false }; lsSet(LS_SHARED, SH.cfg); SH.joined = true; } } catch (e) {}
+  /* old Google Sheet invite: ignored once you use a Tally account; otherwise asked first (see oldLinkAsk) */
+  try { var o = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (!CLOUD.on() && /^https:\/\/script\.google\.com\//.test(o.u) && o.k && o.p) window.OLDLINK = { kind: 'join', u: o.u, k: o.k, p: o.p }; } catch (e) {}
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
 })();
 function shBoot() {
@@ -499,7 +514,7 @@ function calDay(sd, byDay, fc) {
   var h = '<div class="glass calpop">';
   h += sl.length ? sl.map(function (e) {
     var amt = e.type === 'due' ? cardDueAmt(e) : e.amt, label = { inc: (e.once ? 'One-time income' : 'Income') + (byId(S.accounts, e.to) ? ' into ' + byId(S.accounts, e.to).name : ''), pay: 'Paycheck to spending', stmt: 'Statement closes; this balance is reported', due: e.amt == null ? ({ closed: 'Estimated: balance on the closed statement', balance: 'Estimated: what\u2019s left on the card after earlier payments', none: 'Nothing charged for this one yet' }[cardDueInfo(e).why] || 'Estimated') + ' \u00b7 tap to enter it' : 'Card payment', bill: (e.once ? 'One-time' : e.onceAmt ? (e.amt ? 'This month only' : 'Skipped this month') + ' · usually ' + money(e.was, 1) : 'Bill') + (e.sub ? ' from ' + e.sub : ''), txn: 'Logged purchase', plan: 'Together' + (e.sub ? ' · ' + e.sub : '') }[e.type] || '';
-    var inner = '<span class="tp-tile cdt cd-' + e.type + '">' + TP.svg({ inc: 'piggy', pay: 'piggy', stmt: 'doc', due: 'card', bill: 'receipt', txn: 'chart', plan: 'people' }[e.type] || 'calendar') + '</span><span class="tp-t"><b>' + esc(e.title) + '</b><span>' + label + '</span></span>' + (amt ? '<span class="amt' + (e.type === 'pay' || e.type === 'inc' ? ' up' : '') + '">' + (e.type === 'pay' || e.type === 'inc' ? '+' : '') + money(amt, 1) + '</span>' : '');
+    var inner = '<span class="tp-tile cdt cd-' + e.type + '">' + TP.svg({ inc: 'piggy', pay: 'piggy', stmt: 'doc', due: 'card', bill: 'receipt', txn: 'chart', plan: 'people' }[e.type] || 'calendar') + '</span><span class="tp-t"><b>' + esc(e.title) + '</b><span>' + esc(label) + '</span></span>' + (amt ? '<span class="amt' + (e.type === 'pay' || e.type === 'inc' ? ' up' : '') + '">' + (e.type === 'pay' || e.type === 'inc' ? '+' : '') + money(amt, 1) + '</span>' : '');
     return e.type === 'due' ? '<button class="tp-row" data-act="stmt" data-card="' + e.card + '" data-ym="' + e.ym + '">' + inner + '</button>' : e.once ? '<button class="tp-row" data-act="onceEdit" data-id="' + e.once + '">' + inner + '</button>' : e.type === 'bill' && e.bill && sd >= td ? '<button class="tp-row" data-act="billMonth" data-id="' + e.bill + '" data-date="' + e.date + '">' + inner + '</button>' : '<div class="tp-row static">' + inner + '</div>';
   }).join('') : '<div class="empty">Nothing scheduled.</div>';
   if (frow && sd >= td) h += '<div class="tp-row static calfoot"><span class="tp-t"><b>Expected end of day</b><span>Checking ' + money(frow.chk) + ' · Savings ' + money(frow.sav) + '</span></span></div>';

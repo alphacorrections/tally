@@ -8,7 +8,8 @@
 //
 // The signing key pair is made here the first time and kept in push_keys. No secret to set by hand.
 // Called every hour by pg_cron ({"tick":true}) to send reminders at each person's chosen hour.
-import { cors, dayIn, db, json, userOf } from "../_shared/util.ts";
+import { cors, dayIn, db, json, userOf, tickOk } from "../_shared/util.ts";
+import { billEvents } from "../_shared/bills.ts";
 
 const b64u = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -91,23 +92,9 @@ export function events(s: any, from: string, days: number): Ev[] {
         if (!(st && st.st === "paid")) out.push({ d: iso(dd), t: c.name + " payment", a: plan != null ? plan : st ? +st.amt || null : null, kind: "card" });
       }
     });
-    // deno-lint-ignore no-explicit-any
-    (s.bills || []).forEach((b: any) => {
-      if (b.off || !b.day || b.freq === "c") return;
-      if (b.freq === "y") { if (b.month && +b.month - 1 === mo) out.push({ d: iso(clamp(y, mo, +b.day)), t: b.name, a: +b.amount || null, kind: "bill" }); }
-      else out.push({ d: iso(clamp(y, mo, +b.day)), t: b.name, a: +b.amount || null, kind: "bill" });
-    });
   }
-  // deno-lint-ignore no-explicit-any
-  (s.bills || []).forEach((b: any) => {
-    if (b.off || b.freq !== "c" || !b.next) return;
-    const a = P(b.next), n = Math.max(1, +b.n || 1);
-    for (let i = 0; i < 120; i++) {
-      const d = b.unit === "w" ? new Date(a.getTime() + 7 * n * i * 864e5) : clamp(a.getUTCFullYear(), a.getUTCMonth() + n * i, a.getUTCDate());
-      if (d >= end) break;
-      if (d >= start) out.push({ d: iso(d), t: b.name, a: +b.amount || null, kind: "bill" });
-    }
-  });
+  /* bills and one-time expenses, with start/end dates, amount changes and "this month only" amounts */
+  billEvents(s, from, iso(end)).forEach((e) => out.push({ d: e.d, t: e.name, a: e.a, kind: "bill" }));
   const seen: Record<string, boolean> = {};
   return out.filter((e) => e.d >= from && e.d < iso(end) && !seen[e.d + e.kind + e.t] && (seen[e.d + e.kind + e.t] = true)).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
 }
@@ -168,7 +155,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const b = await req.json().catch(() => ({})), sql = db();
-    if (b.tick) return json(await tick());
+    if (b.tick) { if (!(await tickOk(req))) return json({ ok: false }, 401); const r = await tick(); return json({ ok: r.ok, sent: r.sent }); }
 
     /* A device asking what to show. The endpoint address is long and unguessable, and only that device has it. */
     if (b.action === "pull") {

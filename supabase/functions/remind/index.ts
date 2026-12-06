@@ -3,7 +3,8 @@
 // in their own time zone, at most once a day. Called from the app with {"test":true}: sends one now to the caller.
 // Mail goes out through SMTP (Gmail app password) set as function secrets SMTP_USER and SMTP_PASS.
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
-import { cors, dayIn, db, json, userOf } from "../_shared/util.ts";
+import { cors, dayIn, db, json, tickOk, userOf } from "../_shared/util.ts";
+import { billEvents } from "../_shared/bills.ts";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const P = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -30,23 +31,9 @@ function upcoming(s: any, todayStr: string, days: number): Ev[] {
         if (!(st && st.st === "paid")) out.push({ d: dd, t: c.name + " payment due", a });
       }
     });
-    // deno-lint-ignore no-explicit-any
-    (s.bills || []).forEach((b: any) => {
-      if (b.off || !b.day || b.freq === "c") return;
-      if (b.freq === "y") { if (b.month && +b.month - 1 === mo) out.push({ d: clamp(y, mo, +b.day), t: b.name + " (yearly)", a: +b.amount || null }); }
-      else out.push({ d: clamp(y, mo, +b.day), t: b.name, a: +b.amount || null });
-    });
   }
-  // deno-lint-ignore no-explicit-any
-  (s.bills || []).forEach((b: any) => {
-    if (b.off || b.freq !== "c" || !b.next) return;
-    const a = P(b.next), n = Math.max(1, +b.n || 1);
-    for (let i = -60; i < 200; i++) {
-      const d = b.unit === "w" ? new Date(a.getTime() + 7 * n * i * 864e5) : clamp(a.getUTCFullYear(), a.getUTCMonth() + n * i, a.getUTCDate());
-      if (d >= end) break;
-      if (d >= start) out.push({ d, t: b.name, a: +b.amount || null });
-    }
-  });
+  /* bills and one-time expenses, with start/end dates, amount changes and "this month only" amounts */
+  billEvents(s, todayStr, end.toISOString().slice(0, 10)).forEach((e) => out.push({ d: P(e.d), t: e.name + (e.yearly ? " (yearly)" : e.once ? " (one-time)" : ""), a: e.a }));
   return out.filter((e) => e.d >= start && e.d < end).sort((a, b) => +a.d - +b.d);
 }
 
@@ -108,6 +95,7 @@ Deno.serve(async (req) => {
       await send(user.email, build(rows[0].state, dayIn(rows[0].tz), rows[0].app_url));
       return json({ ok: true, to: user.email });
     }
+    if (!body.tick || !(await tickOk(req))) return json({ ok: false }, 401);
     const rows = await sql`select d.user_id, d.state, d.tz, d.app_url, d.last_remind, u.email
                              from public.docs d join auth.users u on u.id = d.user_id
                             where coalesce(d.state->'profile'->'remind'->>'on', 'true') <> 'false'`;
@@ -124,8 +112,10 @@ Deno.serve(async (req) => {
         sent++;
       } catch (e) { errors.push((e as Error).message); }
     }
-    return json({ ok: true, sent, errors });
+    if (errors.length) console.error("remind tick", errors);
+    return json({ ok: true, sent });
   } catch (e) {
-    return json({ ok: false, error: String((e as Error)?.message || e) });
+    console.error("remind", e);
+    return json({ ok: false, error: "Couldn’t send. Try again later." });
   }
 });

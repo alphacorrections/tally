@@ -1,7 +1,7 @@
 // Shared helpers for Tally's server functions.
 // Each function checks the caller's sign-in itself (verify_jwt is off in config.toml),
 // and talks to the database directly as the server, so it never needs a secret key in the app.
-import postgres from "npm:postgres@3.4.5";
+import postgres from "npm:postgres@3.4.9";
 
 export const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -29,7 +29,11 @@ export async function userOf(req: Request): Promise<User | null> {
   const r = await fetch(Deno.env.get("SUPABASE_URL") + "/auth/v1/user", { headers: { apikey, Authorization: auth } });
   if (!r.ok) return null;
   const u = await r.json();
-  return u && u.id ? { id: u.id, email: u.email || "" } : null;
+  if (!u || !u.id) return null;
+  /* TALLY_ALLOWED_EMAILS (function secret, comma separated): when set, only those accounts can use the functions */
+  const allow = (Deno.env.get("TALLY_ALLOWED_EMAILS") || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (allow.length && !allow.includes(String(u.email || "").toLowerCase())) return null;
+  return { id: u.id, email: u.email || "" };
 }
 
 /* yyyy-mm-dd in a time zone */
@@ -50,4 +54,23 @@ export function shortIn(tz: string, d: Date | number): string {
 export async function tzOf(uid: string): Promise<string> {
   const rows = await db()`select tz from public.docs where user_id = ${uid}`;
   return (rows[0] && rows[0].tz) || "America/New_York";
+}
+
+/* the hourly jobs send x-tally-tick: the key the database keeps in Vault (migration 20261207010000),
+   or a TICK_KEY function secret if one is set */
+let _tickKey: string | null = null;
+export async function tickOk(req: Request): Promise<boolean> {
+  const got = req.headers.get("x-tally-tick") || "";
+  if (!got) return false;
+  if (_tickKey == null) {
+    _tickKey = Deno.env.get("TICK_KEY") || "";
+    if (!_tickKey) {
+      try { const r = await db()`select decrypted_secret as k from vault.decrypted_secrets where name = 'tally_tick_key'`; _tickKey = (r[0] && r[0].k) || ""; } catch { _tickKey = ""; }
+    }
+  }
+  const want = _tickKey;
+  if (!want || got.length !== want.length) return false;
+  let diff = 0;
+  for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);
+  return diff === 0;
 }

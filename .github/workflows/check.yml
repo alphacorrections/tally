@@ -34,6 +34,9 @@ jobs:
       - name: Server functions type-check
         run: for f in supabase/functions/*/index.ts; do echo "$f"; deno check "$f" || exit 1; done
 
+      - name: Server function tests
+        run: deno test supabase/functions/_shared/
+
       - name: No secrets committed
         run: |
           # Publishable keys are meant to be public; these patterns are the ones that must never be.

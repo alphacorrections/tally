@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.06.1';
+var APP_VERSION = '2026.12.06.2';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -365,12 +365,13 @@ var Sync = {
     self.set('busy');
     var sent = S.updatedAt;
     /* saved only if the account still holds the copy this device last saw (META.lastSync) */
-    var go = CLOUD.on() ? CLOUD.rpc('doc_save', { doc: S, stamp: S.updatedAt || '', prev: META.lastSync || '', tz: tzName(), app_url: appUrl() })
+    var keep = !!self.keepNext, go = CLOUD.on() ? CLOUD.rpc('doc_save', { doc: S, stamp: S.updatedAt || '', prev: META.lastSync || '', tz: tzName(), app_url: appUrl(), keep: keep })
       : fetch(self.cfg.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'save', key: self.cfg.key, state: S, appUrl: appUrl() }) }).then(function (r) { return r.json(); });
     return go
       .then(function (j) {
         if (CLOUD.on() && j && j.ok === false) { self.set('busy'); return self.start(); } /* changed on another device: pull first, never overwrite */
         if (!j || !j.ok) throw new Error((j && j.error) || 'Save failed');
+        if (keep) self.keepNext = false;
         META.lastSync = sent; if (S.updatedAt === sent) META.dirty = false; lsSet(LS_META, META); self.set('ok');
       }).catch(function (e) { self.set('bad', e.message || 'Offline'); });
   },
@@ -669,6 +670,8 @@ function cardsOwed() { var t = 0; S.cards.forEach(function (c) { if (!c.off) t +
 function incToSpend(e) { var a = S.accounts.filter(function (x) { return x.id === e.to; })[0]; return !a || a.kind === 'spend'; }
 function incomeBetween(from, to) { var t = 0, list = []; eventsBetween(from, to).forEach(function (e) { if (e.type === 'inc' && e.amt) { list.push(e); if (incToSpend(e)) t += e.amt; } }); return { total: r2(t), list: list }; }
 function incMonthly(x) { return billMonthly({ amount: x.amount, freq: x.freq, n: x.n, unit: x.unit }); }
+/* a bill or one-time expense paid from a savings account: it comes out of savings, not checking */
+function billFromSave(e) { return e.type === 'bill' && !!e.sub && S.accounts.some(function (a) { return !a.closed && a.kind === 'save' && a.name === e.sub; }); }
 function billOnCard(e) { return e.type === 'bill' && !!e.sub && S.cards.some(function (c) { return c.name === e.sub; }); }
 /* statements already billed but not paid, due from today up to (not including) `before` */
 function pendingStmts(c, before) {
@@ -706,7 +709,13 @@ function cardDueAmt(e) { return cardDueInfo(e).amt; }
 function billPaidAhead(e) {
   if (!e || e.type !== 'bill' || !e.bill || typeof billCharge !== 'function') return false;
   var b = S.bills.filter(function (x) { return x.id === e.bill; })[0], td = today(); if (!b || daysBetween(td, e.date) > 12) return false;
-  try { return !!billCharge(b, addDays(e.date, -12), td); } catch (x) { return false; }
+  /* look back less than one interval (a weekly bill's last charge isn't this one), and never count
+     a charge from on or before the previous due date (+2 days for one that posted late) */
+  var n = Math.max(1, +b.n || 1), iv = b.freq === 'c' ? (b.unit === 'w' ? 7 * n : 28 * n) : b.freq === 'y' ? 365 : 28, from = addDays(e.date, -Math.min(12, iv - 3));
+  var pd = parseD(e.date), prev = b.freq === 'c' ? customDates(b, addDays(e.date, -400), addDays(e.date, -1)).pop() : b.freq === 'y' ? null : ymd(clampDay(pd.getFullYear(), pd.getMonth() - 1, +b.day || pd.getDate()));
+  if (prev && addDays(prev, 3) > from) from = addDays(prev, 3);
+  if (from > td) return false;
+  try { return !!billCharge(b, from, td); } catch (x) { return false; }
 }
 /* everyday spending for the forecast: your own weekly number if you set one, else what left your
    checking-type accounts in the last 4 weeks per your bank (not bills, card payments or transfers),
@@ -729,7 +738,7 @@ function dueBetween(from, to) {
   var t = 0, list = [];
   eventsBetween(from, to).forEach(function (e) {
     if (e.type === 'due') { var a = cardDueAmt(e); if (a > 0) { t += a; list.push({ e: e, amt: a }); } }
-    else if (e.type === 'bill' && e.amt && !billOnCard(e) && !billPaidAhead(e)) { t += e.amt; list.push({ e: e, amt: e.amt }); }
+    else if (e.type === 'bill' && e.amt && !billOnCard(e) && !billFromSave(e) && !billPaidAhead(e)) { t += e.amt; list.push({ e: e, amt: e.amt }); }
   });
   return { total: r2(t), list: list };
 }
@@ -809,7 +818,7 @@ function forecast(days) {
     evs.forEach(function (e) {
       if (e.date !== d) return;
       if (e.type === 'inc' && e.amt) { if (incToSpend(e)) dc += e.amt; else dsv += e.amt; steps.push({ d: d, label: e.title, amt: e.amt }); ev.push(e); return; }
-      if (e.type === 'bill' && e.amt) { if (billPaidAhead(e)) { steps.push({ d: d, label: e.title, amt: 0, paid: true, was: e.amt }); } else if (!billOnCard(e)) { dc -= e.amt; steps.push({ d: d, label: e.title, amt: -e.amt }); } ev.push(e); }
+      if (e.type === 'bill' && e.amt) { if (billPaidAhead(e)) { steps.push({ d: d, label: e.title, amt: 0, paid: true, was: e.amt }); } else if (billFromSave(e)) { dsv -= e.amt; steps.push({ d: d, label: e.title + ' (from ' + e.sub + ')', amt: -e.amt, save: true, fromSave: true }); } else if (!billOnCard(e)) { dc -= e.amt; steps.push({ d: d, label: e.title, amt: -e.amt }); } ev.push(e); }
       else if (e.type === 'due') {
         var inf = cardDueInfo(e), a = inf.amt, est = inf.est;
         if (a) { dc -= a; steps.push({ d: d, label: e.title.replace(' payment due', ' payment'), amt: -a }); }

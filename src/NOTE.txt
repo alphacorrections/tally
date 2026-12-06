@@ -1,3 +1,5 @@
-Safer saving: a device with an old copy can no longer overwrite changes made on another device. It pulls first, or asks you which to keep, and saves nothing until you choose.
-If Tally can't load your account on a new device, it says so with a Retry button instead of opening setup.
-Links in Ask Tally replies are built more safely.
+Earlier copies: Tally now also keeps a copy right before anything that removes a lot, and before going back, so going back can be undone. Together has its own earlier copies in Settings.
+Month by month now uses the same forecast as Home, counts card payments and savings moves, and says when a card payment isn't known yet.
+Weekly bills stay in the forecast. One-time money paid from savings comes out of savings.
+Reminders follow bill changes, skipped months, end dates and one-time expenses.
+Old Google Sheet links ask before connecting. Several safety fixes.

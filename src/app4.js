@@ -169,12 +169,18 @@ PAGES.home = function () {
   var card = '<div class="tp-sect"><span>Tally noticed · ' + items.length + '</span><span class="sp"></span><button data-act="goSmart">See all</button></div><div class="glass tp-rise">' + items.slice(0, 3).map(function (it) { return '<button class="tp-row" data-act="goSmart"><span class="tp-tile' + (it.tone === 'warn' ? ' cd-due' : '') + '">' + TP.svg(it.icon) + '</span><span class="tp-t"><b>' + esc(it.title) + '</b><span>' + esc(it.text) + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>'; }).join('') + '</div>';
   var at = h.indexOf('<div class="tp-sect"><span>Next 2 weeks</span>'); return at >= 0 ? h.slice(0, at) + card + h.slice(at) : h + card;
 };
-var _bills4 = PAGES.bills;
+/* the Bills page: the base list (app2), then a repeating-charges row, the month-by-month plan and one-time money */
+var _billsBase = PAGES.bills;
 PAGES.bills = function () {
-  var h = _bills4(), recs = recurring(), miss = recs.filter(function (r) { return !r.bill && !(S.profile.cancelled || {})[r.key] && !smartOff('rec:' + r.key); });
-  if (!recs.length) return h;
-  var row = '<button class="glass tp-row cta star" data-act="goSmart"><span class="tp-tile">' + TP.svg('spark') + '</span><span class="tp-t"><b>' + (miss.length ? miss.length + ' repeating charge' + (miss.length > 1 ? 's' : '') + ' not in Bills yet' : recs.length + ' recurring charges tracked') + '</b><span>' + esc(miss.length ? miss.slice(0, 3).map(function (r) { return r.name + ' ' + money(r.amt, 1); }).join(' · ') : 'Price changes and missed charges get flagged') + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>';
-  var at = h.indexOf('<div class="tp-sect">'); return at >= 0 ? h.slice(0, at) + row + h.slice(at) : h + row;
+  var h = _billsBase(), recs = recurring(), miss = recs.filter(function (r) { return !r.bill && !(S.profile.cancelled || {})[r.key] && !smartOff('rec:' + r.key); });
+  var put = function (html) { var at = h.indexOf('<div class="tp-sect"><span>Your bills</span>'); h = at >= 0 ? h.slice(0, at) + html + h.slice(at) : h + html; };
+  if (recs.length) {
+    var row = '<button class="glass tp-row cta star" data-act="goSmart"><span class="tp-tile">' + TP.svg('spark') + '</span><span class="tp-t"><b>' + (miss.length ? miss.length + ' repeating charge' + (miss.length > 1 ? 's' : '') + ' not in Bills yet' : recs.length + ' recurring charges tracked') + '</b><span>' + esc(miss.length ? miss.slice(0, 3).map(function (r) { return r.name + ' ' + money(r.amt, 1); }).join(' · ') : 'Price changes and missed charges get flagged') + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>';
+    var at0 = h.indexOf('<div class="tp-sect">'); h = at0 >= 0 ? h.slice(0, at0) + row + h.slice(at0) : h + row;
+  }
+  var pl = billPlanner(); if (pl) put(pl);
+  put(onceSection());
+  return h;
 };
 
 /* ---------- Ask Tally: chat about your own money, answered by Claude through your account's server ---------- */
@@ -687,7 +693,7 @@ function aiGate(run) {
 }
 ACT.aiOkGo = function () { S.profile.aiOk = true; save(true); closeSheet(); var f = aiGate.next; aiGate.next = null; if (f) f(); };
 function aiBusyBtn(key, label, act, extra) { return '<button class="tp-btn tp-sm' + (extra && extra.ghost ? ' tp-ghost' : '') + '" data-act="' + act + '"' + (extra && extra.id ? ' data-id="' + esc(extra.id) + '"' : '') + (AIB[key] ? ' disabled' : '') + '>' + (AIB[key] ? '<span class="tp-mk tp-sm"></span> Working…' : esc(label)) + '</button>'; }
-function aiSrcs(list) { return list && list.length ? '<div class="srcs">Sources: ' + list.map(function (x) { return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>'; }).join(' · ') + '</div>' : ''; }
+function aiSrcs(list) { list = (list || []).filter(function (x) { return x && /^https?:\/\//i.test(x.url || ''); }); return list.length ? '<div class="srcs">Sources: ' + list.map(function (x) { return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>'; }).join(' · ') + '</div>' : ''; }
 function aiRun(key, p, okFn) { AIB[key] = true; rerender(); p.then(function (j) { AIB[key] = false; okFn(j); }).catch(function (e) { AIB[key] = false; rerender(); toast(e.message); }); }
 
 /* ---------- 1. things Tally can add when you ask in chat ---------- */
@@ -695,8 +701,16 @@ function askActions(text) {
   var acts = [], t = String(text || '').replace(/```tally-action\s*([\s\S]*?)```/g, function (_, body) { try { var o = JSON.parse(body); if (o && o.type) acts.push(o); } catch (e) {} return ''; }).trim();
   return { text: t || (acts.length ? 'Here’s what I can add:' : ''), acts: acts.slice(0, 6) };
 }
+/* one change button from Ask Tally: its label, its buttons and what tapping it does.
+   Most changes go through aiAny (add/edit/remove with a before → after label); a few older types are handled here. */
 function askActLabel(a) {
-  if (a.type === 'add_bill') return 'Add bill: ' + a.name + ' ' + money(num(a.amount)) + (a.day ? ' on the ' + ordinal(+a.day) : '') + (a.freq === 'yearly' ? ', yearly' : '');
+  if (!a) return '';
+  if (a.done && a.doneLabel) return a.doneLabel; /* a tapped button keeps the label it had when tapped */
+  var p = aiAny(a); if (p) return p.err ? '' : p.label;
+  if (a.type === 'change_bill') { var b = billFind(a.name); return b && /^\d{4}-\d\d-\d\d$/.test(a.from || '') ? 'Change ' + b.name + ' to ' + money(num(a.amount)) + ' from ' + shortDate(a.from) : ''; }
+  if (a.type === 'end_bill') { var b2 = billFind(a.name); return b2 && /^\d{4}-\d\d-\d\d$/.test(a.last || '') ? 'End ' + b2.name + ' after ' + shortDate(a.last) : ''; }
+  if (a.type === 'add_tickers' || a.type === 'set_tickers') { var l = (a.symbols || []).map(symClean).filter(Boolean); return l.length ? (a.type === 'set_tickers' ? 'Add: replace your tickers with ' : 'Add tickers: ') + l.slice(0, 10).join(', ') + (l.length > 10 ? '… (' + l.length + ')' : '') : ''; }
+  if (a.type === 'add_bill') return 'Add bill: ' + a.name + ' ' + money(num(a.amount)) + (a.day ? ' on the ' + ordinal(+a.day) : '') + (a.freq === 'yearly' ? ', yearly' : '') + (/^\d{4}-\d\d-\d\d$/.test(a.start || '') ? ', starting ' + shortDate(a.start) : '');
   if (a.type === 'add_goal') return 'Add goal: ' + a.name + ' ' + money(num(a.target)) + (a.monthly ? ', ' + money(num(a.monthly)) + '/mo' : '');
   if (a.type === 'log_purchase') return 'Log purchase: ' + money(num(a.amount), 1) + (a.note ? ' ' + a.note : '');
   if (a.type === 'add_shopping') return 'Add to shopping list: ' + (a.items || []).slice(0, 5).join(', ') + ((a.items || []).length > 5 ? '…' : '');
@@ -705,17 +719,38 @@ function askActLabel(a) {
 }
 function askActBtns(m, mi) {
   if (!m.actions || !m.actions.length) return '';
-  return '<div class="askacts">' + m.actions.map(function (a, k) { var l = askActLabel(a); return l ? (a.done ? '<span class="askdone">' + TP.svg('check', 2.6) + esc(l.replace(/^Add |^Log /, 'Added ').replace(/^Added purchase/, 'Logged purchase').replace(/^Change /, 'Changed ').replace(/^Remove /, 'Removed ').replace(/^End /, 'Ended ')) + '</span>' : '<button class="tp-btn tp-sm" data-act="askDo" data-i="' + mi + '" data-k="' + k + '">' + TP.svg(/^(Change|Remove|End)/.test(l) ? 'pencil' : 'plus', 2.4) + esc(l) + '</button>') : ''; }).join('') + '</div>';
+  var safe = function (f) { try { return f(); } catch (e) { return null; } };
+  var h = '<div class="askacts">' + m.actions.map(function (a, k) {
+    var l = safe(function () { return askActLabel(a); });
+    if (l === null) return a && a.done ? '' : '<div class="small muted">Couldn’t set this up.</div>';
+    return l ? (a.done ? '<span class="askdone">' + TP.svg('check', 2.6) + esc(l.replace(/^Add |^Log /, 'Added ').replace(/^Added purchase/, 'Logged purchase').replace(/^Change /, 'Changed ').replace(/^Remove /, 'Removed ').replace(/^End /, 'Ended ')) + '</span>' : '<button class="tp-btn tp-sm" data-act="askDo" data-i="' + mi + '" data-k="' + k + '">' + TP.svg(/^(Change|Remove|End)/.test(l) ? 'pencil' : 'plus', 2.4) + esc(l) + '</button>') : '';
+  }).join('') + '</div>';
+  /* an action Tally can't apply still gets a line saying why, instead of disappearing */
+  return h + m.actions.map(function (a) { var p = safe(function () { return aiAny(a); }); return p && p.err && !a.done ? '<div class="small muted">Couldn’t set this up: ' + esc(p.err) + '</div>' : ''; }).join('');
 }
 ACT.askDo = function (d) {
-  var m = CHAT.msgs[+d.i], a = m && m.actions && m.actions[+d.k]; if (!a || a.done) return; var td = today(), tog = typeof SH !== 'undefined' && SH.on() && SH.doc, now = new Date().toISOString();
-  if (a.type === 'add_bill') { if (!a.name) return; S.bills.push({ id: uid(), name: String(a.name).slice(0, 60), amount: r2(num(a.amount)), freq: a.freq === 'yearly' ? 'y' : 'm', day: Math.max(1, Math.min(31, +a.day || 1)), month: a.freq === 'yearly' ? +a.month || '' : '', account: '', off: false }); }
+  var m = CHAT.msgs[+d.i], a = m && m.actions && m.actions[+d.k]; if (!a || a.done) return;
+  try { a.doneLabel = askActLabel(a); } catch (e) {}
+  var td = today(), tog = typeof SH !== 'undefined' && SH.on() && SH.doc, now = new Date().toISOString(), p = null;
+  try { p = aiAny(a); } catch (e) { toast('Couldn’t set this up.'); return; }
+  if (p) { if (p.err) { toast(p.err); return; } p.apply(); a.done = true; chatKeep(); save(true); askPaint(); render._keep = true; if (VIEW !== 'ask') render(); toast('Done.'); return; }
+  if (a.type === 'change_bill' || a.type === 'end_bill') {
+    var b = billFind(a.name); if (!b) { toast('Couldn’t find a bill called ' + a.name + '.'); return; }
+    if (a.type === 'change_bill') { if (!/^\d{4}-\d\d-\d\d$/.test(a.from || '')) return; b.changes = billChanges(b).filter(function (c) { return c.from !== a.from; }).concat([{ from: a.from, amount: r2(num(a.amount)) }]).sort(function (x, y) { return x.from < y.from ? -1 : 1; }); }
+    else { if (!/^\d{4}-\d\d-\d\d$/.test(a.last || '')) return; b.end = a.last; }
+    a.done = true; chatKeep(); save(true); askPaint(); toast('Done. ' + b.name + ' is updated.'); return;
+  }
+  if (a.type === 'add_tickers' || a.type === 'set_tickers') {
+    var list = (a.symbols || []).map(symClean).filter(Boolean); if (!list.length) return;
+    var n = watchAddMany(list, a.type === 'set_tickers'); a.done = true; chatKeep(); save(true); askPaint(); toast(n ? n + ' ticker' + (n > 1 ? 's' : '') + ' now in Explore.' : 'You already follow those.'); return;
+  }
+  if (a.type === 'add_bill') { if (!a.name) return; var nb = { id: uid(), name: String(a.name).slice(0, 60), amount: r2(num(a.amount)), freq: a.freq === 'yearly' ? 'y' : 'm', day: Math.max(1, Math.min(31, +a.day || 1)), month: a.freq === 'yearly' ? +a.month || '' : '', account: '', off: false }; if (/^\d{4}-\d\d-\d\d$/.test(a.start || '')) nb.start = a.start; S.bills.push(nb); }
   else if (a.type === 'add_goal') { if (!a.name) return; S.goals.push({ id: 'g' + uid(), name: String(a.name).slice(0, 60), kind: 'save', target: r2(num(a.target)), acct: '', manual: 0, due: /^\d{4}-\d\d-\d\d$/.test(a.due || '') ? a.due : '', monthly: a.monthly ? r2(num(a.monthly)) : '', note: '' }); }
   else if (a.type === 'log_purchase') { var src = (S.profile.last || {}).src || ((srcList()[0] || {}).id); if (!src) { toast('Add a card or account first.'); return; } var dt = /^\d{4}-\d\d-\d\d$/.test(a.date || '') ? a.date : td; S.txns = S.txns || []; S.txns.push({ id: 't' + uid(), at: dt === td ? now : dt + 'T12:00:00', date: dt, amt: r2(num(a.amount)), src: src, cat: CATS.indexOf(a.category) >= 0 ? a.category : 'Other', note: String(a.note || '').slice(0, 60) }); }
   else if (a.type === 'add_shopping' || a.type === 'add_todo') {
     if (!tog) { toast('Set up Together first. Shopping and to-dos live there.'); return; }
     if (a.type === 'add_todo') shTouch('todo', { id: 'd' + uid(), text: String(a.text || '').slice(0, 120), who: '', due: '', done: false, by: SH.cfg.me, addedAt: now });
-    else (a.items || []).slice(0, 30).forEach(function (n) { n = String(n).trim(); if (n) shTouch('shop', { id: 'i' + uid(), name: n.slice(0, 60), qty: '', got: false, n: 0, by: SH.cfg.me, addedAt: now, store: '', sec: guessSec(n) }); });
+    else (a.items || []).slice(0, 30).forEach(function (n2) { n2 = String(n2).trim(); if (n2) shTouch('shop', { id: 'i' + uid(), name: n2.slice(0, 60), qty: '', got: false, n: 0, by: SH.cfg.me, addedAt: now, store: '', sec: guessSec(n2) }); });
   } else return;
   a.done = true; chatKeep(); save(true); askPaint(); toast('Done.');
 };
@@ -1531,17 +1566,6 @@ PAGES.explore = function () {
   var card = '<div class="glass tp-row static ownrow"><span class="tp-t"><b>You own ' + miss.length + ' you don’t follow yet</b><span>' + esc(miss.slice(0, 8).map(function (o) { return o.sym; }).join(', ') + (miss.length > 8 ? '…' : '')) + ' · from your linked investing accounts</span></span><button class="tp-btn tp-sm" data-act="watchOwned">Add them</button></div>';
   var at = h.indexOf('<div class="tp-sect"><span>Markets you follow</span>'); if (at < 0) return h; var end = h.indexOf('</div>', at) + 6; return h.slice(0, end) + card + h.slice(end);
 };
-var _askLabel18 = askActLabel;
-askActLabel = function (a) {
-  if (a.type === 'add_tickers' || a.type === 'set_tickers') { var l = (a.symbols || []).map(symClean).filter(Boolean); return l.length ? (a.type === 'set_tickers' ? 'Add: replace your tickers with ' : 'Add tickers: ') + l.slice(0, 10).join(', ') + (l.length > 10 ? '… (' + l.length + ')' : '') : ''; }
-  return _askLabel18(a);
-};
-var _askDo18 = ACT.askDo;
-ACT.askDo = function (d) {
-  var m = CHAT.msgs[+d.i], a = m && m.actions && m.actions[+d.k]; if (!a || a.done || (a.type !== 'add_tickers' && a.type !== 'set_tickers')) return _askDo18.apply(this, arguments);
-  var list = (a.symbols || []).map(symClean).filter(Boolean); if (!list.length) return;
-  var n = watchAddMany(list, a.type === 'set_tickers'); a.done = true; chatKeep(); save(true); askPaint(); toast(n ? n + ' ticker' + (n > 1 ? 's' : '') + ' now in Explore.' : 'You already follow those.');
-};
 var _ctx18 = aiContext;
 aiContext = function () { var c = _ctx18(); try { c.tickersFollowed = S.watch.map(function (w) { return w.sym; }); var o = ownedSyms(); if (o.length) c.tickersOwnedInLinkedAccounts = o.map(function (x) { return x.sym; }); } catch (e) {} return c; };
 
@@ -1744,16 +1768,37 @@ ACT.versions = function () {
     .catch(function (e) { sheet(sxHead('Earlier copies') + '<div class="tp-err">' + esc(e.message || 'Couldn’t load them') + '</div>'); });
 };
 function versPaint() {
-  sheet(sxHead('Earlier copies') + '<p class="small muted" style="margin-top:0">Tally keeps a copy of your data about twice a day, for about two weeks. Going back replaces what’s here with that copy. What’s here now is kept as a copy too, so you can undo it.</p>' +
+  sheet(sxHead('Earlier copies') + '<p class="small muted" style="margin-top:0">Tally keeps up to 30 copies of your data: about one every 12 hours you use it, plus one right before anything that removes a lot. Going back replaces what’s here with that copy, and what’s here now is kept as a copy first, so you can undo it.</p>' +
     (VERS.length ? '<div class="glass">' + VERS.map(function (v) { var d = new Date(v.saved_at); return '<div class="tp-row static"><span class="tp-t"><b>' + esc(dowDate(ymd(d))) + '</b><span>' + esc(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + ' · ' + esc(agoTxt(v.saved_at)) + '</span></span><button class="tp-btn tp-ghost tp-sm" data-act="versUse" data-id="' + v.id + '" data-label="Go back to this">Go back to this</button></div>'; }).join('') + '</div>'
-      : '<div class="glass"><div class="empty">No copies yet. The first one is saved the next time your data changes.</div></div>'));
+      : '<div class="glass"><div class="empty">No copies yet. The first one is saved the next time your data changes.</div></div>') +
+    (SH.on() && SH.cloud() ? '<div class="flex mt" style="justify-content:center"><button class="chip" data-act="spVersions">Together: earlier copies</button></div>' : ''));
 }
+/* Together's earlier copies: going back restores the shared lists for both of you */
+var SPVERS = null;
+ACT.spVersions = function () {
+  if (!(SH.on() && SH.cloud())) return; SPVERS = null; sheet(sxHead('Together: earlier copies') + TP.loading('Getting saved copies…'));
+  CLOUD.api('GET', '/rest/v1/space_versions?select=id,saved_at&space_id=eq.' + encodeURIComponent(SH.cfg.sid) + '&order=saved_at.desc&limit=30').then(function (rows) { SPVERS = rows || []; spVersPaint(); })
+    .catch(function (e) { sheet(sxHead('Together: earlier copies') + '<div class="tp-err">' + esc(e.message || 'Couldn’t load them') + '</div>'); });
+};
+function spVersPaint() {
+  sheet(sxHead('Together: earlier copies') + '<p class="small muted" style="margin-top:0">Copies of your shared lists, expenses, plans and songs: about one every 12 hours, plus one before anything that removes a lot. Going back changes it for both of you, and what’s there now is kept as a copy first. Audio files aren’t affected.</p>' +
+    (SPVERS.length ? '<div class="glass">' + SPVERS.map(function (v) { var d = new Date(v.saved_at); return '<div class="tp-row static"><span class="tp-t"><b>' + esc(dowDate(ymd(d))) + '</b><span>' + esc(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + ' · ' + esc(agoTxt(v.saved_at)) + '</span></span><button class="tp-btn tp-ghost tp-sm" data-act="spVersUse" data-id="' + (+v.id) + '" data-label="Go back to this">Go back to this</button></div>'; }).join('') + '</div>'
+      : '<div class="glass"><div class="empty">No copies yet. The first one is saved the next time something shared changes.</div></div>'));
+}
+ACT.spVersUse = function (d, el) {
+  armDelete(el, function () {
+    el.textContent = 'Going back…';
+    CLOUD.rpc('space_restore', { sid: SH.cfg.sid, version_id: +d.id }).then(function (st) {
+      SH.doc = shClean(st); SH.keep(); closeSheet(); VIEW = 'together'; render(); toast('Together is back to that copy for both of you.');
+    }).catch(function (e) { el.textContent = 'Go back to this'; toast(e.message || 'Couldn’t go back'); });
+  });
+};
 ACT.versUse = function (d, el) {
   armDelete(el, function () {
     el.textContent = 'Loading…';
     CLOUD.api('GET', '/rest/v1/doc_versions?select=state,saved_at&id=eq.' + encodeURIComponent(d.id)).then(function (rows) {
       var o = rows && rows[0] && rows[0].state; if (!o || !Array.isArray(o.weeks) || !Array.isArray(o.snaps)) throw new Error('That copy looks empty');
-      S = normalize(o); closeSheet(); VIEW = 'home'; save(); toast('Back to your copy from ' + dowDate(ymd(new Date(rows[0].saved_at))) + '.');
+      S = normalize(o); closeSheet(); VIEW = 'home'; Sync.keepNext = true; save(); toast('Back to your copy from ' + dowDate(ymd(new Date(rows[0].saved_at))) + '.');
     }).catch(function (e) { el.textContent = 'Go back to this'; toast(e.message || 'Couldn’t load that copy'); });
   });
 };
@@ -1776,53 +1821,55 @@ function billsAhead(td, until) {
 }
 var PLANV = 'm';
 function billPlanner() {
+  /* built from the same day-by-day forecast as the 30-day card (forecast()), stretched to the planner's horizon,
+     so both always agree. Bills paid by card aren't counted against checking; their card payment is.
+     Card payments only come from real balances and statements you've entered, so later months say so. */
   if (!S.bills.length) return '';
-  var td = today(), periods = [], p = S.profile.pay || {}, pay = netPay(p.amt);
+  var td = today(), periods = [];
   if (PLANV === 'w') { for (var i = 0; i < 12; i++) { var a = addDays(td, i * 7); periods.push({ from: a, to: addDays(a, 6), label: shortDate(a) }); } }
   else { var d0 = parseD(td); for (var j = 0; j < 12; j++) { var ms = ymd(new Date(d0.getFullYear(), d0.getMonth() + j, 1)), me = monthEnd(ms); periods.push({ from: j ? ms : td, to: me, label: MON[parseD(ms).getMonth()] + (parseD(ms).getMonth() === 0 || j === 0 ? ' ’' + String(parseD(ms).getFullYear()).slice(2) : ''), part: j === 0 }); } }
-  var ahead = billsAhead(td, periods[periods.length - 1].to);
+  var f = forecast(daysBetween(td, periods[periods.length - 1].to)), ahead = billsAhead(td, periods[periods.length - 1].to);
+  var run = f.start0 != null ? f.start0 : spendCash(), fd = { daily: f.daily };
   periods.forEach(function (q) {
-    var ev = eventsBetween(q.from, q.to); q.bills = ev.filter(function (e) { return e.type === 'bill' && e.amt; });
-    q.billT = r2(q.bills.reduce(function (t, e) { return t + e.amt; }, 0)); q.ins = ev.filter(function (e) { return e.type === 'inc' && e.amt && e.once; });
-    q.inT = r2(paydaysBetween(q.from, q.to).length * pay + ev.filter(function (e) { return e.type === 'inc' && e.amt && incToSpend(e); }).reduce(function (t, e) { return t + e.amt; }, 0));
-    q.left = r2(q.inT - q.billT); q.chg = ahead.filter(function (c) { return c.d >= q.from && c.d <= q.to; });
+    var days = f.days.filter(function (x) { return x.d >= q.from && x.d <= q.to; }), ev = [];
+    days.forEach(function (x) { x.ev.forEach(function (e) { ev.push(Object.assign({ date: x.d }, e)); }); });
+    q.bills = ev.filter(function (e) { return e.type === 'bill' && e.amt; });
+    q.billAll = r2(q.bills.reduce(function (t, e) { return t + e.amt; }, 0));
+    q.chkBills = q.bills.filter(function (e) { return !billOnCard(e) && !billFromSave(e) && !billPaidAhead(e); });
+    q.billT = r2(q.chkBills.reduce(function (t, e) { return t + e.amt; }, 0));
+    q.cards = ev.filter(function (e) { return e.type === 'due'; });
+    q.cardT = r2(q.cards.reduce(function (t, e) { return t + (+e.amt || 0); }, 0));
+    q.cards.forEach(function (e) { var c = byId(S.cards, e.card), cl = c ? cardLastClose(c, addDays(e.date, -1)) : null; e.unknown = !(+e.amt) && e.est && (!cl || cl >= td); }); /* its statement hasn't closed yet */
+    q.cardsUnknown = q.cards.some(function (e) { return e.unknown; });
+    q.saves = f.steps.filter(function (s2) { return s2.save && !s2.fromSave && s2.d >= q.from && s2.d <= q.to; });
+    q.saveT = r2(q.saves.reduce(function (t, s2) { return t - s2.amt; }, 0));
+    q.ins = ev.filter(function (e) { return e.type === 'inc' && e.amt; });
+    q.inT = r2(ev.filter(function (e) { return e.type === 'pay'; }).reduce(function (t, e) { return t + e.amt; }, 0) + q.ins.filter(function (e) { return incToSpend(e); }).reduce(function (t, e) { return t + e.amt; }, 0));
+    q.outT = r2(q.billT + q.cardT + q.saveT);
+    q.left = r2(q.inT - q.outT);
+    run = r2(run + q.left); q.run = run;
+    q.real = days.length ? days[days.length - 1].chk : run;
+    q.chg = ahead.filter(function (c) { return c.d >= q.from && c.d <= q.to; });
   });
-  /* running total: checking today plus every period's Left; and the same after your usual everyday spending */
-  var run = spendCash(), real = run, fd = fcDaily(); periods.forEach(function (q) { run = r2(run + q.left); real = r2(real + q.left - fd.daily * (daysBetween(q.from, q.to) + 1)); q.run = run; q.real = real; });
-  var mx = Math.max.apply(null, periods.map(function (q) { return q.billT; }).concat([1]));
+  var mx = Math.max.apply(null, periods.map(function (q) { return q.billAll; }).concat([1]));
   var h = '<div class="tp-sect"><span>' + (PLANV === 'w' ? 'Week by week' : 'Month by month') + '</span><span class="sp"></span>' + '<span class="seg" style="flex:none"><button type="button" data-act="planView" data-a="m" class="' + (PLANV === 'm' ? 'on' : '') + '">Months</button><button type="button" data-act="planView" data-a="w" class="' + (PLANV === 'w' ? 'on' : '') + '">Weeks</button></span></div><div class="glass pad">';
   if (ahead.length) h += '<div class="small muted" style="margin-bottom:6px">Changes ahead</div>' + ahead.map(function (c) { return '<button class="kv kvbtn" data-act="billEdit" data-id="' + c.b.id + '"><span>' + shortDate(c.d) + ' · ' + esc(c.t) + '</span><b class="' + (c.diff < 0 ? 'up' : '') + '">' + (c.diff ? (c.diff < 0 ? '−' : '+') + money(Math.abs(c.diff)) + '/mo' : '') + '</b></button>'; }).join('');
   else h += '<p class="small muted" style="margin-top:0">Know a bill is changing, starting or ending? Open it and use <b>Changes ahead</b>, or tell Ask Tally. It shows up here.</p>';
-  h += '<div class="pbars" role="img" aria-label="Bills per ' + (PLANV === 'w' ? 'week' : 'month') + ' ahead">' + periods.map(function (q) { return '<span class="pb' + (q.chg.length ? ' chg' : '') + '"><i style="height:' + Math.max(3, q.billT / mx * 100).toFixed(1) + '%"></i><em>' + esc(q.label.replace(/ ’\d\d$/, '')) + '</em></span>'; }).join('') + '</div>';
-  h += '<div class="fct"><div class="fch"><span>' + (PLANV === 'w' ? 'Week of' : 'Month') + '</span><span>In</span><span>Bills</span><span>Left</span><b>Total</b></div>' + periods.map(function (q) {
-    var lines = q.chg.map(function (c) { return '<div class="kv"><span><b>' + shortDate(c.d) + ' · ' + esc(c.t) + '</b></span><b>' + (c.diff ? (c.diff < 0 ? '−' : '+') + money(Math.abs(c.diff)) + '/mo' : '') + '</b></div>'; }).join('') + q.bills.map(function (e) { return '<div class="kv"><span>' + shortDate(e.date) + ' · ' + esc(e.title) + (billOnCard(e) ? ' <em class="muted">on ' + esc(e.sub) + '</em>' : '') + (e.once ? ' <em class="muted">one-time</em>' : e.onceAmt ? ' <em class="muted">this month only</em>' : '') + '</span><b>' + money(e.amt) + '</b></div>'; }).join('') + q.ins.map(function (e) { return '<div class="kv"><span>' + shortDate(e.date) + ' · ' + esc(e.title) + ' <em class="muted">' + (e.once ? 'one-time' : 'income') + '</em></span><b class="up">+' + money(e.amt) + '</b></div>'; }).join('');
-    return '<details class="fcw"><summary><span class="fd">' + esc(q.label) + (q.part ? ' <em class="muted">rest</em>' : '') + (q.chg.length ? ' <i class="chgdot" title="A bill changes"></i>' : '') + '</span><span class="up">+' + moneyK(q.inT) + '</span><span>−' + moneyK(q.billT) + '</span><span class="' + (q.left < 0 ? 'neg' : '') + '">' + moneyK(q.left) + '</span><b class="' + (q.run < 0 ? 'neg' : '') + '">' + moneyK(q.run) + '</b></summary><div class="fcl">' + (lines || '<p class="small muted">No bills.</p>') + '<div class="kv fctot"><span>Checking if you kept every dollar left</span><b>' + money(q.run) + '</b></div>' + (fd.daily ? '<div class="kv fctot"><span>After your usual everyday spending (about ' + money(fd.daily * 7) + ' a week)</span><b class="' + (q.real < 0 ? 'neg' : '') + '">' + money(q.real) + '</b></div>' : '') + '</div></details>';
+  h += '<div class="pbars" role="img" aria-label="Bills per ' + (PLANV === 'w' ? 'week' : 'month') + ' ahead">' + periods.map(function (q) { return '<span class="pb' + (q.chg.length ? ' chg' : '') + '"><i style="height:' + Math.max(3, q.billAll / mx * 100).toFixed(1) + '%"></i><em>' + esc(q.label.replace(/ ’\d\d$/, '')) + '</em></span>'; }).join('') + '</div>';
+  h += '<div class="fct"><div class="fch"><span>' + (PLANV === 'w' ? 'Week of' : 'Month') + '</span><span>In</span><span>Out</span><span>Left</span><b>Total</b></div>' + periods.map(function (q) {
+    var lines = q.chg.map(function (c) { return '<div class="kv"><span><b>' + shortDate(c.d) + ' · ' + esc(c.t) + '</b></span><b>' + (c.diff ? (c.diff < 0 ? '−' : '+') + money(Math.abs(c.diff)) + '/mo' : '') + '</b></div>'; }).join('') +
+      q.bills.map(function (e) { var oc = billOnCard(e), fs = !oc && billFromSave(e), pa = !oc && !fs && billPaidAhead(e); return '<div class="kv"><span>' + shortDate(e.date) + ' · ' + esc(e.title) + (oc ? ' <em class="muted">on ' + esc(e.sub) + ', in its card payment</em>' : fs ? ' <em class="muted">from ' + esc(e.sub) + '</em>' : pa ? ' <em class="muted">already paid</em>' : '') + (e.once ? ' <em class="muted">one-time</em>' : e.onceAmt ? ' <em class="muted">this month only</em>' : '') + '</span><b' + (oc || fs || pa ? ' class="muted"' : '') + '>' + money(e.amt) + '</b></div>'; }).join('') +
+      q.cards.map(function (e) { return '<div class="kv"><span>' + shortDate(e.date) + ' · ' + esc(e.title.replace(' payment due', ' payment')) + (e.unknown ? ' <em class="muted">not known yet</em>' : !(+e.amt) ? ' <em class="muted">nothing owed</em>' : e.est ? ' <em class="muted">estimate</em>' : '') + '</span><b>' + (+e.amt ? money(e.amt) : '—') + '</b></div>'; }).join('') +
+      (q.saveT ? '<div class="kv"><span>To savings (your weekly plan)</span><b>' + money(q.saveT) + '</b></div>' : '') +
+      q.ins.map(function (e) { return '<div class="kv"><span>' + shortDate(e.date) + ' · ' + esc(e.title) + ' <em class="muted">' + (e.once ? 'one-time' : 'income') + (incToSpend(e) ? '' : ', to savings') + '</em></span><b class="up">+' + money(e.amt) + '</b></div>'; }).join('');
+    return '<details class="fcw"><summary><span class="fd">' + esc(q.label) + (q.part ? ' <em class="muted">rest</em>' : '') + (q.chg.length ? ' <i class="chgdot" title="A bill changes"></i>' : '') + (q.cardsUnknown ? '<em class="fdip">card payments not known yet</em>' : '') + '</span><span class="up">+' + moneyK(q.inT) + '</span><span>−' + moneyK(q.outT) + '</span><span class="' + (q.left < 0 ? 'neg' : '') + '">' + moneyK(q.left) + '</span><b class="' + (q.run < 0 ? 'neg' : '') + '">' + moneyK(q.run) + '</b></summary><div class="fcl">' + (lines || '<p class="small muted">Nothing scheduled.</p>') +
+      '<div class="kv fctot"><span>Checking if you kept every dollar left</span><b>' + money(q.run) + '</b></div>' + (fd.daily ? '<div class="kv fctot"><span>After your usual everyday spending (about ' + money(fd.daily * 7) + ' a week)</span><b class="' + (q.real < 0 ? 'neg' : '') + '">' + money(q.real) + '</b></div>' : '') + '</div></details>';
   }).join('') + '</div>';
-  h += '<p class="small muted mb0" style="margin-top:8px">In is your paychecks after auto-save plus other income. Left is In minus bills. Total starts from the ' + money(spendCash()) + ' in checking now and adds each Left, so it’s the most you could have if you spent nothing else. Tap a ' + (PLANV === 'w' ? 'week' : 'month') + ' to see it after your usual spending too.</p></div>';
+  h += '<p class="small muted mb0" style="margin-top:8px">In is your paychecks after auto-save plus other income into checking. Out is bills paid from checking, card payments and your weekly move to savings; a bill you pay by card shows up in its card payment instead. Total starts from the ' + money(f.start0 != null ? f.start0 : spendCash()) + ' in checking now and adds each Left, so it’s the most you could have if you spent nothing else. Card payments only count balances and statements you’ve entered, so later ones show as not known yet. Tap a ' + (PLANV === 'w' ? 'week' : 'month') + ' for the lines and the total after your usual spending, the same as the 30-day forecast on Home.</p></div>';
   return h;
 }
 ACT.planView = function (d) { PLANV = d.a === 'w' ? 'w' : 'm'; render._keep = true; render(); };
-var _bills21 = PAGES.bills;
-PAGES.bills = function () { var h = _bills21.apply(this, arguments), pl = billPlanner(); if (!pl) return h; var at = h.indexOf('<div class="tp-sect"><span>Your bills</span>'); return at >= 0 ? h.slice(0, at) + pl + h.slice(at) : h + pl; };
-/* Ask Tally can change, start and end bills */
-var _askLabel21 = askActLabel;
-askActLabel = function (a) {
-  if (a.type === 'change_bill') { var b = billFind(a.name); return b && /^\d{4}-\d\d-\d\d$/.test(a.from || '') ? 'Change ' + b.name + ' to ' + money(num(a.amount)) + ' from ' + shortDate(a.from) : ''; }
-  if (a.type === 'end_bill') { var b2 = billFind(a.name); return b2 && /^\d{4}-\d\d-\d\d$/.test(a.last || '') ? 'End ' + b2.name + ' after ' + shortDate(a.last) : ''; }
-  var l = _askLabel21(a); if (a.type === 'add_bill' && l && /^\d{4}-\d\d-\d\d$/.test(a.start || '')) l += ', starting ' + shortDate(a.start); return l;
-};
-var _askDo21 = ACT.askDo;
-ACT.askDo = function (d) {
-  var m = CHAT.msgs[+d.i], a = m && m.actions && m.actions[+d.k]; if (!a || a.done) return;
-  if (a.type === 'change_bill' || a.type === 'end_bill') {
-    var b = billFind(a.name); if (!b) { toast('Couldn’t find a bill called ' + a.name + '.'); return; }
-    if (a.type === 'change_bill') { if (!/^\d{4}-\d\d-\d\d$/.test(a.from || '')) return; b.changes = billChanges(b).filter(function (c) { return c.from !== a.from; }).concat([{ from: a.from, amount: r2(num(a.amount)) }]).sort(function (x, y) { return x.from < y.from ? -1 : 1; }); }
-    else { if (!/^\d{4}-\d\d-\d\d$/.test(a.last || '')) return; b.end = a.last; }
-    a.done = true; chatKeep(); save(true); askPaint(); toast('Done. ' + b.name + ' is updated.'); return;
-  }
-  if (a.type === 'add_bill' && /^\d{4}-\d\d-\d\d$/.test(a.start || '')) { var n0 = S.bills.length, r = _askDo21.apply(this, arguments); if (S.bills.length > n0) { S.bills[S.bills.length - 1].start = a.start; save(true); } return r; }
-  return _askDo21.apply(this, arguments);
-};
+
 
 /* ---------- Together: songs you're making, with audio takes, lyrics and notes ---------- */
 TP.icons.music = '<path d="M9 18V5.5l11-2.2v12.4"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.7" r="2.5"/><path d="M9 9.4l11-2.2"/>';
@@ -2071,6 +2118,7 @@ var AIF = {
   date: function (v) { return /^\d{4}-\d\d-\d\d$/.test(String(v || '')) ? String(v) : v === '' ? '' : undefined; },
   text: function (v) { var t = String(v == null ? '' : v).trim(); return t ? t.slice(0, 80) : undefined; },
   note: function (v) { return String(v == null ? '' : v).trim().slice(0, 200); },
+  hhmm: function (v) { var s = String(v == null ? '' : v).trim(); if (!s) return ''; var m = /^(\d{1,2}):(\d\d)$/.exec(s); return m && +m[1] < 24 && +m[2] < 60 ? ('0' + m[1]).slice(-2) + ':' + m[2] : undefined; },
   bool: function (v) { return v === true || v === 'true' || v === 'yes' ? true : v === false || v === 'false' || v === 'no' ? false : undefined; },
   cat: function (v) { var c = CATS.filter(function (x) { return aiNorm(x) === aiNorm(v); })[0]; return c || undefined; },
   every: function (v) { if (+v > 0) return [7, 14, 15, 30].indexOf(+v) >= 0 ? +v : undefined; return AI_EVERY[aiNorm(v)]; },
@@ -2090,7 +2138,7 @@ var AIT = {
   setting: { one: function () { return S.profile; }, label: function () { return 'settings'; }, f: { forecastWeeklySpend: ['fc', 'money'], spendingLimitPerWeek: ['limit', 'money'], weekStartsOn: ['weekStart', 'wday'] } },
   todo: { tog: 'todo', key: 'text', f: { text: ['text', 'text'], done: ['done', 'bool'], due: ['due', 'date'] } },
   shopping: { tog: 'shop', f: { name: ['name', 'text'], got: ['got', 'bool'] } },
-  plan: { tog: 'plans', key: 'title', f: { title: ['title', 'text'], date: ['date', 'date'], time: ['time', 'note'], note: ['note', 'note'] } },
+  plan: { tog: 'plans', key: 'title', f: { title: ['title', 'text'], date: ['date', 'date'], time: ['time', 'hhmm'], note: ['note', 'note'] } },
   song: { tog: 'songs', key: 'title', f: { title: ['title', 'text'] } }
 };
 function aiTogOK() { return typeof SH !== 'undefined' && SH.on() && SH.doc; }
@@ -2114,7 +2162,7 @@ function aiCur(a, t, field, spec) {
 }
 /* returns { label, apply } for a valid change, or { err } */
 function aiPlan(a) {
-  if (!a || !AIT[a.what]) return { err: 'Not something Tally can change.' };
+  if (!a || !Object.prototype.hasOwnProperty.call(AIT, a.what)) return { err: 'Not something Tally can change.' };
   var t = aiTarget(a); if (!t || t.err) return t || { err: 'Couldn’t find it.' };
   if (a.type === 'remove') {
     if (t.T.one) return { err: 'That can’t be removed.' };
@@ -2127,7 +2175,7 @@ function aiPlan(a) {
   }
   var set = a.set || {}, ch = [], parts = [];
   Object.keys(set).forEach(function (k) {
-    var spec = t.T.f[k]; if (!spec) return; var v = AIF[spec[1]](set[k]); if (v === undefined) return;
+    var spec = Object.prototype.hasOwnProperty.call(t.T.f, k) ? t.T.f[k] : null; if (!spec || !Object.prototype.hasOwnProperty.call(AIF, spec[1])) return; var v = AIF[spec[1]](set[k]); if (v === undefined) return;
     if (a.what === 'purchase' && t.x.ext && (k === 'amount' || k === 'date')) return; /* the bank's numbers stay */
     var cur = aiCur(a, t, k, spec); if (String(cur == null ? '' : cur) === String(v)) return;
     ch.push({ k: k, spec: spec, v: v }); parts.push((a.what === 'pay' && k === 'amount' ? '' : (AI_NAMES[k] || k.replace(/([A-Z])/g, ' $1').toLowerCase()) + ' ') + aiShow(spec[1], cur) + ' → ' + aiShow(spec[1], v) + (a.what === 'pay' && k === 'amount' ? ' per paycheck' : ''));
@@ -2145,26 +2193,10 @@ function aiPlan(a) {
 }
 function aiAddPlan(a) {
   if (a.type === 'add_income') { var amt = AIF.money(a.amount), day = AIF.day(a.day); if (!a.name || !amt || !day) return { err: 'Needs a name, amount and day.' }; return { label: 'Add income: ' + a.name + ' ' + money(amt) + ' on the ' + ordinal(day) + (a.freq === 'yearly' ? ', yearly' : ''), apply: function () { S.incomes = S.incomes || []; S.incomes.push({ id: 'i' + uid(), name: String(a.name).slice(0, 60), amount: amt, freq: a.freq === 'yearly' ? 'y' : 'm', day: day, month: a.freq === 'yearly' ? +a.month || '' : '', to: '', off: false }); } }; }
-  if (a.type === 'add_plan') { if (!aiTogOK()) return { err: 'Set up Together first.' }; var d = AIF.date(a.date); if (!a.title || !d) return { err: 'Needs a title and a date.' }; var rep = { weekly: 'w', 'every 2 weeks': '2w', monthly: 'm', yearly: 'y' }[aiNorm(a.repeat)] || ''; return { label: 'Add to the calendar: ' + a.title + ', ' + dowDate(d) + (a.time ? ' at ' + a.time : '') + (rep ? ', repeats ' + aiNorm(a.repeat) : ''), apply: function () { shTouch('plans', { id: 'p' + uid(), by: SH.cfg.me, addedAt: new Date().toISOString(), title: String(a.title).slice(0, 80), date: d, time: String(a.time || '').slice(0, 10), who: '', rep: rep, note: String(a.note || '').slice(0, 200) }); } }; }
+  if (a.type === 'add_plan') { if (!aiTogOK()) return { err: 'Set up Together first.' }; var d = AIF.date(a.date), tm = AIF.hhmm(a.time); if (!a.title || !d) return { err: 'Needs a title and a date.' }; if (tm === undefined) return { err: 'Time needs to look like 18:30.' }; a.time = tm; var rep = { weekly: 'w', 'every 2 weeks': '2w', monthly: 'm', yearly: 'y' }[aiNorm(a.repeat)] || ''; return { label: 'Add to the calendar: ' + a.title + ', ' + dowDate(d) + (a.time ? ' at ' + a.time : '') + (rep ? ', repeats ' + aiNorm(a.repeat) : ''), apply: function () { shTouch('plans', { id: 'p' + uid(), by: SH.cfg.me, addedAt: new Date().toISOString(), title: String(a.title).slice(0, 80), date: d, time: String(a.time || '').slice(0, 10), who: '', rep: rep, note: String(a.note || '').slice(0, 200) }); } }; }
   return null;
 }
 function aiAny(a) { return a.type === 'edit' || a.type === 'remove' ? aiPlan(a) : aiAddPlan(a); }
-var _askLabel26 = askActLabel;
-askActLabel = function (a) { var p = aiAny(a); if (p) return p.err ? '' : p.label; return _askLabel26(a); };
-var _askDo26 = ACT.askDo;
-ACT.askDo = function (d) {
-  var m = CHAT.msgs[+d.i], a = m && m.actions && m.actions[+d.k]; if (!a || a.done) return;
-  var p = aiAny(a); if (!p) return _askDo26.apply(this, arguments);
-  if (p.err) { toast(p.err); return; }
-  p.apply(); a.done = true; chatKeep(); save(true); askPaint(); render._keep = true; if (VIEW !== 'ask') render(); toast('Done.');
-};
-/* an action Tally can't apply still gets a line saying why, instead of disappearing */
-var _askBtns26 = askActBtns;
-askActBtns = function (m, mi) {
-  var h = _askBtns26(m, mi); if (!m.actions) return h;
-  var bad = m.actions.map(function (a) { var p = aiAny(a); return p && p.err && !a.done ? '<div class="small muted">Couldn’t set this up: ' + esc(p.err) + '</div>' : ''; }).join('');
-  return h + bad;
-};
 
 /* ---------- sing over a take: the track plays in your headphones while you record, then both are mixed into a new take ----------
    The mix is made on the phone (Web Audio), saved as an MP3 (lamejs, vendor/lamejs) and uploaded like any take.
@@ -2315,8 +2347,6 @@ function onceSection() {
   if (!list.length) return h + '<div class="glass"><div class="empty">A bonus, a refund, a car repair, a gift: money that comes or goes once. Add it here or tap a day on the calendar, and it shows up in the forecast and the plan above.</div></div>';
   return h + '<div class="glass">' + list.map(onceRow).join('') + '</div>';
 }
-var _bills30 = PAGES.bills;
-PAGES.bills = function () { var h = _bills30.apply(this, arguments), at = h.indexOf('<div class="tp-sect"><span>Your bills</span>'); return at >= 0 ? h.slice(0, at) + onceSection() + h.slice(at) : h + onceSection(); };
 var _settings30 = PAGES.settings;
 PAGES.settings = function () { return _settings30.apply(this, arguments).replace('<button data-act="incEdit">+ Other income</button>', '<button data-act="onceEdit" data-dir="in">+ One-time</button><button data-act="incEdit">+ Other income</button>'); };
 /* change one month of a bill without touching the bill */
@@ -2398,7 +2428,7 @@ Object.assign(AIT, {
 });
 var AI_WHAT = { oneTime: 'one-time', sharedBill: 'shared bill', sharedGoal: 'shared goal', sharedExpense: 'shared expense', topic: 'news topic' };
 aiTarget = function (a) {
-  var T = AIT[a.what]; if (!T) return null;
+  var T = a && Object.prototype.hasOwnProperty.call(AIT, a.what) ? AIT[a.what] : null; if (!T) return null;
   if (T.one) return { T: T, x: T.one(), name: T.label() };
   if (T.tog) { if (!aiTogOK()) return { err: 'Set up Together first.' }; var l = shLive(T.tog), x = aiFind(l, a.name, T.key || 'name'); return x ? { T: T, x: x, name: x[T.key || 'name'] } : { err: 'Couldn’t find “' + (a.name || '') + '”.' }; }
   if (a.what === 'purchase') {
@@ -2409,7 +2439,7 @@ aiTarget = function (a) {
   var key = T.key || 'name', x2 = aiFind(T.list(), a.name, key); return x2 ? { T: T, x: x2, name: x2[key] } : { err: 'Couldn’t find “' + (a.name || '') + '”.' };
 };
 aiPlan = function (a) {
-  if (!a || !AIT[a.what]) return { err: 'Not something Tally can change.' };
+  if (!a || !Object.prototype.hasOwnProperty.call(AIT, a.what)) return { err: 'Not something Tally can change.' };
   var t = aiTarget(a); if (!t || t.err) return t || { err: 'Couldn’t find it.' };
   var what = AI_WHAT[a.what] || a.what;
   if (a.type === 'remove') {
@@ -2424,7 +2454,7 @@ aiPlan = function (a) {
   }
   var set = a.set || {}, ch = [], parts = [];
   Object.keys(set).forEach(function (k) {
-    var spec = t.T.f[k]; if (!spec) return; var v = AIF[spec[1]](set[k]); if (v === undefined) return;
+    var spec = Object.prototype.hasOwnProperty.call(t.T.f, k) ? t.T.f[k] : null; if (!spec || !Object.prototype.hasOwnProperty.call(AIF, spec[1])) return; var v = AIF[spec[1]](set[k]); if (v === undefined) return;
     if (a.what === 'purchase' && t.x.ext && (k === 'amount' || k === 'date')) return; /* the bank's numbers stay */
     var o = spec[2] || {}, cur = o.get ? o.get(t.x) : aiCur(a, t, k, spec); if (String(cur == null ? '' : cur) === String(v)) return;
     ch.push({ k: k, spec: spec, v: v });
@@ -2530,8 +2560,3 @@ aiContext = function () {
   } catch (e) {}
   return c;
 };
-/* a tapped button keeps the label it had when tapped (after the change, the same action reads as "nothing to change") */
-var _askDo30 = ACT.askDo;
-ACT.askDo = function (d) { var m = CHAT.msgs[+d.i], a = m && m.actions && m.actions[+d.k]; if (a && !a.done) { try { a.doneLabel = askActLabel(a); } catch (e) {} } return _askDo30.apply(this, arguments); };
-var _askLabel30 = askActLabel;
-askActLabel = function (a) { if (a && a.done && a.doneLabel) return a.doneLabel; return _askLabel30(a); };

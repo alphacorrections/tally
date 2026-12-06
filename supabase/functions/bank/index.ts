@@ -6,14 +6,19 @@ import { cors, db, dayIn, json, tzOf, userOf } from "../_shared/util.ts";
 
 const HOUR = 3600_000;
 
+/* setup tokens only ever point at SimpleFIN, over https */
+function simplefinUrl(u: string): boolean {
+  try { const x = new URL(u); return x.protocol === "https:" && (x.hostname === "simplefin.org" || x.hostname.endsWith(".simplefin.org")); } catch { return false; }
+}
 async function claim(uid: string, token: string) {
   let url = "";
   try { url = atob(token.trim()).trim(); } catch { /* not base64 */ }
-  if (!/^https:\/\//.test(url)) return { ok: false, error: "That doesn’t look like a SimpleFIN setup token." };
+  if (!simplefinUrl(url)) return { ok: false, error: "That doesn’t look like a SimpleFIN setup token." };
   const r = await fetch(url, { method: "POST" });
   if (r.status === 403) return { ok: false, error: "That token was already used or doesn’t exist. Make a new one in SimpleFIN." };
   if (r.status >= 300) return { ok: false, error: "SimpleFIN said " + r.status };
   const access = (await r.text()).trim();
+  if (!/^https:\/\/[^:/@]+:[^@]+@/.test(access)) return { ok: false, error: "SimpleFIN sent back something unexpected. Make a new token and try again." };
   await db()`insert into public.bank_links (user_id, access_url) values (${uid}, ${access})
              on conflict (user_id) do update set access_url = excluded.access_url, cache = null, cached_at = null, pulled_at = null`;
   try { return await pull(uid, true); } catch (e) { return { ok: true, connected: true, note: "Connected. First pull failed: " + (e as Error).message }; }
@@ -29,7 +34,7 @@ async function pull(uid: string, force: boolean): Promise<any> {
   const recent = row.pulled_at && now - new Date(row.pulled_at).getTime() < 15 * 60_000;
   if (fresh && (!force || recent)) return { ...row.cache, cached: true };
 
-  const m = /^(https?):\/\/([^:/@]+):([^@]+)@(.+)$/.exec(row.access_url);
+  const m = /^(https):\/\/([^:/@]+):([^@]+)@(.+)$/.exec(row.access_url);
   if (!m) return { ok: false, error: "Saved bank link looks wrong. Reconnect." };
   const base = m[1] + "://" + m[4].replace(/\/$/, "");
   const start = Math.floor((now - 45 * 24 * HOUR) / 1000);
@@ -70,7 +75,7 @@ async function history(uid: string, days: number) {
   const rows = await sql`select access_url, history_at from public.bank_links where user_id = ${uid}`;
   if (!rows.length) return { ok: true, connected: false };
   if (rows[0].history_at && Date.now() - new Date(rows[0].history_at).getTime() < 6 * HOUR) return { ok: false, error: "Older history was pulled in the last few hours. Try again later so SimpleFIN doesn't limit the connection." };
-  const m = /^(https?):\/\/([^:/@]+):([^@]+)@(.+)$/.exec(rows[0].access_url);
+  const m = /^(https):\/\/([^:/@]+):([^@]+)@(.+)$/.exec(rows[0].access_url);
   if (!m) return { ok: false, error: "Saved bank link looks wrong. Reconnect." };
   const base = m[1] + "://" + m[4].replace(/\/$/, ""), auth = { Authorization: "Basic " + btoa(decodeURIComponent(m[2]) + ":" + decodeURIComponent(m[3])) };
   const tz = await tzOf(uid), day = (t: number) => (t ? dayIn(tz, t * 1000) : "");
