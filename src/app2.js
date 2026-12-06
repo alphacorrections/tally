@@ -942,10 +942,11 @@ function accountSection() {
 function signedIn() {
   /* the Sheet becomes a backup: this device stops syncing to it */
   if (Sync.cfg.url) { lsSet(LS_SHEET_OLD, Sync.cfg); Sync.cfg = { url: '', key: '' }; lsSet(LS_SYNC, Sync.cfg); }
-  SIGN = { email: '', sent: false, err: '' };
+  SIGN = { email: '', sent: false, err: '' }; Sync.pulled = false; Sync.blocked = false;
   return Sync.start().then(function () { if (typeof shBoot === 'function') shBoot(); if (typeof BANK !== 'undefined') BANK.afterSignIn(); });
 }
 function wizard() {
+  if (CLOUD.on() && !Sync.pulled && Sync.pullErr) return '<div class="wiz"><div class="glass pad"><h2 style="margin-top:0">Couldn’t load your data</h2><p class="muted">You’re signed in as ' + esc(CLOUD.email()) + ', but Tally couldn’t reach your account (' + esc(Sync.pullErr) + '). Nothing was changed.</p><button class="tp-btn tp-block" data-act="pullRetry">Retry</button></div></div>';
   if (CLOUD.on() && WIZ.step === 1) WIZ.step = 2;
   var st = WIZ.step, cloud = CLOUD.on();
   var titles = ['Money, on your terms.', 'What should Tally call you?', 'Pick a look.', 'How do you want to start?'];
@@ -1235,8 +1236,8 @@ var ACT = {
       o.innerHTML = INBOX.length ? '<div class="tp-sect"><span>Found ' + INBOX.length + '</span></div><div class="glass">' + INBOX.slice(0, 12).map(function (i) { return '<div class="tp-row static"><span class="tp-t"><b>' + esc(i.kind) + ' · ' + money(i.amount, 1) + (i.last4 ? ' · …' + esc(i.last4) : '') + '</b><span>' + esc(shortDate(i.date) + ' · ' + i.from + ' · ' + i.subject) + '</span></span></div>'; }).join('') + '</div><p class="small muted">Copy a distinctive word from the sender or subject into each account’s or card’s “words in its emails” field.</p>' : '<p class="small muted">No bank alert emails found in the last 10 days. Turn on balance and statement alerts in each bank’s app.</p>';
     }).catch(function (e) { o.innerHTML = '<div class="tp-err">' + esc(e.message || 'Failed') + '. If you just updated the script, run setup once more and deploy a new version.</div>'; });
   },
-  conflictLocal: function () { closeSheet(); Sync.push().then(rerender); },
-  conflictRemote: function () { closeSheet(); Sync.adopt(askConflict.remote); },
+  conflictLocal: function () { closeSheet(); META.lastSync = askConflict.remote && askConflict.remote.updatedAt || META.lastSync; Sync.blocked = false; Sync.push().then(rerender); },
+  conflictRemote: function () { closeSheet(); Sync.blocked = false; Sync.adopt(askConflict.remote); },
   export: function () { download('tally-backup-' + today() + '.json', JSON.stringify(S, null, 1)); },
   ics: function () { if (!S.cards.length) { toast('Add a card first'); return; } download('tally-reminders.ics', buildICS(false), 'text/calendar'); toast('Import once. Importing twice makes duplicates.'); },
   wipe: function (d, el) { armDelete(el, function () { if (CLOUD.on()) CLOUD.signOut(); Sync.set('off'); lsDel(LS_STATE); lsDel(LS_META); lsDel(LS_MKT); S = normalize(null); META = { dirty: false, lastSync: '' }; WIZ = { step: 1, name: '', how: 'fresh', ws: 1 }; VIEW = 'home'; render(); }); },
@@ -1245,6 +1246,7 @@ var ACT = {
   wizBack: function () { WIZ.step = Math.max(CLOUD.on() ? 2 : 1, WIZ.step - 1); render(); },
   wizHow: function (d) { WIZ.how = d.a; render(); },
   wizDone: function () {
+    if (CLOUD.on() && !Sync.pulled) { pullFailed(); return; }
     if (WIZ.how === 'sample') { S = sampleState(); S.profile.name = WIZ.name; S.profile.weekStart = WIZ.ws; VIEW = 'home'; save(); return; }
     if (WIZ.how === 'sheet') {
       var url = val('y_url').trim(), key = val('y_key').trim(); if (!/^https:\/\/script\.google\.com\//.test(url) || !key) { document.getElementById('z_err').innerHTML = '<div class="tp-err">Paste the web app URL and the key.</div>'; return; }
@@ -1288,7 +1290,10 @@ document.addEventListener('input', function (e) {
   if (VIEW === 'play' && (e.target.getAttribute('data-play') || id.indexOf('pb_') === 0 || id.indexOf('pc_') === 0)) updatePlay();
 });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheet(); });
-window.addEventListener('focus', function () { if (Sync.on() && Sync.status !== 'busy' && VIEW !== 'checkin' && Date.now() - (window._lastPull || 0) > 60000) { window._lastPull = Date.now(); Sync.start(); } });
+function pullSoon() { if (Sync.on() && Sync.status !== 'busy' && VIEW !== 'checkin' && Date.now() - (window._lastPull || 0) > 60000) { window._lastPull = Date.now(); Sync.start(); } }
+window.addEventListener('focus', pullSoon);
+window.addEventListener('online', pullSoon);
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pullSoon(); });
 
 /* sign-in actions (ACT exists by now) */
 ACT.siSend = function (d) {
@@ -1304,6 +1309,7 @@ ACT.siVerify = function () {
   TP.busy(true, 'Signing in', 'Bringing your data in.');
   CLOUD.verify(SIGN.email, c).then(function () { return signedIn(); }).then(function () {
     TP.busy(false);
+    if (!Sync.pulled) { pullFailed(); return; } /* never start setup over an account we couldn't read */
     if (!S.profile.name) { WIZ.step = 2; render(); return; }
     toast('Signed in as ' + CLOUD.email()); if (VIEW !== 'settings') VIEW = 'home'; render();
   }).catch(function (x) { TP.busy(false); SIGN.err = /expired|invalid/i.test(x.message) ? 'That code didn’t work or has expired. Send a new one.' : x.message || 'Couldn’t sign in'; render._keep = true; render(); });
@@ -1311,6 +1317,9 @@ ACT.siVerify = function () {
 ACT.signOut = function (d, el) { armDelete(el, function () { CLOUD.signOut(); Sync.set('off'); toast('Signed out. Your data stays on this device until you erase it.'); rerender(); }); };
 
 ACT.wizLocal = function () { WIZ.step = 2; render(); };
+/* signed in, but your account couldn't be read: say so, offer Retry, and keep setup closed */
+function pullFailed() { sheet(sxHead('Couldn’t load your data') + '<p class="muted">You’re signed in as ' + esc(CLOUD.email()) + ', but Tally couldn’t reach your account' + (Sync.pullErr ? ' (' + esc(Sync.pullErr) + ')' : '') + '. Nothing was changed. Check your connection and try again.</p><div class="acts"><button class="tp-btn" data-act="pullRetry">Retry</button></div>'); }
+ACT.pullRetry = function () { TP.busy(true, 'Loading your data'); Sync.start().then(function () { TP.busy(false); if (!Sync.pulled) { pullFailed(); return; } closeSheet(); if (!S.profile.name) { WIZ.step = 2; render(); return; } VIEW = 'home'; render(); }); };
 
 /* the 30-day forecast as a week-by-week table, like a spreadsheet: start, in, out, end; tap a week for its lines */
 function runwayWeeks(r) {

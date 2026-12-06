@@ -527,7 +527,7 @@ var BANK = {
   /* after signing in: if another device already moved the bank link to the account, use it */
   afterSignIn: function () {
     var b = S.profile.bank, self = this; if (!CLOUD.on() || !b || !b.on || b.cloud) return;
-    self.call('get', { force: false }).then(function (j) { if (j && j.ok && j.connected) { b.cloud = true; self.data = j; lsSet(LS_BANK, j); save(true); self.apply(); } }).catch(function () {});
+    self.call('get', { force: false }).then(function (j) { if (j && j.ok && j.connected) { var was = b.cloud; b.cloud = true; self.data = j; lsSet(LS_BANK, j); if (!was) save(true); self.apply(); } }).catch(function () {});
   },
   refresh: function (force) {
     var self = this; if (!self.on() || self.busy) return Promise.resolve();
@@ -544,19 +544,20 @@ var BANK = {
   /* balances into today's snapshot, then new transactions into Spending */
   apply: function () {
     var d = this.data, mp = this.map(); if (!d || !d.accounts) return;
+    S = normalize(S); var before = JSON.stringify(S); /* save only if the bank actually changed something */
     var td = today(), sn = S.snaps.filter(function (x) { return x.date === td; })[0], changed = false;
     if (!sn) { var l = lastSnap(); sn = { date: td, bal: l ? JSON.parse(JSON.stringify(l.bal || {})) : {}, cards: l && l.cards ? JSON.parse(JSON.stringify(l.cards)) : {}, cc: null, score: '', note: 'From your bank', auto: 'bank' }; Object.keys(sn.bal).forEach(function (k) { sn.bal[k] = acctBal(k); }); S.cards.forEach(function (c) { if (sn.cards[c.id] != null) sn.cards[c.id] = cardBal(c); }); S.snaps.push(sn); }
     /* several bank accounts can feed one Tally account: add them up */
     var sums = {};
     d.accounts.forEach(function (a) { var t = mp[a.id]; if (!t || t.indexOf('new:') === 0) return; sums[t] = r2((sums[t] || 0) + (t.indexOf('c:') === 0 || isLoanSrc(t) ? Math.abs(a.bal) : a.bal)); });
     Object.keys(sums).forEach(function (t) {
-      if (t.indexOf('a:') === 0) { sn.bal[t.slice(2)] = sums[t]; sn.src = sn.src || {}; sn.src[t.slice(2)] = 'bank'; changed = true; }
-      else if (t.indexOf('c:') === 0) { sn.cards = sn.cards || {}; sn.cards[t.slice(2)] = sums[t]; changed = true; }
+      if (t.indexOf('a:') === 0) { if (sn.bal[t.slice(2)] !== sums[t] || !sn.src || sn.src[t.slice(2)] !== 'bank') { sn.bal[t.slice(2)] = sums[t]; sn.src = sn.src || {}; sn.src[t.slice(2)] = 'bank'; changed = true; } }
+      else if (t.indexOf('c:') === 0) { sn.cards = sn.cards || {}; if (sn.cards[t.slice(2)] !== sums[t]) { sn.cards[t.slice(2)] = sums[t]; changed = true; } }
     });
     S.accounts.forEach(function (x) { if (x.closed) delete sn.bal[x.id]; });
     if (changed) { sn.at = new Date().toISOString(); sn.cc = r2(Object.keys(sn.cards || {}).reduce(function (t, k) { var c = byId(S.cards, k); return t + (c && !c.off ? +sn.cards[k] || 0 : 0); }, 0)); }
     var added = this.importTxns();
-    S = normalize(S); save(true); if (VIEW !== 'checkin') rerender();
+    S = normalize(S); if (JSON.stringify(S) !== before) save(true); if (VIEW !== 'checkin') rerender();
     if (added) toast(added + ' new purchase' + (added > 1 ? 's' : '') + ' from your bank');
   },
   importTxns: function (d0, since0) {

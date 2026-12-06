@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.05.3';
+var APP_VERSION = '2026.12.06.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -354,16 +354,23 @@ var Sync = {
     if (CLOUD.on()) return CLOUD.api('GET', '/rest/v1/docs?select=state,updated_at').then(function (rows) { return { ok: true, state: rows && rows[0] ? rows[0].state : null }; });
     return this.get({ action: 'load', key: this.cfg.key }).then(function (j) { if (!j.ok) throw new Error(j.error || 'Sheet said no'); return j; });
   },
+  /* pulled: this device has loaded your account at least once since signing in; nothing is saved to the account before that.
+     blocked: two versions are waiting for you to pick one; nothing is saved until you do. */
+  pulled: false, blocked: false,
   push: function () {
     var self = this;
     if (!self.on()) return Promise.resolve();
+    if (CLOUD.on() && !self.pulled) { self.set('bad', 'Not loaded from your account yet'); return Promise.resolve(); }
+    if (self.blocked) { self.set('bad', 'Two versions: pick one'); return Promise.resolve(); }
     self.set('busy');
     var sent = S.updatedAt;
-    var go = CLOUD.on() ? CLOUD.api('POST', '/rest/v1/docs?on_conflict=user_id', { user_id: CLOUD.s.uid || undefined, state: S, updated_at: S.updatedAt || '', tz: tzName(), app_url: appUrl() }, 'resolution=merge-duplicates,return=minimal').then(function () { return { ok: true }; })
+    /* saved only if the account still holds the copy this device last saw (META.lastSync) */
+    var go = CLOUD.on() ? CLOUD.rpc('doc_save', { doc: S, stamp: S.updatedAt || '', prev: META.lastSync || '', tz: tzName(), app_url: appUrl() })
       : fetch(self.cfg.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'save', key: self.cfg.key, state: S, appUrl: appUrl() }) }).then(function (r) { return r.json(); });
     return go
       .then(function (j) {
-        if (!j.ok) throw new Error(j.error || 'Save failed');
+        if (CLOUD.on() && j && j.ok === false) { self.set('busy'); return self.start(); } /* changed on another device: pull first, never overwrite */
+        if (!j || !j.ok) throw new Error((j && j.error) || 'Save failed');
         META.lastSync = sent; if (S.updatedAt === sent) META.dirty = false; lsSet(LS_META, META); self.set('ok');
       }).catch(function (e) { self.set('bad', e.message || 'Offline'); });
   },
@@ -376,17 +383,19 @@ var Sync = {
     var self = this; if (!self.on()) { self.set('off'); return Promise.resolve(); }
     self.set('busy');
     return self.pull().then(function (j) {
+      if (CLOUD.on()) self.pulled = true; self.pullErr = '';
       var remote = j.state;
       if (!remote || !remote.updatedAt) { if (S.profile.name) return self.push(); self.set('ok'); return; }
       if (remote.updatedAt === S.updatedAt) { META.dirty = false; META.lastSync = remote.updatedAt; lsSet(LS_META, META); self.set('ok'); return; }
       if (!S.profile.name || (!META.dirty && remote.updatedAt !== META.lastSync) || (!META.dirty && remote.updatedAt > S.updatedAt)) { self.adopt(remote); return; }
       if (remote.updatedAt === META.lastSync) return self.push();
-      /* both sides changed since the last sync: ask */
-      self.set('bad', 'Two versions');
+      /* both sides changed since the last sync: ask, and save nothing until you pick */
+      self.blocked = true; self.set('bad', 'Two versions: pick one');
       if (window.askConflict) askConflict(remote);
-    }).catch(function (e) { self.set('bad', e.message || 'Offline'); });
+    }).catch(function (e) { self.pullErr = e.message || 'Offline'; self.set('bad', e.message || 'Offline'); });
   },
   adopt: function (remote) {
+    this.blocked = false;
     S = normalize(remote); lsSet(LS_STATE, S);
     META.dirty = false; META.lastSync = S.updatedAt; lsSet(LS_META, META);
     this.set('ok'); if (window.render) render();

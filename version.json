@@ -1,1 +1,1 @@
-{"version": "2026.12.05.3", "note": "Forecast: bills and card payments due today that haven't left checking yet now come off today's balance, so the chart matches Ask Tally."}
+{"version": "2026.12.06.1", "note": "Safer saving: a device with an old copy can no longer overwrite changes made on another device. It pulls first, or asks you which to keep, and saves nothing until you choose.\nIf Tally can't load your account on a new device, it says so with a Retry button instead of opening setup.\nLinks in Ask Tally replies are built more safely."}

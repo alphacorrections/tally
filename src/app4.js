@@ -216,8 +216,21 @@ function aiContext() {
   return ctx;
 }
 /* the answer comes back as light markdown: bold, lists, small tables, links */
+function mdFmt(x) { return x.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>'); }
+function mdUrlOk(u) { return /^https?:\/\//i.test(u) && !/["'<>(]|&quot;|&#39;|&lt;|&gt;/.test(u); }
 function mdLite(t) {
-  var inl = function (s) { return esc(s).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>'); };
+  /* one pass over the escaped text: each [text](url) or bare url becomes a link once and is never scanned again;
+     a url holding a quote, < > or ( stays plain text; bold and code only touch the text between links */
+  var inl = function (s) {
+    var e = esc(s), re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(^|[\s(])(https?:\/\/[^\s<)]+)/g, out = '', last = 0, m;
+    while ((m = re.exec(e))) {
+      var md = m[2] != null, url = md ? m[2] : m[4], pre = md ? '' : m[3];
+      out += mdFmt(e.slice(last, m.index)) + pre;
+      out += mdUrlOk(url) ? '<a href="' + url + '" target="_blank" rel="noopener">' + mdFmt(md ? m[1] : url) + '</a>' : mdFmt(m[0].slice(pre.length));
+      last = re.lastIndex;
+    }
+    return out + mdFmt(e.slice(last));
+  };
   var out = '', list = '', tbl = [], lines = String(t || '').split('\n');
   var flush = function () { if (list) { out += '<' + list + '>' + flush.items + '</' + list + '>'; list = ''; flush.items = ''; } if (tbl.length) { out += '<div class="aitbl"><table>' + tbl.map(function (r, i) { return '<tr>' + r.map(function (c) { return (i ? '<td>' : '<th>') + inl(c) + (i ? '</td>' : '</th>'); }).join('') + '</tr>'; }).join('') + '</table></div>'; tbl = []; } };
   flush.items = '';

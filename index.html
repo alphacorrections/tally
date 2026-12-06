@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src-attr 'none'">
 <title>Tally</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -984,7 +985,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.05.3';
+var APP_VERSION = '2026.12.06.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -1338,16 +1339,23 @@ var Sync = {
     if (CLOUD.on()) return CLOUD.api('GET', '/rest/v1/docs?select=state,updated_at').then(function (rows) { return { ok: true, state: rows && rows[0] ? rows[0].state : null }; });
     return this.get({ action: 'load', key: this.cfg.key }).then(function (j) { if (!j.ok) throw new Error(j.error || 'Sheet said no'); return j; });
   },
+  /* pulled: this device has loaded your account at least once since signing in; nothing is saved to the account before that.
+     blocked: two versions are waiting for you to pick one; nothing is saved until you do. */
+  pulled: false, blocked: false,
   push: function () {
     var self = this;
     if (!self.on()) return Promise.resolve();
+    if (CLOUD.on() && !self.pulled) { self.set('bad', 'Not loaded from your account yet'); return Promise.resolve(); }
+    if (self.blocked) { self.set('bad', 'Two versions: pick one'); return Promise.resolve(); }
     self.set('busy');
     var sent = S.updatedAt;
-    var go = CLOUD.on() ? CLOUD.api('POST', '/rest/v1/docs?on_conflict=user_id', { user_id: CLOUD.s.uid || undefined, state: S, updated_at: S.updatedAt || '', tz: tzName(), app_url: appUrl() }, 'resolution=merge-duplicates,return=minimal').then(function () { return { ok: true }; })
+    /* saved only if the account still holds the copy this device last saw (META.lastSync) */
+    var go = CLOUD.on() ? CLOUD.rpc('doc_save', { doc: S, stamp: S.updatedAt || '', prev: META.lastSync || '', tz: tzName(), app_url: appUrl() })
       : fetch(self.cfg.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'save', key: self.cfg.key, state: S, appUrl: appUrl() }) }).then(function (r) { return r.json(); });
     return go
       .then(function (j) {
-        if (!j.ok) throw new Error(j.error || 'Save failed');
+        if (CLOUD.on() && j && j.ok === false) { self.set('busy'); return self.start(); } /* changed on another device: pull first, never overwrite */
+        if (!j || !j.ok) throw new Error((j && j.error) || 'Save failed');
         META.lastSync = sent; if (S.updatedAt === sent) META.dirty = false; lsSet(LS_META, META); self.set('ok');
       }).catch(function (e) { self.set('bad', e.message || 'Offline'); });
   },
@@ -1360,17 +1368,19 @@ var Sync = {
     var self = this; if (!self.on()) { self.set('off'); return Promise.resolve(); }
     self.set('busy');
     return self.pull().then(function (j) {
+      if (CLOUD.on()) self.pulled = true; self.pullErr = '';
       var remote = j.state;
       if (!remote || !remote.updatedAt) { if (S.profile.name) return self.push(); self.set('ok'); return; }
       if (remote.updatedAt === S.updatedAt) { META.dirty = false; META.lastSync = remote.updatedAt; lsSet(LS_META, META); self.set('ok'); return; }
       if (!S.profile.name || (!META.dirty && remote.updatedAt !== META.lastSync) || (!META.dirty && remote.updatedAt > S.updatedAt)) { self.adopt(remote); return; }
       if (remote.updatedAt === META.lastSync) return self.push();
-      /* both sides changed since the last sync: ask */
-      self.set('bad', 'Two versions');
+      /* both sides changed since the last sync: ask, and save nothing until you pick */
+      self.blocked = true; self.set('bad', 'Two versions: pick one');
       if (window.askConflict) askConflict(remote);
-    }).catch(function (e) { self.set('bad', e.message || 'Offline'); });
+    }).catch(function (e) { self.pullErr = e.message || 'Offline'; self.set('bad', e.message || 'Offline'); });
   },
   adopt: function (remote) {
+    this.blocked = false;
     S = normalize(remote); lsSet(LS_STATE, S);
     META.dirty = false; META.lastSync = S.updatedAt; lsSet(LS_META, META);
     this.set('ok'); if (window.render) render();
@@ -2746,10 +2756,11 @@ function accountSection() {
 function signedIn() {
   /* the Sheet becomes a backup: this device stops syncing to it */
   if (Sync.cfg.url) { lsSet(LS_SHEET_OLD, Sync.cfg); Sync.cfg = { url: '', key: '' }; lsSet(LS_SYNC, Sync.cfg); }
-  SIGN = { email: '', sent: false, err: '' };
+  SIGN = { email: '', sent: false, err: '' }; Sync.pulled = false; Sync.blocked = false;
   return Sync.start().then(function () { if (typeof shBoot === 'function') shBoot(); if (typeof BANK !== 'undefined') BANK.afterSignIn(); });
 }
 function wizard() {
+  if (CLOUD.on() && !Sync.pulled && Sync.pullErr) return '<div class="wiz"><div class="glass pad"><h2 style="margin-top:0">Couldn’t load your data</h2><p class="muted">You’re signed in as ' + esc(CLOUD.email()) + ', but Tally couldn’t reach your account (' + esc(Sync.pullErr) + '). Nothing was changed.</p><button class="tp-btn tp-block" data-act="pullRetry">Retry</button></div></div>';
   if (CLOUD.on() && WIZ.step === 1) WIZ.step = 2;
   var st = WIZ.step, cloud = CLOUD.on();
   var titles = ['Money, on your terms.', 'What should Tally call you?', 'Pick a look.', 'How do you want to start?'];
@@ -3039,8 +3050,8 @@ var ACT = {
       o.innerHTML = INBOX.length ? '<div class="tp-sect"><span>Found ' + INBOX.length + '</span></div><div class="glass">' + INBOX.slice(0, 12).map(function (i) { return '<div class="tp-row static"><span class="tp-t"><b>' + esc(i.kind) + ' · ' + money(i.amount, 1) + (i.last4 ? ' · …' + esc(i.last4) : '') + '</b><span>' + esc(shortDate(i.date) + ' · ' + i.from + ' · ' + i.subject) + '</span></span></div>'; }).join('') + '</div><p class="small muted">Copy a distinctive word from the sender or subject into each account’s or card’s “words in its emails” field.</p>' : '<p class="small muted">No bank alert emails found in the last 10 days. Turn on balance and statement alerts in each bank’s app.</p>';
     }).catch(function (e) { o.innerHTML = '<div class="tp-err">' + esc(e.message || 'Failed') + '. If you just updated the script, run setup once more and deploy a new version.</div>'; });
   },
-  conflictLocal: function () { closeSheet(); Sync.push().then(rerender); },
-  conflictRemote: function () { closeSheet(); Sync.adopt(askConflict.remote); },
+  conflictLocal: function () { closeSheet(); META.lastSync = askConflict.remote && askConflict.remote.updatedAt || META.lastSync; Sync.blocked = false; Sync.push().then(rerender); },
+  conflictRemote: function () { closeSheet(); Sync.blocked = false; Sync.adopt(askConflict.remote); },
   export: function () { download('tally-backup-' + today() + '.json', JSON.stringify(S, null, 1)); },
   ics: function () { if (!S.cards.length) { toast('Add a card first'); return; } download('tally-reminders.ics', buildICS(false), 'text/calendar'); toast('Import once. Importing twice makes duplicates.'); },
   wipe: function (d, el) { armDelete(el, function () { if (CLOUD.on()) CLOUD.signOut(); Sync.set('off'); lsDel(LS_STATE); lsDel(LS_META); lsDel(LS_MKT); S = normalize(null); META = { dirty: false, lastSync: '' }; WIZ = { step: 1, name: '', how: 'fresh', ws: 1 }; VIEW = 'home'; render(); }); },
@@ -3049,6 +3060,7 @@ var ACT = {
   wizBack: function () { WIZ.step = Math.max(CLOUD.on() ? 2 : 1, WIZ.step - 1); render(); },
   wizHow: function (d) { WIZ.how = d.a; render(); },
   wizDone: function () {
+    if (CLOUD.on() && !Sync.pulled) { pullFailed(); return; }
     if (WIZ.how === 'sample') { S = sampleState(); S.profile.name = WIZ.name; S.profile.weekStart = WIZ.ws; VIEW = 'home'; save(); return; }
     if (WIZ.how === 'sheet') {
       var url = val('y_url').trim(), key = val('y_key').trim(); if (!/^https:\/\/script\.google\.com\//.test(url) || !key) { document.getElementById('z_err').innerHTML = '<div class="tp-err">Paste the web app URL and the key.</div>'; return; }
@@ -3092,7 +3104,10 @@ document.addEventListener('input', function (e) {
   if (VIEW === 'play' && (e.target.getAttribute('data-play') || id.indexOf('pb_') === 0 || id.indexOf('pc_') === 0)) updatePlay();
 });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheet(); });
-window.addEventListener('focus', function () { if (Sync.on() && Sync.status !== 'busy' && VIEW !== 'checkin' && Date.now() - (window._lastPull || 0) > 60000) { window._lastPull = Date.now(); Sync.start(); } });
+function pullSoon() { if (Sync.on() && Sync.status !== 'busy' && VIEW !== 'checkin' && Date.now() - (window._lastPull || 0) > 60000) { window._lastPull = Date.now(); Sync.start(); } }
+window.addEventListener('focus', pullSoon);
+window.addEventListener('online', pullSoon);
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pullSoon(); });
 
 /* sign-in actions (ACT exists by now) */
 ACT.siSend = function (d) {
@@ -3108,6 +3123,7 @@ ACT.siVerify = function () {
   TP.busy(true, 'Signing in', 'Bringing your data in.');
   CLOUD.verify(SIGN.email, c).then(function () { return signedIn(); }).then(function () {
     TP.busy(false);
+    if (!Sync.pulled) { pullFailed(); return; } /* never start setup over an account we couldn't read */
     if (!S.profile.name) { WIZ.step = 2; render(); return; }
     toast('Signed in as ' + CLOUD.email()); if (VIEW !== 'settings') VIEW = 'home'; render();
   }).catch(function (x) { TP.busy(false); SIGN.err = /expired|invalid/i.test(x.message) ? 'That code didn’t work or has expired. Send a new one.' : x.message || 'Couldn’t sign in'; render._keep = true; render(); });
@@ -3115,6 +3131,9 @@ ACT.siVerify = function () {
 ACT.signOut = function (d, el) { armDelete(el, function () { CLOUD.signOut(); Sync.set('off'); toast('Signed out. Your data stays on this device until you erase it.'); rerender(); }); };
 
 ACT.wizLocal = function () { WIZ.step = 2; render(); };
+/* signed in, but your account couldn't be read: say so, offer Retry, and keep setup closed */
+function pullFailed() { sheet(sxHead('Couldn’t load your data') + '<p class="muted">You’re signed in as ' + esc(CLOUD.email()) + ', but Tally couldn’t reach your account' + (Sync.pullErr ? ' (' + esc(Sync.pullErr) + ')' : '') + '. Nothing was changed. Check your connection and try again.</p><div class="acts"><button class="tp-btn" data-act="pullRetry">Retry</button></div>'); }
+ACT.pullRetry = function () { TP.busy(true, 'Loading your data'); Sync.start().then(function () { TP.busy(false); if (!Sync.pulled) { pullFailed(); return; } closeSheet(); if (!S.profile.name) { WIZ.step = 2; render(); return; } VIEW = 'home'; render(); }); };
 
 /* the 30-day forecast as a week-by-week table, like a spreadsheet: start, in, out, end; tap a week for its lines */
 function runwayWeeks(r) {
@@ -3679,7 +3698,7 @@ var BANK = {
   /* after signing in: if another device already moved the bank link to the account, use it */
   afterSignIn: function () {
     var b = S.profile.bank, self = this; if (!CLOUD.on() || !b || !b.on || b.cloud) return;
-    self.call('get', { force: false }).then(function (j) { if (j && j.ok && j.connected) { b.cloud = true; self.data = j; lsSet(LS_BANK, j); save(true); self.apply(); } }).catch(function () {});
+    self.call('get', { force: false }).then(function (j) { if (j && j.ok && j.connected) { var was = b.cloud; b.cloud = true; self.data = j; lsSet(LS_BANK, j); if (!was) save(true); self.apply(); } }).catch(function () {});
   },
   refresh: function (force) {
     var self = this; if (!self.on() || self.busy) return Promise.resolve();
@@ -3696,19 +3715,20 @@ var BANK = {
   /* balances into today's snapshot, then new transactions into Spending */
   apply: function () {
     var d = this.data, mp = this.map(); if (!d || !d.accounts) return;
+    S = normalize(S); var before = JSON.stringify(S); /* save only if the bank actually changed something */
     var td = today(), sn = S.snaps.filter(function (x) { return x.date === td; })[0], changed = false;
     if (!sn) { var l = lastSnap(); sn = { date: td, bal: l ? JSON.parse(JSON.stringify(l.bal || {})) : {}, cards: l && l.cards ? JSON.parse(JSON.stringify(l.cards)) : {}, cc: null, score: '', note: 'From your bank', auto: 'bank' }; Object.keys(sn.bal).forEach(function (k) { sn.bal[k] = acctBal(k); }); S.cards.forEach(function (c) { if (sn.cards[c.id] != null) sn.cards[c.id] = cardBal(c); }); S.snaps.push(sn); }
     /* several bank accounts can feed one Tally account: add them up */
     var sums = {};
     d.accounts.forEach(function (a) { var t = mp[a.id]; if (!t || t.indexOf('new:') === 0) return; sums[t] = r2((sums[t] || 0) + (t.indexOf('c:') === 0 || isLoanSrc(t) ? Math.abs(a.bal) : a.bal)); });
     Object.keys(sums).forEach(function (t) {
-      if (t.indexOf('a:') === 0) { sn.bal[t.slice(2)] = sums[t]; sn.src = sn.src || {}; sn.src[t.slice(2)] = 'bank'; changed = true; }
-      else if (t.indexOf('c:') === 0) { sn.cards = sn.cards || {}; sn.cards[t.slice(2)] = sums[t]; changed = true; }
+      if (t.indexOf('a:') === 0) { if (sn.bal[t.slice(2)] !== sums[t] || !sn.src || sn.src[t.slice(2)] !== 'bank') { sn.bal[t.slice(2)] = sums[t]; sn.src = sn.src || {}; sn.src[t.slice(2)] = 'bank'; changed = true; } }
+      else if (t.indexOf('c:') === 0) { sn.cards = sn.cards || {}; if (sn.cards[t.slice(2)] !== sums[t]) { sn.cards[t.slice(2)] = sums[t]; changed = true; } }
     });
     S.accounts.forEach(function (x) { if (x.closed) delete sn.bal[x.id]; });
     if (changed) { sn.at = new Date().toISOString(); sn.cc = r2(Object.keys(sn.cards || {}).reduce(function (t, k) { var c = byId(S.cards, k); return t + (c && !c.off ? +sn.cards[k] || 0 : 0); }, 0)); }
     var added = this.importTxns();
-    S = normalize(S); save(true); if (VIEW !== 'checkin') rerender();
+    S = normalize(S); if (JSON.stringify(S) !== before) save(true); if (VIEW !== 'checkin') rerender();
     if (added) toast(added + ' new purchase' + (added > 1 ? 's' : '') + ' from your bank');
   },
   importTxns: function (d0, since0) {
@@ -4050,8 +4070,21 @@ function aiContext() {
   return ctx;
 }
 /* the answer comes back as light markdown: bold, lists, small tables, links */
+function mdFmt(x) { return x.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>'); }
+function mdUrlOk(u) { return /^https?:\/\//i.test(u) && !/["'<>(]|&quot;|&#39;|&lt;|&gt;/.test(u); }
 function mdLite(t) {
-  var inl = function (s) { return esc(s).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>'); };
+  /* one pass over the escaped text: each [text](url) or bare url becomes a link once and is never scanned again;
+     a url holding a quote, < > or ( stays plain text; bold and code only touch the text between links */
+  var inl = function (s) {
+    var e = esc(s), re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(^|[\s(])(https?:\/\/[^\s<)]+)/g, out = '', last = 0, m;
+    while ((m = re.exec(e))) {
+      var md = m[2] != null, url = md ? m[2] : m[4], pre = md ? '' : m[3];
+      out += mdFmt(e.slice(last, m.index)) + pre;
+      out += mdUrlOk(url) ? '<a href="' + url + '" target="_blank" rel="noopener">' + mdFmt(md ? m[1] : url) + '</a>' : mdFmt(m[0].slice(pre.length));
+      last = re.lastIndex;
+    }
+    return out + mdFmt(e.slice(last));
+  };
   var out = '', list = '', tbl = [], lines = String(t || '').split('\n');
   var flush = function () { if (list) { out += '<' + list + '>' + flush.items + '</' + list + '>'; list = ''; flush.items = ''; } if (tbl.length) { out += '<div class="aitbl"><table>' + tbl.map(function (r, i) { return '<tr>' + r.map(function (c) { return (i ? '<td>' : '<th>') + inl(c) + (i ? '</td>' : '</th>'); }).join('') + '</tr>'; }).join('') + '</table></div>'; tbl = []; } };
   flush.items = '';
