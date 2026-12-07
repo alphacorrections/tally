@@ -339,21 +339,10 @@ ACT.shStart = function () {
     .catch(function (e) { TP.busy(false); SH.cfg = null; lsDel(LS_SHARED); document.getElementById('sh_err').innerHTML = '<div class="tp-err">' + esc(e.message || 'Couldn’t reach your Sheet') + '</div>'; });
 };
 function shTake(j) { var same = SH.cfg && (SH.cfg.sid === j.id || !SH.cfg.cloud); SH.cfg = { cloud: true, sid: j.id, me: j.person, owner: !!j.owner, invite: j.invite || '' }; lsSet(LS_SHARED, SH.cfg); SH.doc = shMerge(same ? SH.doc : null, j.state) || shBlank(); SH.keep(); SH.status = 'ok'; }
-function shInviteLink() { if (SH.cloud()) return appUrl() + '#invite=' + SH.cfg.invite; var t = shThem(); return location.href.split('#')[0].split('?')[0] + '#join=' + btoa(JSON.stringify({ u: SH.cfg.url, k: SH.cfg.key, p: t.id })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-ACT.shInvite = function () { var l = shInviteLink(), done = function () { toast('Invite link copied. Send it to ' + shThem().name + ' privately. It only opens the shared space.'); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(done, function () { prompt('Copy this link', l); }); else prompt('Copy this link', l); };
+function shInviteLink() { if (SH.cloud()) return appUrl() + '#invite=' + SH.cfg.invite; return ''; var t = shThem(); return location.href.split('#')[0].split('?')[0] + '#join=' + btoa(JSON.stringify({ u: SH.cfg.url, k: SH.cfg.key, p: t.id })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+ACT.shInvite = function () { var l = shInviteLink(); if (!l) { toast('Move Together to your account first, then invite.'); return; } var done = function () { toast('Invite link copied. Send it to ' + shThem().name + ' privately. It only opens the shared space.'); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(done, function () { prompt('Copy this link', l); }); else prompt('Copy this link', l); };
 ACT.shLeave = function (d, el) { var cl = SH.cloud(), sid = cl && SH.cfg.sid; el.setAttribute('data-label', cl ? 'Leave this space' : 'Disconnect this device'); armDelete(el, function () { if (cl) CLOUD.rpc('space_leave', { sid: sid }).catch(function () {}); SH.cfg = null; SH.doc = null; lsDel(LS_SHARED); lsDel(LS_SHDOC); rerender(); }); };
 ACT.sheetClose = function () { closeSheet(); };
-/* old Google Sheet links (#sync= and #join=) change where this device syncs, so they never apply silently */
-function oldLinkAsk() {
-  var o = window.OLDLINK; if (!o || CLOUD.on()) { window.OLDLINK = null; return; }
-  sheet(sxHead(o.kind === 'join' ? 'Join a shared Sheet?' : 'Connect a Google Sheet?') + '<p class="muted">This link would make this device ' + (o.kind === 'join' ? 'share Together data through' : 'sync your data with') + ' the Google Sheet script at:</p><p class="small" style="word-break:break-all"><b>' + esc(o.u) + '</b></p><p class="small muted">Only continue if you or your partner made this link.</p><div class="acts"><button class="tp-btn tp-ghost" data-act="oldLinkNo">Cancel</button><button class="tp-btn" data-act="oldLinkYes">Connect</button></div>');
-}
-ACT.oldLinkNo = function () { window.OLDLINK = null; closeSheet(); };
-ACT.oldLinkYes = function () {
-  var o = window.OLDLINK; window.OLDLINK = null; closeSheet(); if (!o || CLOUD.on()) return;
-  if (o.kind === 'join') { SH.cfg = { url: o.u, key: o.k, me: o.p, owner: false }; lsSet(LS_SHARED, SH.cfg); SH.joined = true; if (SH.pull) SH.pull().then(rerender, rerender); }
-  else { Sync.cfg = { url: o.u, key: o.k }; lsSet(LS_SYNC, Sync.cfg); Sync.start().then(rerender); }
-};
 ACT.shJoin = function () {
   var c = (val('sh_code') || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), box = document.getElementById('sh_jerr');
   if (c.length !== 8) { box.innerHTML = '<div class="tp-err">The code is 8 letters and numbers.</div>'; return; }
@@ -417,12 +406,6 @@ function shInviteNote() {
     (CLOUD.on() ? '<p class="small muted">Joining now…</p>' : '<p class="small">Sign in first. You’ll join automatically right after.</p><p class="small muted">Use Tally from your Home Screen icon? Open it there, sign in, go to Together, and type this code. Links open in Safari, which keeps a separate sign-in.</p>') +
     '<div class="acts"><button class="tp-btn" data-act="sheetClose">OK</button></div>');
 }
-(function () {
-  var m = /#join=([A-Za-z0-9_\-]+)/.exec(location.hash || ''); if (!m) return;
-  /* old Google Sheet invite: ignored once you use a Tally account; otherwise asked first (see oldLinkAsk) */
-  try { var o = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (!CLOUD.on() && /^https:\/\/script\.google\.com\//.test(o.u) && o.k && o.p) window.OLDLINK = { kind: 'join', u: o.u, k: o.k, p: o.p }; } catch (e) {}
-  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
-})();
 function shBoot() {
   if (CLOUD.on() && (!SH.cfg || SH.cloud())) {
     if (SH.pending && !(SH.cfg && SH.cfg.sid)) {

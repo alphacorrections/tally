@@ -985,7 +985,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.06.2';
+var APP_VERSION = '2026.12.06.3';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -1297,7 +1297,7 @@ var CLOUD = {
       });
     });
   },
-  sendCode: function (email) { return this.raw('POST', '/auth/v1/otp', { email: email, create_user: true }); },
+  sendCode: function (email) { return this.raw('POST', '/auth/v1/otp', { email: email, create_user: false }); }, /* only existing accounts can sign in */
   verify: function (email, code) { var self = this; return self.raw('POST', '/auth/v1/verify', { type: 'email', email: email, token: code }).then(function (j) { self.take(j); return j; }); },
   take: function (j) {
     var o = this.s || {};
@@ -2728,9 +2728,9 @@ PAGES.settings = function () {
     '<label class="tp-opt"><input type="checkbox" id="s_aff" ' + (S.affirmOn !== false ? 'checked' : '') + '><span><b>Show the daily line on Home</b><span>Short reminders that money is a tool.</span></span></label>' +
     '<label class="tp-label" for="s_mine">Your own lines (one per line)</label><textarea class="tp-input" id="s_mine" placeholder="Write the thing you need to hear">' + esc((S.affirm || []).join('\n')) + '</textarea><button class="tp-btn tp-sm mt" data-act="profileSave">Save</button></div>';
   h += typeof bankSettings === 'function' ? bankSettings() : '';
-  if (!CLOUD.on() && (Sync.cfg.url || lsGet(LS_SHEET_OLD) == null)) h += '<details class="glass pad oldsheet"' + (Sync.cfg.url ? ' open' : '') + '><summary><b>Google Sheet sync</b> <span class="small muted">(the older setup)</span></summary><p class="small muted">Keeps your phone and computer in step through your own Sheet. Signing in above replaces this.</p>' +
+  if (!CLOUD.on() && Sync.cfg.url) h += '<details class="glass pad oldsheet"' + (Sync.cfg.url ? ' open' : '') + '><summary><b>Google Sheet sync</b> <span class="small muted">(the older setup)</span></summary><p class="small muted">Keeps your phone and computer in step through your own Sheet. Signing in above replaces this.</p>' +
     textField('y_url', 'Web app URL', Sync.cfg.url, 'https://script.google.com/macros/s/…/exec') + textField('y_key', 'Key', Sync.cfg.key, 'The key your script printed', 'password') +
-    '<div class="flex mt"><button class="tp-btn tp-sm" data-act="syncConnect">' + (Sync.on() ? 'Reconnect' : 'Connect') + '</button>' + (Sync.on() ? '<button class="tp-btn tp-ghost tp-sm" data-act="syncNow">Sync now</button><button class="tp-btn tp-ghost tp-sm" data-act="inboxTest">Test email reading</button><button class="tp-btn tp-ghost tp-sm" data-act="copyLink">Copy my connect link</button><button class="tp-btn tp-ghost tp-sm" data-act="syncOff">Disconnect</button>' : '') + '</div>' +
+    '<div class="flex mt"><button class="tp-btn tp-sm" data-act="syncConnect">' + (Sync.on() ? 'Reconnect' : 'Connect') + '</button>' + (Sync.on() ? '<button class="tp-btn tp-ghost tp-sm" data-act="syncNow">Sync now</button><button class="tp-btn tp-ghost tp-sm" data-act="inboxTest">Test email reading</button><button class="tp-btn tp-ghost tp-sm" data-act="syncOff">Disconnect</button>' : '') + '</div>' +
     '<p class="small muted mb0">Status: ' + esc({ off: 'not connected. Data is saved in this browser only.', ok: 'synced' + (META.lastSync ? ' ' + new Date(META.lastSync).toLocaleString() : ''), busy: 'syncing…', bad: Sync.msg || 'problem' }[Sync.status]) + '</p><div id="inboxOut"></div></details>';
   h += '<div class="tp-sect"><span>Your data</span></div><div class="glass pad"><div class="flex"><button class="tp-btn tp-ghost tp-sm" data-act="export">Download a backup</button>' + (CLOUD.on() ? '<button class="tp-btn tp-ghost tp-sm" data-act="versions">Earlier copies</button>' : '') + '<label class="tp-btn tp-ghost tp-sm" style="cursor:pointer">Load a file<input type="file" id="importFile" accept=".json,application/json" style="display:none"></label>' +
     (S.profile.setupDone ? '<button class="tp-btn tp-ghost tp-sm" data-act="setupShow">Show the setup checklist</button>' : '') + '</div>' +
@@ -2783,7 +2783,7 @@ function wizard() {
       '</div><div class="glass pad"><b>Or use Tally on this device only</b><p class="small muted" style="margin:4px 0 10px">Nothing leaves this browser. You can sign in later from Settings.</p><button class="tp-btn tp-ghost tp-block" data-act="wizLocal">Continue without an account</button>';
   } else if (st === 2) h += textField('z_name', 'Your name', WIZ.name, 'First name') + '<label class="tp-label">Your week starts on</label>' + seg('z_ws', [[1, 'Mon'], [3, 'Wed'], [5, 'Fri'], [0, 'Sun']], WIZ.ws == null ? 1 : WIZ.ws) + '<div class="small muted" style="margin-top:4px">The day you usually get paid or sit down with your money.</div><div id="z_err"></div><div class="acts flex mt">' + (cloud ? '' : '<button class="tp-btn tp-ghost grow" data-act="wizBack">Back</button>') + '<button class="tp-btn grow" data-act="wizNext">Next</button></div>';
   else if (st === 3) h += lookHTML() + '<div class="acts flex mt"><button class="tp-btn tp-ghost grow" data-act="wizBack">Back</button><button class="tp-btn grow" data-act="wizNext">Next</button></div>';
-  else h += [['fresh', 'Start fresh', 'Tally walks you through payday, accounts, cards, and bills.'], ['file', 'Load my file', 'A Tally backup, or the file made from your old spreadsheet.']].concat(cloud ? [] : [['sheet', 'Connect my Google Sheet', 'The older setup, if you already use it on another device.']], [['sample', 'Look around with sample data', 'Made-up numbers. Erase them when you’re ready.']]).map(function (o) { return '<button class="tp-opt ' + (WIZ.how === o[0] ? 'tp-on' : '') + '" data-act="wizHow" data-a="' + o[0] + '"><span><b>' + o[1] + '</b><span>' + o[2] + '</span></span></button>'; }).join('') +
+  else h += [['fresh', 'Start fresh', 'Tally walks you through payday, accounts, cards, and bills.'], ['file', 'Load my file', 'A Tally backup, or the file made from your old spreadsheet.']].concat([['sample', 'Look around with sample data', 'Made-up numbers. Erase them when you’re ready.']]).map(function (o) { return '<button class="tp-opt ' + (WIZ.how === o[0] ? 'tp-on' : '') + '" data-act="wizHow" data-a="' + o[0] + '"><span><b>' + o[1] + '</b><span>' + o[2] + '</span></span></button>'; }).join('') +
     (WIZ.how === 'file' ? '<label class="tp-btn tp-ghost tp-block" style="cursor:pointer">Choose the file<input type="file" id="importFile" accept=".json,application/json" style="display:none"></label>' : '') +
     (WIZ.how === 'sheet' ? textField('y_url', 'Web app URL', '', 'https://script.google.com/macros/s/…/exec') + textField('y_key', 'Key', '', '', 'password') : '') +
     '<div id="z_err"></div><div class="acts flex mt"><button class="tp-btn tp-ghost grow" data-act="wizBack">Back</button>' + (WIZ.how === 'file' ? '' : '<button class="tp-btn grow" data-act="wizDone">' + (WIZ.how === 'sheet' ? 'Connect' : 'Start') + '</button>') + '</div>';
@@ -3047,10 +3047,6 @@ var ACT = {
     Sync.start().then(function () { TP.busy(false); toast(Sync.status === 'ok' ? 'Connected' : 'Couldn’t connect: ' + Sync.msg); rerender(); });
   },
   syncNow: function () { TP.busy(true, 'Syncing'); Sync.start().then(function () { TP.busy(false); rerender(); }); },
-  copyLink: function () {
-    var l = connectLink(), done = function () { toast('Copied. Save it somewhere private, like a locked note. Anyone with it can open your data.'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(done, function () { prompt('Copy this link', l); }); else prompt('Copy this link', l);
-  },
   syncOff: function () { Sync.cfg = { url: '', key: '' }; lsSet(LS_SYNC, Sync.cfg); Sync.set('off'); rerender(); },
   inboxTest: function () {
     var o = document.getElementById('inboxOut'); o.innerHTML = TP.loading('Reading bank emails from the last 10 days…');
@@ -3124,7 +3120,7 @@ ACT.siSend = function (d) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { SIGN.err = 'Type your email address.'; render._keep = true; render(); return; }
   SIGN.email = e; SIGN.err = ''; TP.busy(true, 'Sending your code', e);
   CLOUD.sendCode(e).then(function () { TP.busy(false); SIGN.sent = true; render._keep = true; render(); var c = document.getElementById('si_code'); if (c) c.focus(); if (d.again) toast('New code sent.'); })
-    .catch(function (x) { TP.busy(false); SIGN.err = /after \d+ seconds|rate limit/i.test(x.message) ? 'Wait a minute, then try again. (' + x.message + ')' : x.message || 'Couldn’t send the code'; render._keep = true; render(); });
+    .catch(function (x) { TP.busy(false); SIGN.err = /after \d+ seconds|rate limit/i.test(x.message) ? 'Wait a minute, then try again. (' + x.message + ')' : /signups? not allowed|not allowed for otp|user not found/i.test(x.message) ? 'There’s no Tally account for that email. Check the address.' : x.message || 'Couldn’t send the code'; render._keep = true; render(); });
 };
 ACT.siBack = function () { SIGN.sent = false; SIGN.err = ''; render._keep = true; render(); };
 ACT.siVerify = function () {
@@ -3519,21 +3515,10 @@ ACT.shStart = function () {
     .catch(function (e) { TP.busy(false); SH.cfg = null; lsDel(LS_SHARED); document.getElementById('sh_err').innerHTML = '<div class="tp-err">' + esc(e.message || 'Couldn’t reach your Sheet') + '</div>'; });
 };
 function shTake(j) { var same = SH.cfg && (SH.cfg.sid === j.id || !SH.cfg.cloud); SH.cfg = { cloud: true, sid: j.id, me: j.person, owner: !!j.owner, invite: j.invite || '' }; lsSet(LS_SHARED, SH.cfg); SH.doc = shMerge(same ? SH.doc : null, j.state) || shBlank(); SH.keep(); SH.status = 'ok'; }
-function shInviteLink() { if (SH.cloud()) return appUrl() + '#invite=' + SH.cfg.invite; var t = shThem(); return location.href.split('#')[0].split('?')[0] + '#join=' + btoa(JSON.stringify({ u: SH.cfg.url, k: SH.cfg.key, p: t.id })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-ACT.shInvite = function () { var l = shInviteLink(), done = function () { toast('Invite link copied. Send it to ' + shThem().name + ' privately. It only opens the shared space.'); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(done, function () { prompt('Copy this link', l); }); else prompt('Copy this link', l); };
+function shInviteLink() { if (SH.cloud()) return appUrl() + '#invite=' + SH.cfg.invite; return ''; var t = shThem(); return location.href.split('#')[0].split('?')[0] + '#join=' + btoa(JSON.stringify({ u: SH.cfg.url, k: SH.cfg.key, p: t.id })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+ACT.shInvite = function () { var l = shInviteLink(); if (!l) { toast('Move Together to your account first, then invite.'); return; } var done = function () { toast('Invite link copied. Send it to ' + shThem().name + ' privately. It only opens the shared space.'); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(done, function () { prompt('Copy this link', l); }); else prompt('Copy this link', l); };
 ACT.shLeave = function (d, el) { var cl = SH.cloud(), sid = cl && SH.cfg.sid; el.setAttribute('data-label', cl ? 'Leave this space' : 'Disconnect this device'); armDelete(el, function () { if (cl) CLOUD.rpc('space_leave', { sid: sid }).catch(function () {}); SH.cfg = null; SH.doc = null; lsDel(LS_SHARED); lsDel(LS_SHDOC); rerender(); }); };
 ACT.sheetClose = function () { closeSheet(); };
-/* old Google Sheet links (#sync= and #join=) change where this device syncs, so they never apply silently */
-function oldLinkAsk() {
-  var o = window.OLDLINK; if (!o || CLOUD.on()) { window.OLDLINK = null; return; }
-  sheet(sxHead(o.kind === 'join' ? 'Join a shared Sheet?' : 'Connect a Google Sheet?') + '<p class="muted">This link would make this device ' + (o.kind === 'join' ? 'share Together data through' : 'sync your data with') + ' the Google Sheet script at:</p><p class="small" style="word-break:break-all"><b>' + esc(o.u) + '</b></p><p class="small muted">Only continue if you or your partner made this link.</p><div class="acts"><button class="tp-btn tp-ghost" data-act="oldLinkNo">Cancel</button><button class="tp-btn" data-act="oldLinkYes">Connect</button></div>');
-}
-ACT.oldLinkNo = function () { window.OLDLINK = null; closeSheet(); };
-ACT.oldLinkYes = function () {
-  var o = window.OLDLINK; window.OLDLINK = null; closeSheet(); if (!o || CLOUD.on()) return;
-  if (o.kind === 'join') { SH.cfg = { url: o.u, key: o.k, me: o.p, owner: false }; lsSet(LS_SHARED, SH.cfg); SH.joined = true; if (SH.pull) SH.pull().then(rerender, rerender); }
-  else { Sync.cfg = { url: o.u, key: o.k }; lsSet(LS_SYNC, Sync.cfg); Sync.start().then(rerender); }
-};
 ACT.shJoin = function () {
   var c = (val('sh_code') || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), box = document.getElementById('sh_jerr');
   if (c.length !== 8) { box.innerHTML = '<div class="tp-err">The code is 8 letters and numbers.</div>'; return; }
@@ -3597,12 +3582,6 @@ function shInviteNote() {
     (CLOUD.on() ? '<p class="small muted">Joining now…</p>' : '<p class="small">Sign in first. You’ll join automatically right after.</p><p class="small muted">Use Tally from your Home Screen icon? Open it there, sign in, go to Together, and type this code. Links open in Safari, which keeps a separate sign-in.</p>') +
     '<div class="acts"><button class="tp-btn" data-act="sheetClose">OK</button></div>');
 }
-(function () {
-  var m = /#join=([A-Za-z0-9_\-]+)/.exec(location.hash || ''); if (!m) return;
-  /* old Google Sheet invite: ignored once you use a Tally account; otherwise asked first (see oldLinkAsk) */
-  try { var o = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (!CLOUD.on() && /^https:\/\/script\.google\.com\//.test(o.u) && o.k && o.p) window.OLDLINK = { kind: 'join', u: o.u, k: o.k, p: o.p }; } catch (e) {}
-  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
-})();
 function shBoot() {
   if (CLOUD.on() && (!SH.cfg || SH.cloud())) {
     if (SH.pending && !(SH.cfg && SH.cfg.sid)) {
@@ -6456,16 +6435,8 @@ setInterval(checkUpdate, 30 * 60000);
 setTimeout(checkUpdate, 2500);
 
 /* ---------- boot ---------- */
-/* one-tap reconnect (older Sheet setup): a link ending in #sync=<code> asks first, then saves the Sheet URL and key on this device */
-(function () {
-  var m = /#sync=([A-Za-z0-9_\-]+)/.exec(location.hash || ''); if (!m) return;
-  try { var o = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (!CLOUD.on() && /^https:\/\/script\.google\.com\//.test(o.u) && o.k) window.OLDLINK = { kind: 'sync', u: o.u, k: o.k }; } catch (e) {}
-  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
-})();
-function connectLink() { var c = btoa(JSON.stringify({ u: Sync.cfg.url, k: Sync.cfg.key })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); return location.href.split('#')[0] + '#sync=' + c; }
 applyLook();
 render();
-if (window.OLDLINK) oldLinkAsk();
 window._lastPull = Date.now();
 Sync.start();
 shBoot();

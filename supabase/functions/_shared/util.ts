@@ -22,6 +22,7 @@ export function db() {
 export type User = { id: string; email: string };
 
 /* Ask the auth server who this access token belongs to. The app sends its publishable key as apikey. */
+const SIGNUPS_CLOSED = "2026-12-07T06:00:00Z";
 export async function userOf(req: Request): Promise<User | null> {
   const auth = req.headers.get("Authorization") || "";
   if (!/^Bearer\s+\S+/i.test(auth)) return null;
@@ -30,9 +31,11 @@ export async function userOf(req: Request): Promise<User | null> {
   if (!r.ok) return null;
   const u = await r.json();
   if (!u || !u.id) return null;
-  /* TALLY_ALLOWED_EMAILS (function secret, comma separated): when set, only those accounts can use the functions */
+  /* Only accounts that existed when sign-ups closed can use the functions (the app no longer creates accounts).
+     To let someone new in later, add their email to the TALLY_ALLOWED_EMAILS function secret (comma separated). */
   const allow = (Deno.env.get("TALLY_ALLOWED_EMAILS") || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (allow.length && !allow.includes(String(u.email || "").toLowerCase())) return null;
+  const listed = allow.includes(String(u.email || "").toLowerCase()), early = !!u.created_at && Date.parse(u.created_at) < Date.parse(SIGNUPS_CLOSED);
+  if (!listed && !early) return null;
   return { id: u.id, email: u.email || "" };
 }
 

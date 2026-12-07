@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.06.2';
+var APP_VERSION = '2026.12.06.3';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -312,7 +312,7 @@ var CLOUD = {
       });
     });
   },
-  sendCode: function (email) { return this.raw('POST', '/auth/v1/otp', { email: email, create_user: true }); },
+  sendCode: function (email) { return this.raw('POST', '/auth/v1/otp', { email: email, create_user: false }); }, /* only existing accounts can sign in */
   verify: function (email, code) { var self = this; return self.raw('POST', '/auth/v1/verify', { type: 'email', email: email, token: code }).then(function (j) { self.take(j); return j; }); },
   take: function (j) {
     var o = this.s || {};
