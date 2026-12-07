@@ -956,3 +956,22 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .chart svg text.mlab{fill:var(--tp-ink);font-weight:700;font-size:12px}
 .fcw .fd .fdip{display:block;font-style:normal;font-size:11.5px;font-weight:600;color:var(--hi);margin-top:1px}
 .fcw .fd .fdip.neg{color:#ff8a8a}
+
+/* scrollable checking forecast */
+.fcv{position:relative;margin:4px 0 2px}
+.fcv-y{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
+.fcv-y text,.fcv-p text{fill:var(--tp-ink2);font:11px var(--tp-font);font-variant-numeric:tabular-nums}
+.fcv-sc{margin-left:42px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin;cursor:pointer}
+.fcv-p{display:block}
+.fcv-p .grid line{stroke:var(--tp-line2);stroke-width:1}
+.fcv-p .ln{fill:none;stroke:var(--c1);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.fcv-p .fcv-m{stroke:var(--tp-line);stroke-width:1;stroke-dasharray:2 3}
+.fcv-p text.fcv-ml{font-weight:700;fill:var(--tp-ink)}
+.fcv-p .fcv-unc{fill:var(--tp-ink2);opacity:.12}
+.fcv-p text.fcv-ul{font-size:10.5px;font-weight:600}
+.fcv-p .fcv-zero{stroke:var(--tp-ink3,var(--tp-ink2));stroke-width:1;stroke-dasharray:4 4}
+.fcv-p .fcv-dot{fill:var(--hi);stroke:var(--tp-bg,#000);stroke-width:2}
+.fcv-p text.mlab{fill:var(--tp-ink);font-weight:700;font-size:12px}
+.fcv-p .fcv-pick{stroke:var(--tp-ink2);stroke-width:1}
+.fcv-p .fcv-pd{fill:var(--tp-ink)}
+.fcv-read{margin:2px 0 4px;line-height:1.45}

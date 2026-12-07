@@ -1,1 +1,1 @@
-{"version": "2026.12.06.6", "note": "One-time money going out (like a Venmo from checking) keeps counting in the forecast until it shows up in your bank. Tap \"It posted\" if it went through another way."}
+{"version": "2026.12.07.1", "note": "Checking forecast: scroll the chart right to see further ahead, up to 2 years. Tap a day for its balance. Past the card payments Tally knows about, the chart is shaded because it runs high there."}
