@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.06.3';
+var APP_VERSION = '2026.12.06.4';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -734,8 +734,21 @@ function fcDaily() {
   var mid = aw.length % 2 ? aw[(aw.length - 1) / 2] : (aw[aw.length / 2 - 1] + aw[aw.length / 2]) / 2;
   return { daily: mid, src: 'checkins' };
 }
+/* bills paid from checking that came due in the last 10 days but haven't shown up in your bank yet:
+   they're still coming out. Only with a bank feed on checking (otherwise Tally can't see what posted),
+   and not once you've said it's paid (bill.paid['YYYY-MM']). */
+function billsUnposted(td) {
+  td = td || today();
+  if (!S.accounts.some(function (a) { return !a.closed && a.kind === 'spend' && bankFed('a:' + a.id); })) return [];
+  return eventsBetween(addDays(td, -10), addDays(td, -1)).filter(function (e) {
+    if (e.type !== 'bill' || !e.bill || !e.amt || billOnCard(e) || billFromSave(e)) return false;
+    var b = billById(e.bill); if (!b || (b.paid && b.paid[e.date.slice(0, 7)])) return false;
+    try { return !billCharge(b, addDays(e.date, -5), td); } catch (x) { return false; }
+  });
+}
 function dueBetween(from, to) {
   var t = 0, list = [];
+  if (from === today()) billsUnposted(from).forEach(function (e) { t += e.amt; list.push({ e: e, amt: e.amt, late: true }); });
   eventsBetween(from, to).forEach(function (e) {
     if (e.type === 'due') { var a = cardDueAmt(e); if (a > 0) { t += a; list.push({ e: e, amt: a }); } }
     else if (e.type === 'bill' && e.amt && !billOnCard(e) && !billFromSave(e) && !billPaidAhead(e)) { t += e.amt; list.push({ e: e, amt: e.amt }); }
@@ -809,7 +822,7 @@ function forecast(days) {
   /* bills and card payments due today that haven't left checking yet come off today's balance
      (same rule as "before next payday": a bill your bank already shows paid is skipped) */
   var start0 = r2(chk), steps = [], ev0 = [];
-  dueBetween(td, td).list.forEach(function (x) { chk -= x.amt; steps.push({ d: td, label: x.e.type === 'due' ? x.e.title.replace(' payment due', ' payment') : x.e.title, amt: -x.amt, today: true }); ev0.push(x.e); });
+  dueBetween(td, td).list.forEach(function (x) { chk -= x.amt; steps.push({ d: td, label: x.e.type === 'due' ? x.e.title.replace(' payment due', ' payment') : x.late ? x.e.title + ' (due ' + shortDate(x.e.date) + ', not posted yet)' : x.e.title, amt: -x.amt, today: true }); ev0.push(x.e); });
   var out = [{ d: td, chk: r2(chk), sav: r2(sav), ev: ev0 }], low = { d: td, y: r2(chk) }, ws = +S.profile.weekStart || 0;
   for (var i = 1; i <= days; i++) {
     var d = addDays(td, i), dc = -daily, dsv = 0, ev = [];

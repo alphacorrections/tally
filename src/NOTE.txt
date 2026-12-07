@@ -1,1 +1,1 @@
-Sign-in is only for existing Tally accounts now, and the old Google Sheet links and setup option are gone.
+Forecast: a bill that was due in the last 10 days but hasn't posted to your bank yet now counts as going out today. Tap "It's paid" if it already went out some other way.

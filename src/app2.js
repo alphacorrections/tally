@@ -466,6 +466,8 @@ function runwayCard() {
   if (!lastSnap()) return '';
   var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Next 30 days · checking</span></div><div class="glass pad tp-rise" style="--i:3">';
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest point <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
+  var late = billsUnposted(); /* past due, not in your bank yet: counted as going out today */
+  if (late.length) h += '<div class="latebills small">' + late.map(function (e) { return '<div class="flex" style="align-items:center;gap:8px;margin:4px 0"><span class="grow">Counting <b>' + esc(e.title) + ' ' + money(e.amt) + '</b> (due ' + shortDate(e.date) + ') as still coming out. It hasn’t shown up in your bank yet.</span><button class="chip" data-act="billMarkPaid" data-id="' + e.bill + '" data-ym="' + e.date.slice(0, 7) + '">It’s paid</button></div>'; }).join('') + '</div>';
   h += lineChart('run', [{ name: 'Checking', color: 'var(--c1)', pts: r.pts.map(function (p) { return { t: +parseD(p.d), y: p.y }; }) }], { h: 170, ref: { y: fl, label: fl ? 'Cushion ' + moneyK(fl) : '' }, mark: { t: +parseD(low.d), y: low.y, label: 'Low ' + money(low.y) + ' · ' + shortDate(low.d) }, label: 'Projected checking balance for the next 30 days' });
   if (below) { var need = Math.ceil((fl - low.y) / 50) * 50; h += '<div class="solid" style="margin:12px 0 0">Move <b>' + money(need) + '</b> from savings by ' + shortDate(addDays(low.d, -2)) + ' and you stay ' + (fl ? 'above your cushion' : 'positive') + '.</div>'; }
   h += runwayWeeks(r);
@@ -1223,6 +1225,7 @@ var ACT = {
     Sync.cfg = { url: url, key: key }; lsSet(LS_SYNC, Sync.cfg); TP.busy(true, 'Connecting', 'Talking to your Sheet.');
     Sync.start().then(function () { TP.busy(false); toast(Sync.status === 'ok' ? 'Connected' : 'Couldn’t connect: ' + Sync.msg); rerender(); });
   },
+  billMarkPaid: function (d) { var b = billById(d.id); if (!b) return; b.paid = b.paid || {}; b.paid[d.ym] = today(); Object.keys(b.paid).forEach(function (k) { if (k < addDays(today(), -120).slice(0, 7)) delete b.paid[k]; }); render._keep = true; save(); toast('Got it. ' + b.name + ' is paid for ' + MONTHS[+d.ym.slice(5) - 1] + '.'); },
   syncNow: function () { TP.busy(true, 'Syncing'); Sync.start().then(function () { TP.busy(false); rerender(); }); },
   syncOff: function () { Sync.cfg = { url: '', key: '' }; lsSet(LS_SYNC, Sync.cfg); Sync.set('off'); rerender(); },
   inboxTest: function () {

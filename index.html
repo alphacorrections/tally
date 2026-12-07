@@ -985,7 +985,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.06.3';
+var APP_VERSION = '2026.12.06.4';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -1719,8 +1719,21 @@ function fcDaily() {
   var mid = aw.length % 2 ? aw[(aw.length - 1) / 2] : (aw[aw.length / 2 - 1] + aw[aw.length / 2]) / 2;
   return { daily: mid, src: 'checkins' };
 }
+/* bills paid from checking that came due in the last 10 days but haven't shown up in your bank yet:
+   they're still coming out. Only with a bank feed on checking (otherwise Tally can't see what posted),
+   and not once you've said it's paid (bill.paid['YYYY-MM']). */
+function billsUnposted(td) {
+  td = td || today();
+  if (!S.accounts.some(function (a) { return !a.closed && a.kind === 'spend' && bankFed('a:' + a.id); })) return [];
+  return eventsBetween(addDays(td, -10), addDays(td, -1)).filter(function (e) {
+    if (e.type !== 'bill' || !e.bill || !e.amt || billOnCard(e) || billFromSave(e)) return false;
+    var b = billById(e.bill); if (!b || (b.paid && b.paid[e.date.slice(0, 7)])) return false;
+    try { return !billCharge(b, addDays(e.date, -5), td); } catch (x) { return false; }
+  });
+}
 function dueBetween(from, to) {
   var t = 0, list = [];
+  if (from === today()) billsUnposted(from).forEach(function (e) { t += e.amt; list.push({ e: e, amt: e.amt, late: true }); });
   eventsBetween(from, to).forEach(function (e) {
     if (e.type === 'due') { var a = cardDueAmt(e); if (a > 0) { t += a; list.push({ e: e, amt: a }); } }
     else if (e.type === 'bill' && e.amt && !billOnCard(e) && !billFromSave(e) && !billPaidAhead(e)) { t += e.amt; list.push({ e: e, amt: e.amt }); }
@@ -1794,7 +1807,7 @@ function forecast(days) {
   /* bills and card payments due today that haven't left checking yet come off today's balance
      (same rule as "before next payday": a bill your bank already shows paid is skipped) */
   var start0 = r2(chk), steps = [], ev0 = [];
-  dueBetween(td, td).list.forEach(function (x) { chk -= x.amt; steps.push({ d: td, label: x.e.type === 'due' ? x.e.title.replace(' payment due', ' payment') : x.e.title, amt: -x.amt, today: true }); ev0.push(x.e); });
+  dueBetween(td, td).list.forEach(function (x) { chk -= x.amt; steps.push({ d: td, label: x.e.type === 'due' ? x.e.title.replace(' payment due', ' payment') : x.late ? x.e.title + ' (due ' + shortDate(x.e.date) + ', not posted yet)' : x.e.title, amt: -x.amt, today: true }); ev0.push(x.e); });
   var out = [{ d: td, chk: r2(chk), sav: r2(sav), ev: ev0 }], low = { d: td, y: r2(chk) }, ws = +S.profile.weekStart || 0;
   for (var i = 1; i <= days; i++) {
     var d = addDays(td, i), dc = -daily, dsv = 0, ev = [];
@@ -2289,6 +2302,8 @@ function runwayCard() {
   if (!lastSnap()) return '';
   var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Next 30 days · checking</span></div><div class="glass pad tp-rise" style="--i:3">';
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest point <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
+  var late = billsUnposted(); /* past due, not in your bank yet: counted as going out today */
+  if (late.length) h += '<div class="latebills small">' + late.map(function (e) { return '<div class="flex" style="align-items:center;gap:8px;margin:4px 0"><span class="grow">Counting <b>' + esc(e.title) + ' ' + money(e.amt) + '</b> (due ' + shortDate(e.date) + ') as still coming out. It hasn’t shown up in your bank yet.</span><button class="chip" data-act="billMarkPaid" data-id="' + e.bill + '" data-ym="' + e.date.slice(0, 7) + '">It’s paid</button></div>'; }).join('') + '</div>';
   h += lineChart('run', [{ name: 'Checking', color: 'var(--c1)', pts: r.pts.map(function (p) { return { t: +parseD(p.d), y: p.y }; }) }], { h: 170, ref: { y: fl, label: fl ? 'Cushion ' + moneyK(fl) : '' }, mark: { t: +parseD(low.d), y: low.y, label: 'Low ' + money(low.y) + ' · ' + shortDate(low.d) }, label: 'Projected checking balance for the next 30 days' });
   if (below) { var need = Math.ceil((fl - low.y) / 50) * 50; h += '<div class="solid" style="margin:12px 0 0">Move <b>' + money(need) + '</b> from savings by ' + shortDate(addDays(low.d, -2)) + ' and you stay ' + (fl ? 'above your cushion' : 'positive') + '.</div>'; }
   h += runwayWeeks(r);
@@ -3046,6 +3061,7 @@ var ACT = {
     Sync.cfg = { url: url, key: key }; lsSet(LS_SYNC, Sync.cfg); TP.busy(true, 'Connecting', 'Talking to your Sheet.');
     Sync.start().then(function () { TP.busy(false); toast(Sync.status === 'ok' ? 'Connected' : 'Couldn’t connect: ' + Sync.msg); rerender(); });
   },
+  billMarkPaid: function (d) { var b = billById(d.id); if (!b) return; b.paid = b.paid || {}; b.paid[d.ym] = today(); Object.keys(b.paid).forEach(function (k) { if (k < addDays(today(), -120).slice(0, 7)) delete b.paid[k]; }); render._keep = true; save(); toast('Got it. ' + b.name + ' is paid for ' + MONTHS[+d.ym.slice(5) - 1] + '.'); },
   syncNow: function () { TP.busy(true, 'Syncing'); Sync.start().then(function () { TP.busy(false); rerender(); }); },
   syncOff: function () { Sync.cfg = { url: '', key: '' }; lsSet(LS_SYNC, Sync.cfg); Sync.set('off'); rerender(); },
   inboxTest: function () {
