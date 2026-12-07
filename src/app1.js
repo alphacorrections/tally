@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.06.4';
+var APP_VERSION = '2026.12.06.5';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -591,7 +591,7 @@ function coach() {
   var out = [], td = today(), last = lastSnap();
   /* next 7 days: spending accounts + money coming in vs. bills and card payments due (same math as the calendar) */
   if (last) {
-    var end = addDays(td, 7), due = dueBetween(td, end), cash = spendCash(), inPay = paydaysBetween(td, end).length * netPay((S.profile.pay || {}).amt), inOther = incomeBetween(td, end).total, have = r2(cash + inPay + inOther), est = due.list.filter(function (x) { return x.e.type === 'due' && x.e.amt == null; }).length;
+    var end = addDays(td, 7), due = dueBetween(td, end), cash = billCash(), inPay = paydaysBetween(td, end).length * netPay((S.profile.pay || {}).amt), inOther = incomeBetween(td, end).total, have = r2(cash + inPay + inOther), est = due.list.filter(function (x) { return x.e.type === 'due' && x.e.amt == null; }).length;
     var tail = est ? ' ' + est + ' card payment' + (est > 1 ? 's are' : ' is') + ' estimated from the balance; add the statement for a sharper number.' : '';
     if (due.total > 0) {
       if (have >= due.total) out.push({ p: 3, tone: 'ok', title: 'The next 7 days are covered', text: money(due.total) + ' in bills and card payments is due. You have ' + money(cash) + ' in spending accounts' + (inPay + inOther ? ' plus ' + money(inPay + inOther) + ' coming in' : '') + '.' + tail });
@@ -755,6 +755,10 @@ function dueBetween(from, to) {
   });
   return { total: r2(t), list: list };
 }
+/* the money bills actually come out of: your bank-linked checking. Cash, Venmo or Cash App you track by hand
+   isn't counted in the forecast (rent can't come out of it). With no bank link, all spending accounts count. */
+function billAccts() { var all = S.accounts.filter(function (a) { return !a.closed && a.kind === 'spend'; }), fed = all.filter(function (a) { return bankFed('a:' + a.id); }); return fed.length ? fed : all; }
+function billCash() { var t = 0; billAccts().forEach(function (a) { t += acctBal(a.id); }); return r2(t); }
 function spendCash() { var t = 0; S.accounts.forEach(function (a) { if (!a.closed && a.kind === 'spend') t += acctBal(a.id); }); return r2(t); }
 function liveNet() { var t = 0; S.accounts.forEach(function (a) { if (!a.closed) t += (a.kind === 'loan' ? -1 : 1) * acctBal(a.id); }); return r2(t - cardsOwed()); }
 function appWeeks() { return realWeeks().filter(function (w) { return w.app; }); }
@@ -773,7 +777,7 @@ function netPay(amt) { return r2((+amt || 0) - autoSaveOf(amt)); }
 function safeToSpend() {
   /* Window: today through the day before the first payday at least 7 days out, so bills
      due right after a payday still count. Paychecks inside the window are added. */
-  var td = today(), np = nextPayday(td), end, pays = 0, cash = spendCash();
+  var td = today(), np = nextPayday(td), end, pays = 0, cash = billCash();
   if (np) { var p = np, g = 0; while (daysBetween(td, p) < 7 && g++ < 10) { var n2 = nextPayday(addDays(p, 1)); if (!n2 || n2 === p) break; p = n2; } end = addDays(p, -1); pays = r2(paydaysBetween(td, end).length * netPay((S.profile.pay || {}).amt)); }
   else end = addDays(td, 13);
   var due = dueBetween(td, end), other = incomeBetween(td, end).total; pays = r2(pays + other);
@@ -814,7 +818,7 @@ function cardTypicalStmt(c) {
 }
 /* day-by-day forecast of spending accounts (checking) and savings, from today to today+days */
 function forecast(days) {
-  var td = today(), chk = spendCash(), sav = 0;
+  var td = today(), chk = billCash(), sav = 0;
   S.accounts.forEach(function (a) { if (!a.closed && a.kind === 'save') sav += acctBal(a.id); });
   var fd = fcDaily(), daily = fd.daily;
   var gross = +(S.profile.pay || {}).amt || 0, pay = netPay(gross), auto = autoSaveOf(gross), plan = currentPlan(), weekly = plan ? +plan.save || 0 : 0;

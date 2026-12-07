@@ -1,1 +1,1 @@
-{"version": "2026.12.06.4", "note": "Forecast: a bill that was due in the last 10 days but hasn't posted to your bank yet now counts as going out today. Tap \"It's paid\" if it already went out some other way."}
+{"version": "2026.12.06.5", "note": "The forecast starts from your bank-linked checking only. Cash, Venmo and Cash App you track by hand are shown but not counted, since bills can't come out of them."}

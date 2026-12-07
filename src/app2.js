@@ -466,8 +466,10 @@ function runwayCard() {
   if (!lastSnap()) return '';
   var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Next 30 days · checking</span></div><div class="glass pad tp-rise" style="--i:3">';
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest point <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
+  var notIn = r2(spendCash() - billCash()); /* cash, Venmo, Cash App tracked by hand: real money, but bills don't come out of it */
+  if (notIn > 0) h += '<div class="small muted" style="margin:0 0 6px">Starts from ' + money(billCash()) + ' in ' + esc(billAccts().map(function (a) { return a.name; }).join(' + ')) + '. Not counting ' + money(notIn) + ' in ' + esc(S.accounts.filter(function (a) { return !a.closed && a.kind === 'spend' && billAccts().indexOf(a) < 0 && acctBal(a.id); }).map(function (a) { return a.name; }).join(', ')) + '.</div>';
   var late = billsUnposted(); /* past due, not in your bank yet: counted as going out today */
-  if (late.length) h += '<div class="latebills small">' + late.map(function (e) { return '<div class="flex" style="align-items:center;gap:8px;margin:4px 0"><span class="grow">Counting <b>' + esc(e.title) + ' ' + money(e.amt) + '</b> (due ' + shortDate(e.date) + ') as still coming out. It hasn’t shown up in your bank yet.</span><button class="chip" data-act="billMarkPaid" data-id="' + e.bill + '" data-ym="' + e.date.slice(0, 7) + '">It’s paid</button></div>'; }).join('') + '</div>';
+  if (late.length) h += '<div class="latebills small">' + late.map(function (e) { return '<div class="flex" style="align-items:center;gap:8px;margin:4px 0"><span class="grow"><b>' + esc(e.title) + ' ' + money(e.amt) + '</b> was due ' + shortDate(e.date) + ' and hasn’t posted yet, so it’s counted as going out today.</span><button class="chip" data-act="billMarkPaid" data-id="' + e.bill + '" data-ym="' + e.date.slice(0, 7) + '">It’s paid</button></div>'; }).join('') + '</div>';
   h += lineChart('run', [{ name: 'Checking', color: 'var(--c1)', pts: r.pts.map(function (p) { return { t: +parseD(p.d), y: p.y }; }) }], { h: 170, ref: { y: fl, label: fl ? 'Cushion ' + moneyK(fl) : '' }, mark: { t: +parseD(low.d), y: low.y, label: 'Low ' + money(low.y) + ' · ' + shortDate(low.d) }, label: 'Projected checking balance for the next 30 days' });
   if (below) { var need = Math.ceil((fl - low.y) / 50) * 50; h += '<div class="solid" style="margin:12px 0 0">Move <b>' + money(need) + '</b> from savings by ' + shortDate(addDays(low.d, -2)) + ' and you stay ' + (fl ? 'above your cushion' : 'positive') + '.</div>'; }
   h += runwayWeeks(r);
@@ -831,7 +833,7 @@ PAGES.checkin = function () {
 };
 function ckPlanLine() {
   var el = document.getElementById('ck_left'); if (!el || !CK) return;
-  var d = ckPlanDefaults(), cash = spendCash(), left = r2(cash + d.pays - d.bills - d.cards - CK.spend - CK.save), fl = floorOf('spend');
+  var d = ckPlanDefaults(), cash = billCash(), left = r2(cash + d.pays - d.bills - d.cards - CK.spend - CK.save), fl = floorOf('spend');
   ['spend', 'save'].forEach(function (k) { var i = document.getElementById('ck_' + k); if (i && document.activeElement !== i) i.value = r2(CK[k]); });
   el.innerHTML = 'By ' + shortDate(d.w.to) + ', spending accounts land near <b>' + money(left) + '</b>' + (left < 0 ? '. <span class="badtxt">That’s negative. Save or spend less.</span>' : left < fl ? '. <span class="badtxt">That’s under your ' + money(fl) + ' cushion. Save or spend less.</span>' : '.');
 }
