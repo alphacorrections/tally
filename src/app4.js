@@ -167,7 +167,7 @@ PAGES.home = function () {
   var h = _home4(), items = smartItems();
   if (!items.length) return h;
   var card = '<div class="tp-sect"><span>Tally noticed · ' + items.length + '</span><span class="sp"></span><button data-act="goSmart">See all</button></div><div class="glass tp-rise">' + items.slice(0, 3).map(function (it) { return '<button class="tp-row" data-act="goSmart"><span class="tp-tile' + (it.tone === 'warn' ? ' cd-due' : '') + '">' + TP.svg(it.icon) + '</span><span class="tp-t"><b>' + esc(it.title) + '</b><span>' + esc(it.text) + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>'; }).join('') + '</div>';
-  var at = h.indexOf('<div class="tp-sect"><span>Next 2 weeks</span>'); return at >= 0 ? h.slice(0, at) + card + h.slice(at) : h + card;
+  var at = h.indexOf('<div class="tp-sect"><span>Checking forecast</span>'); return at >= 0 ? h.slice(0, at) + card + h.slice(at) : h + card;
 };
 /* the Bills page: the base list (app2), then a repeating-charges row, the month-by-month plan and one-time money */
 var _billsBase = PAGES.bills;
@@ -286,7 +286,7 @@ var _home5 = PAGES.home;
 PAGES.home = function () {
   var h = _home5(); if (!CLOUD.on()) return h;
   var row = '<button class="glass tp-row cta star askrow" data-act="goAsk"><span class="tp-tile">' + TP.svg('spark') + '</span><span class="tp-t"><b>Ask Tally</b><span>“Can I afford it?” “Where can I cut back?”</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>';
-  var at = h.indexOf('<details class="glass cashchk'); if (at < 0) at = h.indexOf('<div class="tp-sect"><span>Tally noticed'); if (at < 0) at = h.indexOf('<div class="tp-sect"><span>Next 2 weeks</span>');
+  var at = h.indexOf('<details class="glass cashchk'); if (at < 0) at = h.indexOf('<div class="tp-sect"><span>Tally noticed'); if (at < 0) at = h.indexOf('<div class="tp-sect"><span>Checking forecast</span>');
   return at >= 0 ? h.slice(0, at) + row + h.slice(at) : h + row;
 };
 
@@ -1087,7 +1087,7 @@ PAGES.home = function () {
   bl.forEach(function (b) { b.els = b.els.filter(function (e) { if (e.matches && e.matches('.tp-row[data-a="together"]')) { var sp = e.querySelector('.tp-t > span'); nextUp = sp ? sp.textContent.trim() : ''; return false; } return true; }); });
   bl = bl.filter(function (b) { return b.els.length; });
   var get = function (test) { var hit = bl.filter(test); bl = bl.filter(function (b) { return hit.indexOf(b) < 0; }); return hit; }, T = function (re) { return function (b) { return b.key === 'sect' && re.test(b.title); }; }, K = function (k) { return function (b) { return b.key === k; }; };
-  var top = get(K('top')), needs = get(T(/^Needs you/)), hero = get(K('hero')), cash = get(K('cash')), ask = get(K('ask')), ck = get(K('ckcta')), next2 = get(T(/^Next 2 weeks/)), runway = get(T(/^Next 30 days/)), noticed = get(T(/^Tally noticed/)), worth = get(T(/^Worth a look/)), setup = get(T(/^Get set up/)), goals = get(T(/^Goals/)), rest = bl;
+  var top = get(K('top')), needs = get(T(/^Needs you/)), hero = get(K('hero')), cash = get(K('cash')), ask = get(K('ask')), ck = get(K('ckcta')), next2 = get(T(/^Next 2 weeks/)), runway = get(T(/^(Next 30 days|Checking forecast)/)), noticed = get(T(/^Tally noticed/)), worth = get(T(/^Worth a look/)), setup = get(T(/^Get set up/)), goals = get(T(/^Goals/)), rest = bl;
   /* top bar: Together moves to its own labeled row; simple view keeps only Settings and the guide */
   var topH = blocksHtml(top), tb = document.createElement('div'); tb.innerHTML = topH;
   if (simple) [].slice.call(tb.querySelectorAll('.top .ibtn[data-a="together"]')).forEach(function (e) { e.remove(); }); else { var tp5 = tb.querySelector('.top'); if (tp5) tp5.classList.add('top5'); }
@@ -1097,8 +1097,8 @@ PAGES.home = function () {
   var setH = ''; if (setup.length) { var sm = /(\d+) of (\d+)/.exec(setup[0].title); setH = sm && +sm[1] >= 4 ? '<details class="morebox"><summary><span>Finish setting up · ' + sm[1] + ' of ' + sm[2] + '</span>' + TP.svg('chev') + '</summary><div class="morein">' + setup[0].els.slice(1).map(function (e) { return e.outerHTML; }).join('') + '</div></details>' : blocksHtml(setup); }
   var heroH = blocksHtml(hero); if (simple) heroH = heroH.replace(/<details class="hwhy" open(="")?>/, '<details class="hwhy">');
   var h = tb.innerHTML + (simple ? togRow(nextUp) : '') + searchRow() + heroH; /* "Needs you" now lives behind the bell in the top bar */
-  if (simple) return h + blocksHtml(ask) + blocksHtml(next2) + moreBox(blocksHtml(cash) + blocksHtml(ck) + blocksHtml(runway) + notH + blocksHtml(worth) + setH + blocksHtml(goals) + blocksHtml(rest), 'More on Home') + homeFoot();
-  return h + blocksHtml(cash) + blocksHtml(ask) + blocksHtml(ck) + blocksHtml(next2) + blocksHtml(runway) + notH + blocksHtml(worth) + setH + blocksHtml(goals) + blocksHtml(rest) + homeFoot();
+  if (simple) return h + blocksHtml(ask) + blocksHtml(runway) + moreBox(blocksHtml(cash) + blocksHtml(ck) + notH + blocksHtml(worth) + setH + blocksHtml(goals) + blocksHtml(rest), 'More on Home') + homeFoot();
+  return h + blocksHtml(cash) + blocksHtml(ask) + blocksHtml(ck) + blocksHtml(runway) + notH + blocksHtml(worth) + setH + blocksHtml(goals) + blocksHtml(rest) + homeFoot();
 };
 /* simple view on the two busiest other pages: keep the essentials, fold the rest */
 function simplePage(html, keep, label, keepLoose) {
@@ -2579,6 +2579,11 @@ function fcvData() {
   }
   return FCV.f;
 }
+/* what happens on a picked day, from the same forecast */
+function fcvDay(x) {
+  var bits = (x.ev || []).filter(function (e) { return e.type !== 'stmt' && (e.type === 'due' ? +cardDueAmt(e) : +e.amt); }).map(function (e) { var a = e.type === 'due' ? cardDueAmt(e) : e.amt; return esc(e.title.replace(' payment due', ' payment')) + ' ' + (e.type === 'inc' || e.type === 'pay' ? '+' : '−') + money(a); });
+  return bits.length ? '<br><span class="muted">' + bits.join(' · ') + '</span>' : '';
+}
 function fcvHtml() {
   FCV.key = ''; /* recalculate on every render: bank data or settings may have changed */
   return '<div class="fcv" role="img" aria-label="Projected checking balance. Scroll right to see further ahead."><svg class="fcv-y" aria-hidden="true"></svg><div class="fcv-sc" id="fcvsc"><svg class="fcv-p" aria-hidden="true"></svg></div></div>' +
@@ -2586,28 +2591,54 @@ function fcvHtml() {
 }
 function fcvInit() {
   var sc = document.getElementById('fcvsc'); if (!sc) return;
-  fcvData(); fcvDraw(); sc.scrollLeft = FCV.scroll || 0; fcvDraw();
-  var raf = 0;
-  sc.addEventListener('scroll', function () {
-    FCV.scroll = sc.scrollLeft;
-    if (raf) return; raf = requestAnimationFrame(function () {
-      raf = 0;
-      var px = fcvPx(); if (FCV.n < FCV.max && sc.scrollLeft + sc.clientWidth > FCV.n * px - 300) { FCV.n = Math.min(FCV.max, FCV.n + 120); fcvData(); }
-      fcvDraw();
-    });
-  }, { passive: true });
-  sc.addEventListener('click', function (ev) { var r = sc.getBoundingClientRect(), i = Math.round((ev.clientX - r.left + sc.scrollLeft - 6) / fcvPx()); FCV.pick = Math.max(0, Math.min(FCV.f.days.length - 1, i)); fcvDraw(); });
+  fcvData(); if (FCV.mid == null || FCV.span == null) fcvFit(true); fcvDraw(); sc.scrollLeft = FCV.scroll || 0; fcvDraw();
+  var raf = 0, redraw = function () { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; fcvMore(sc); fcvDraw(); }); };
+  sc.addEventListener('scroll', function () { FCV.scroll = sc.scrollLeft; redraw(); }, { passive: true });
+  /* drag in any direction: left/right moves through time, up/down moves the balance range. A quick tap picks a day. */
+  var drag = null, glide = 0;
+  sc.addEventListener('pointerdown', function (ev) {
+    if (ev.button > 0) return; cancelAnimationFrame(glide);
+    drag = { x: ev.clientX, y: ev.clientY, sl: sc.scrollLeft, mid: FCV.mid, moved: 0, vx: 0, vy: 0, t: performance.now(), lx: ev.clientX, ly: ev.clientY };
+    try { sc.setPointerCapture(ev.pointerId); } catch (e) {}
+  });
+  sc.addEventListener('pointermove', function (ev) {
+    if (!drag) return; var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y, now = performance.now(), dt = Math.max(1, now - drag.t);
+    drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy));
+    drag.vx = (ev.clientX - drag.lx) / dt; drag.vy = (ev.clientY - drag.ly) / dt; drag.lx = ev.clientX; drag.ly = ev.clientY; drag.t = now;
+    sc.scrollLeft = drag.sl - dx; FCV.mid = drag.mid + dy * fcvPerPx(); FCV.scroll = sc.scrollLeft; redraw();
+  });
+  var end = function (ev) {
+    if (!drag) return; var d = drag; drag = null;
+    if (d.moved < 6) { var r = sc.getBoundingClientRect(), i = Math.round((ev.clientX - r.left + sc.scrollLeft - 6) / fcvPx()); FCV.pick = Math.max(0, Math.min(FCV.f.days.length - 1, i)); fcvDraw(); return; }
+    var cl = function (v) { return Math.max(-1.2, Math.min(1.2, v)); }, vx = cl(d.vx), vy = cl(d.vy), last = performance.now();
+    if (last - d.t > 80) return; /* finger stopped before lifting: no glide */
+    (function step() { var now = performance.now(), dt = now - last; last = now; vx *= Math.pow(0.9, dt / 16); vy *= Math.pow(0.9, dt / 16);
+      if (Math.abs(vx) < 0.02 && Math.abs(vy) < 0.02) return;
+      sc.scrollLeft -= vx * dt; FCV.mid += vy * dt * fcvPerPx(); FCV.scroll = sc.scrollLeft; redraw(); glide = requestAnimationFrame(step); })();
+  };
+  sc.addEventListener('pointerup', end); sc.addEventListener('pointercancel', function () { drag = null; });
+  /* trackpad and mouse wheel: sideways scrolls through time, shift or a plain wheel over the chart moves the range */
+  sc.addEventListener('wheel', function (ev) { var hx = Math.abs(ev.deltaX) > Math.abs(ev.deltaY); if (!hx && !ev.shiftKey) return; ev.preventDefault(); sc.scrollLeft += hx ? ev.deltaX : ev.deltaY; FCV.scroll = sc.scrollLeft; redraw(); }, { passive: false });
 }
+/* the balance range on screen: fixed size, moved by dragging; Fit sets it to what's in view */
+var FCV_H = 190, FCV_T = 22, FCV_B = 24;
+function fcvPerPx() { return FCV.span / (FCV_H - FCV_T - FCV_B); }
+function fcvFit(first) {
+  var sc = document.getElementById('fcvsc'), days = FCV.f.days, px = fcvPx(), fl = floorOf('spend') || 0;
+  var i0 = sc ? Math.max(0, Math.floor(sc.scrollLeft / px)) : 0, i1 = Math.min(days.length - 1, i0 + Math.ceil(((sc && sc.clientWidth) || 300) / px) + (first ? 5 : 0));
+  var ys = days.slice(i0, i1 + 1).map(function (x) { return x.chk; }).concat([0, fl]), lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
+  var span = Math.max(500, (hi - lo) * 1.15); FCV.span = span; FCV.mid = (hi + lo) / 2;
+}
+ACT.fcvFit = function () { fcvFit(); fcvDraw(); };
+function fcvMore(sc) { var px = fcvPx(); if (FCV.n < FCV.max && sc.scrollLeft + sc.clientWidth > FCV.n * px - 300) { FCV.n = Math.min(FCV.max, FCV.n + 120); fcvData(); } }
 function fcvDraw() {
   var sc = document.getElementById('fcvsc'); if (!sc || !FCV.f) return;
-  var days = FCV.f.days, px = fcvPx(), H = 190, T = 22, B = 24, pad = 6, Wd = days.length * px + pad * 2, fl = floorOf('spend') || 0;
+  var days = FCV.f.days, px = fcvPx(), H = FCV_H, T = FCV_T, B = FCV_B, pad = 6, Wd = days.length * px + pad * 2, fl = floorOf('spend') || 0;
   var i0 = Math.max(0, Math.floor(sc.scrollLeft / px)), i1 = Math.min(days.length - 1, Math.ceil((sc.scrollLeft + (sc.clientWidth || 300)) / px));
-  var vis = days.slice(i0, i1 + 1), ys = vis.map(function (x) { return x.chk; }).concat([0, fl]);
-  var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys); if (hi === lo) hi = lo + 100;
-  var step = niceStep(hi - lo, 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  var vis = days.slice(i0, i1 + 1), lo = FCV.mid - FCV.span / 2, hi = FCV.mid + FCV.span / 2, step = niceStep(FCV.span, 4);
   var X = function (i) { return pad + i * px; }, Y = function (v) { return T + (1 - (v - lo) / (hi - lo)) * (H - T - B); };
   var g = '', yl = '';
-  for (var v = lo; v <= hi + 0.01; v += step) { g += '<line x1="0" x2="' + Wd + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/>'; yl += '<text x="38" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + moneyK(v) + '</text>'; }
+  for (var v = Math.ceil(lo / step) * step; v <= hi + 0.01; v += step) { g += '<line x1="0" x2="' + Wd + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/>'; if (Y(v) >= T - 1 && Y(v) <= H - B + 1) yl += '<text x="38" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + moneyK(v) + '</text>'; }
   var xl = '', mlines = '';
   days.forEach(function (x, i) {
     var d = parseD(x.d);
@@ -2623,8 +2654,8 @@ function fcvDraw() {
   var lowDot = '<circle cx="' + X(vli).toFixed(1) + '" cy="' + Y(vl.chk).toFixed(1) + '" r="5" class="fcv-dot"/><text class="mlab" x="' + Math.max(X(i0) + 4, Math.min(X(i1) - 4, X(vli))).toFixed(1) + '" y="' + (Y(vl.chk) < H - B - 22 ? Y(vl.chk) + 20 : Y(vl.chk) - 11).toFixed(1) + '" text-anchor="' + (vli - i0 < 6 ? 'start' : i1 - vli < 6 ? 'end' : 'middle') + '">Low ' + money(vl.chk) + ' · ' + shortDate(vl.d) + '</text>';
   var pk = FCV.pick != null && days[FCV.pick] ? '<line class="fcv-pick" x1="' + X(FCV.pick).toFixed(1) + '" x2="' + X(FCV.pick).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '"/><circle cx="' + X(FCV.pick).toFixed(1) + '" cy="' + Y(days[FCV.pick].chk).toFixed(1) + '" r="4" class="fcv-pd"/>' : '';
   var p = sc.querySelector('svg'); p.setAttribute('width', Wd); p.setAttribute('height', H); p.setAttribute('viewBox', '0 0 ' + Wd + ' ' + H);
-  p.innerHTML = '<g class="grid">' + g + '</g>' + unc + mlines + zero + cush + '<path class="ln" d="' + path + '"/>' + lowDot + pk + xl;
+  p.innerHTML = '<defs><clipPath id="fcvclip"><rect x="0" y="' + T + '" width="' + Wd + '" height="' + (H - T - B) + '"/></clipPath></defs><g class="grid">' + g + '</g>' + unc + mlines + '<g clip-path="url(#fcvclip)">' + zero + cush + '<path class="ln" d="' + path + '"/>' + lowDot + pk + '</g>' + xl;
   var y = sc.parentNode.querySelector('.fcv-y'); y.setAttribute('width', 42); y.setAttribute('height', H); y.setAttribute('viewBox', '0 0 42 ' + H); y.innerHTML = yl;
   var rd = document.getElementById('fcvread'), a = days[i0], b = days[i1], pd = FCV.pick != null ? days[FCV.pick] : null;
-  if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' aren’t counted, so this runs high.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Scroll right to see further ahead. Tap a day for its balance.</span>' : '');
+  if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' aren’t counted, so this runs high.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Drag the chart any direction. Tap a day for what’s happening.</span>' : '') + (pd ? fcvDay(pd) : '') + ' <button class="linkbtn" data-act="fcvFit">Fit</button>';
 }

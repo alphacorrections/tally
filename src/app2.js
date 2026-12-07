@@ -423,15 +423,6 @@ PAGES.home = function () {
     var act = x.act === 'weekEdit' ? 'checkinStart' : x.act;
     return act ? '<button class="tp-row" data-act="' + act + '"' + (x.a ? ' data-a="' + x.a + '"' : '') + (x.id ? ' data-id="' + x.id + '"' : '') + '>' + inner + '</button>' : '<div class="tp-row static">' + inner + '</div>';
   }).join('') + '</div>';
-  /* next up */
-  var evs = eventsBetween(td, addDays(td, 14)).filter(function (e) { return !(e.type === 'due' && e.st === 'paid' && e.date < td); }).slice(0, 6);
-  h += '<div class="tp-sect"><span>Next 2 weeks</span><span class="sp"></span><button data-act="go" data-a="calendar">Calendar</button></div>';
-  h += evs.length ? '<div class="glass">' + evs.map(function (e) {
-    var amt = e.type === 'due' ? cardDueAmt(e) : e.amt;
-    var sub = e.type === 'stmt' ? 'Statement closes. This balance gets reported.' : (e.type === 'due' && e.amt == null ? (amt ? money(amt, 1) + ' estimated · tap to add the statement' : 'Tap to add the statement amount') : (e.type === 'inc' ? '+' + money(amt, 1) + ' coming in' : (amt ? money(amt, 1) : 'Amount not set') + (e.type === 'due' ? ' · statement' : e.sub ? ' · ' + e.sub : '')));
-    var inner = dateBox(e.date) + '<span class="tp-t"><b>' + esc(e.title) + '</b><span>' + esc(sub) + '</span></span>' + (e.type === 'due' ? pillDays(daysBetween(td, e.date), e.st === 'paid') : '');
-    return e.type === 'due' ? '<button class="tp-row" data-act="stmt" data-card="' + e.card + '" data-ym="' + e.ym + '">' + inner + '</button>' : '<div class="tp-row static">' + inner + '</div>';
-  }).join('') + '</div>' : '<div class="glass"><div class="empty">Add cards and bills and their dates show up here.</div></div>';
   /* spending logged */
   var ms = spendIn(td.slice(0, 8) + '01', td);
   if (ms.length) { var bc = {}; ms.forEach(function (x) { bc[x.cat || 'Other'] = (bc[x.cat || 'Other'] || 0) + (+x.amt || 0); }); var top = Object.keys(bc).sort(function (a, b) { return bc[b] - bc[a]; })[0];
@@ -465,18 +456,30 @@ function setupCard() {
 }
 function runwayCard() {
   if (!lastSnap()) return '';
-  var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Checking forecast</span></div><div class="glass pad tp-rise" style="--i:3">';
+  var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Checking forecast</span><span class="sp"></span><button data-act="go" data-a="calendar">Calendar</button></div><div class="glass pad tp-rise" style="--i:3">';
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest in the next 30 days: <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
   var notIn = r2(spendCash() - billCash()); /* cash, Venmo, Cash App tracked by hand: real money, but bills don't come out of it */
   if (notIn > 0) h += '<div class="small muted" style="margin:0 0 6px">Starts from ' + money(billCash()) + ' in ' + esc(billAccts().map(function (a) { return a.name; }).join(' + ')) + '. Not counting ' + money(notIn) + ' in ' + esc(S.accounts.filter(function (a) { return !a.closed && a.kind === 'spend' && billAccts().indexOf(a) < 0 && acctBal(a.id); }).map(function (a) { return a.name; }).join(', ')) + '.</div>';
   var late = billsUnposted(); /* past due, not in your bank yet: counted as going out today */
   if (late.length) h += '<div class="latebills small">' + late.map(function (e) { return '<div class="flex" style="align-items:center;gap:8px;margin:4px 0"><span class="grow"><b>' + esc(e.title) + ' ' + money(e.amt) + '</b> ' + (e.once ? 'from ' + shortDate(e.date) : 'was due ' + shortDate(e.date)) + ' and hasn’t posted yet, so it’s counted as going out today.</span><button class="chip" data-act="' + (e.once ? 'oncePosted' : 'billMarkPaid') + '" data-id="' + (e.once || e.bill) + '" data-ym="' + e.date.slice(0, 7) + '">' + (e.once ? 'It posted' : 'It’s paid') + '</button></div>'; }).join('') + '</div>';
-  h += fcvHtml();
+  h += fcvHtml() + comingUp();
   if (below) { var need = Math.ceil((fl - low.y) / 50) * 50; h += '<div class="solid" style="margin:12px 0 0">Move <b>' + money(need) + '</b> from savings by ' + shortDate(addDays(low.d, -2)) + ' and you stay ' + (fl ? 'above your cushion' : 'positive') + '.</div>'; }
   h += runwayWeeks(r);
   var why = { yours: 'the weekly number you set', bank: 'what left your checking in the last ' + (r.ddays >= 27 ? '4 weeks' : r.ddays + ' days') + ', per your bank (not bills, card payments or transfers)', checkins: 'your recent check-ins' }[r.dsrc];
   h += '<div class="small muted" style="margin-top:10px">' + (r.daily ? 'Everyday spending: about <b>' + money(r.daily * 7) + '</b> a week, from ' + why + '. Card purchases show up when you pay the card. ' : 'Everyday spending isn’t included yet. ') + '<button class="linkbtn" data-act="fcSpend">' + (r.dsrc === 'yours' ? 'Change' : 'Set your own') + '</button>' + (S.profile.pay && S.profile.pay.amt ? '' : ' Set your payday to include paychecks.') + '</div></div>';
   return h;
+}
+
+/* the next two weeks, inside the forecast card: bills, income, card statements and payments */
+function comingUp() {
+  var td = today(), evs = eventsBetween(td, addDays(td, 14)).filter(function (e) { return !(e.type === 'due' && e.st === 'paid' && e.date < td); }).slice(0, 6);
+  if (!evs.length) return '';
+  return '<div class="eyebrow muted" style="margin:12px 0 2px">Coming up</div><div class="cup">' + evs.map(function (e) {
+    var amt = e.type === 'due' ? cardDueAmt(e) : e.amt;
+    var sub = e.type === 'stmt' ? 'Statement closes. This balance gets reported.' : (e.type === 'due' && e.amt == null ? (amt ? money(amt, 1) + ' estimated · tap to add the statement' : 'Tap to add the statement amount') : (e.type === 'inc' ? '+' + money(amt, 1) + ' coming in' : (amt ? money(amt, 1) : 'Amount not set') + (e.type === 'due' ? ' · statement' : e.sub ? ' · ' + e.sub : '')));
+    var inner = dateBox(e.date) + '<span class="tp-t"><b>' + esc(e.title) + '</b><span>' + esc(sub) + '</span></span>' + (e.type === 'due' ? pillDays(daysBetween(td, e.date), e.st === 'paid') : '');
+    return e.type === 'due' ? '<button class="tp-row" data-act="stmt" data-card="' + e.card + '" data-ym="' + e.ym + '">' + inner + '</button>' : '<div class="tp-row static">' + inner + '</div>';
+  }).join('') + '</div>';
 }
 
 /* ---------- accounts ---------- */

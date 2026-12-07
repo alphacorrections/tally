@@ -975,3 +975,8 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .fcv-p .fcv-pick{stroke:var(--tp-ink2);stroke-width:1}
 .fcv-p .fcv-pd{fill:var(--tp-ink)}
 .fcv-read{margin:2px 0 4px;line-height:1.45}
+
+.fcv-sc{touch-action:none;user-select:none;-webkit-user-select:none;overflow-x:hidden;cursor:grab}
+.fcv-sc:active{cursor:grabbing}
+.fcv-p{overflow:hidden}
+.cup .tp-row{padding-left:0;padding-right:0}
