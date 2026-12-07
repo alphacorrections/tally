@@ -1,1 +1,1 @@
-The forecast starts from your bank-linked checking only. Cash, Venmo and Cash App you track by hand are shown but not counted, since bills can't come out of them.
+One-time money going out (like a Venmo from checking) keeps counting in the forecast until it shows up in your bank. Tap "It posted" if it went through another way.

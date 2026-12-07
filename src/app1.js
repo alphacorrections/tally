@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.06.5';
+var APP_VERSION = '2026.12.06.6';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -740,8 +740,14 @@ function fcDaily() {
 function billsUnposted(td) {
   td = td || today();
   if (!S.accounts.some(function (a) { return !a.closed && a.kind === 'spend' && bankFed('a:' + a.id); })) return [];
+  var fed = billAccts().map(function (a) { return 'a:' + a.id; });
   return eventsBetween(addDays(td, -10), addDays(td, -1)).filter(function (e) {
-    if (e.type !== 'bill' || !e.bill || !e.amt || billOnCard(e) || billFromSave(e)) return false;
+    if (e.type !== 'bill' || !e.amt || billOnCard(e) || billFromSave(e)) return false;
+    if (e.once) { /* one-time money going out (a Venmo, a check): counted until checking shows a charge that size */
+      var x = (S.oneoffs || []).filter(function (o) { return o.id === e.once; })[0]; if (!x || x.posted) return false;
+      return !(S.txns || []).some(function (t) { return fed.indexOf(t.src) >= 0 && t.date >= addDays(e.date, -3) && t.date <= td && Math.abs(+t.amt - e.amt) <= 0.01; }) && !(S.moves || []).some(function (t) { return fed.indexOf(t.src) >= 0 && t.date >= addDays(e.date, -3) && t.date <= td && Math.abs(+t.amt - e.amt) <= 0.01; });
+    }
+    if (!e.bill) return false;
     var b = billById(e.bill); if (!b || (b.paid && b.paid[e.date.slice(0, 7)])) return false;
     try { return !billCharge(b, addDays(e.date, -5), td); } catch (x) { return false; }
   });
