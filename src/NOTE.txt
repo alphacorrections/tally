@@ -1,1 +1,1 @@
-Songs: audio files over 50 MB (like a long WAV) are turned into a 320 kbps MP3 on your phone, then uploaded.
+Leaving Songs now closes its players, so the browser stops showing its music control.

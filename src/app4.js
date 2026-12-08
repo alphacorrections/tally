@@ -2058,7 +2058,9 @@ var _render24 = render;
 render = function () {
   var keep = {}; try { $all('#app audio[data-path]').forEach(function (a) { keep[a.getAttribute('data-path')] = a; }); } catch (e) {}
   var r = _render24.apply(this, arguments);
-  try { $all('#app audio[data-path]').forEach(function (n) { var o = keep[n.getAttribute('data-path')]; if (o && o !== n) n.parentNode.replaceChild(o, n); }); } catch (e) {}
+  try { $all('#app audio[data-path]').forEach(function (n) { var p = n.getAttribute('data-path'), o = keep[p]; if (o && o !== n) n.parentNode.replaceChild(o, n); delete keep[p]; }); } catch (e) {}
+  /* a player that's no longer on screen is closed, so the browser's media control (the music note by the address bar) goes away */
+  Object.keys(keep).forEach(function (p) { var a = keep[p]; try { a.pause(); a.removeAttribute('src'); a.load(); } catch (e) {} });
   return r;
 };
 
