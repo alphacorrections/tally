@@ -1,1 +1,1 @@
-Home: the checking forecast moved up and now includes Coming up (the old Next 2 weeks). Drag the chart in any direction; you control the view, and Fit snaps it back.
+Morning to-dos: turn on a morning notification with your open to-dos from Together (Settings › Notifications), or set any to-do to remind every morning.

@@ -139,6 +139,27 @@ async function tick() {
           }
         }
       }
+      /* morning to-dos from Together: all of yours (and either-of-you ones) if Morning to-dos is on,
+         otherwise only the ones set to remind every morning */
+      if (now.hr === (pref.todoHour == null ? 8 : +pref.todoHour)) {
+        const sp = await sql`select s.state, m.person from public.space_members m join public.spaces s on s.id = m.space_id where m.user_id = ${p.user_id} limit 1`;
+        if (sp.length) {
+          const st = sp[0].state || {}, me = sp[0].person;
+          // deno-lint-ignore no-explicit-any
+          const open = (Array.isArray(st.todo) ? st.todo : []).filter((x: any) => x && !x.del && !x.done && x.text && (!x.who || x.who === me));
+          // deno-lint-ignore no-explicit-any
+          const pick = (pref.todos === true ? open : open.filter((x: any) => x.daily))
+            // deno-lint-ignore no-explicit-any
+            .map((x: any) => ({ t: String(x.text).slice(0, 80), due: /^\d{4}-\d\d-\d\d$/.test(x.due || "") ? x.due : "", daily: !!x.daily }))
+            .sort((a: { due: string; daily: boolean }, b: { due: string; daily: boolean }) => (a.due && !b.due ? -1 : !a.due && b.due ? 1 : a.due !== b.due ? (a.due < b.due ? -1 : 1) : a.daily === b.daily ? 0 : a.daily ? -1 : 1));
+          if (pick.length) {
+            const when = (d: string) => (!d ? "" : d < today ? " (was due " + P(d).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) + ")" : d === today ? " (today)" : d === tomorrow ? " (tomorrow)" : "");
+            const title = pick.length === 1 ? "To-do: " + pick[0].t : pick.length + " to-dos for today";
+            const body = pick.slice(0, 6).map((x: { t: string; due: string }) => "• " + x.t + when(x.due)).join("\n") + (pick.length > 6 ? "\nand " + (pick.length - 6) + " more" : "");
+            if (await once(p.user_id, "todo:" + today, { title, body, tag: "todo", url: "#together", badge })) sent++;
+          }
+        }
+      }
       const rm = (s.profile && s.profile.remind) || {};
       if (pref.checkin !== false && rm.on !== false && now.wd === (rm.day == null ? 0 : +rm.day) && now.hr === (rm.hour == null ? 9 : +rm.hour)) {
         const wk = events(s, today, 7).filter((e) => e.kind !== "stmt");

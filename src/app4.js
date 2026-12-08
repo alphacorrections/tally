@@ -646,7 +646,7 @@ ACT.pushOn = function () { PUSH.enable(); };
 ACT.pushOff = function (d, el) { armDelete(el, function () { PUSH.disable(); }); };
 ACT.pushTest = function () { CLOUD.fn('push', { action: 'test' }).then(function (j) { toast(j && j.ok ? 'Sent. It should arrive in a few seconds.' : (j && j.error) || 'Couldn’t send.'); }).catch(function (e) { toast(e.message || 'Offline'); }); };
 document.addEventListener('change', function (e) { if (e.target && e.target.getAttribute && e.target.getAttribute('data-act') === 'pushPref') ACT.pushPref(e.target.dataset, e.target); });
-ACT.pushPref = function (d, el, e) { if (e && e.type === 'click') return; S.profile.push = S.profile.push || {}; if (d.a === 'hour') S.profile.push.hour = +el.value; else S.profile.push[d.a] = !!el.checked; save(true); setBadge(); };
+ACT.pushPref = function (d, el, e) { if (e && e.type === 'click') return; S.profile.push = S.profile.push || {}; if (d.a === 'hour' || d.a === 'todoHour') S.profile.push[d.a] = +el.value; else S.profile.push[d.a] = !!el.checked; save(true); setBadge(); };
 function pushSettings() {
   var h = '<div class="tp-sect"><span>Notifications</span></div><div class="glass pad">', p = PUSH.prefs();
   if (!CLOUD.on()) return h + '<p class="small muted mb0">Sign in first (Your account, at the top of Settings). Reminders are sent from the server, so they need your account.</p></div>';
@@ -659,6 +659,8 @@ function pushSettings() {
     tog('stmt', 'Statement closing', 'Two days before a card’s statement closes, so you can pay it down first.', true) +
     tog('checkin', 'Weekly check-in', 'On your reminder day and hour, set above.', true) +
     tog('together', 'Together', 'When your partner adds an expense, a payback, or something to a list, or works on a song.', true) +
+    tog('todos', 'Morning to-dos', 'Each morning, your open to-dos from Together: yours and ones either of you can do, due ones first. A to-do set to “Remind every morning” comes even with this off.', false) +
+    '<label class="tp-label" for="pu_todo">Send morning to-dos at</label><select class="tp-input" id="pu_todo" data-act="pushPref" data-a="todoHour" style="margin-bottom:10px">' + [5, 6, 7, 8, 9, 10, 11, 12].map(function (x) { return '<option value="' + x + '"' + (+(p.todoHour == null ? 8 : p.todoHour) === x ? ' selected' : '') + '>' + (x % 12 || 12) + (x < 12 ? ' AM' : ' PM') + '</option>'; }).join('') + '</select>' +
     tog('badge', 'Number on the Tally icon', 'Counts what’s due today or tomorrow, a check-in that’s due, and warnings.', true) +
     '<label class="tp-label" for="pu_hour">Send due-date reminders around</label><select class="tp-input" id="pu_hour" data-act="pushPref" data-a="hour">' + [6, 7, 8, 9, 10, 12, 15, 17, 18, 19, 20, 21].map(function (x) { return '<option value="' + x + '"' + (+(p.hour == null ? 9 : p.hour) === x ? ' selected' : '') + '>' + (x % 12 || 12) + (x < 12 ? ' AM' : ' PM') + '</option>'; }).join('') + '</select>' +
     '<p class="small muted">These choices follow your account, so they apply on every phone you’ve turned on. Bank data updates about once a day, so Tally can’t notify you the moment you spend.</p>' +
