@@ -1031,7 +1031,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.08.5';
+var APP_VERSION = '2026.12.08.6';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -5811,7 +5811,19 @@ ACT.planView = function (d) { PLANV = d.a === 'w' ? 'w' : 'm'; render._keep = tr
 
 /* ---------- Together: songs you're making, with audio takes, lyrics and notes ---------- */
 TP.icons.music = '<path d="M9 18V5.5l11-2.2v12.4"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.7" r="2.5"/><path d="M9 9.4l11-2.2"/>';
-var SONG = null, SONGUP = {}, SONGURL = {};
+var SONG = null, SONGUP = {}, SONGURL = {}, SONGBLOB = {};
+/* Takes play from a full copy on the phone, not streamed: a big WAV streamed over a so-so connection stutters.
+   Copies stay in memory until the app closes (oldest dropped past ~250 MB). */
+function takeCache(path, blob) {
+  if (blob) { SONGBLOB[path] = { b: blob, u: URL.createObjectURL(blob), at: Date.now() };
+    var keys = Object.keys(SONGBLOB).sort(function (a, b) { return SONGBLOB[a].at - SONGBLOB[b].at; }), tot = 0; keys.forEach(function (k) { tot += SONGBLOB[k].b.size; });
+    keys.forEach(function (k) { if (tot <= 250e6 || k === path) return; var a = document.querySelector('audio[data-path="' + k + '"]'); if (a && !a.paused) return; tot -= SONGBLOB[k].b.size; try { URL.revokeObjectURL(SONGBLOB[k].u); } catch (e) {} delete SONGBLOB[k]; }); }
+  return SONGBLOB[path] || null;
+}
+/* iPhone: after the mic has been used, the page can stay in call-audio mode (quiet, rough sound). Music mode for playback. */
+var MICON = 0;
+function audioMode(t) { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch (e) {} }
+document.addEventListener('play', function () { if (!MICON) audioMode('playback'); }, true);
 var SONGST = [['idea', 'Idea'], ['writing', 'Writing'], ['recording', 'Recording'], ['mixing', 'Mixing'], ['done', 'Done']];
 function songById(id) { return shLive('songs').filter(function (s) { return s.id === id; })[0] || null; }
 function songStatus(s) { var t = SONGST.filter(function (x) { return x[0] === s.status; })[0]; return t ? t[1] : 'Idea'; }
@@ -5838,9 +5850,9 @@ function songPage(s) {
   else if (!files.length && !up) h += '<div class="empty">No takes yet. Add a voice memo, a demo or a bounce. Files over 50 MB are turned into a high-quality MP3 first.</div>';
   if (up) h += '<div class="tp-row static"><span class="tp-tile">' + TP.svg('music') + '</span><span class="tp-t"><b>' + esc(up) + '</b><span id="sgupmsg">' + esc(SONGUPMSG[s.id] || 'Uploading…') + '</span></span></div>';
   h += files.map(function (f) {
-    var url = SONGURL[f.path], who = f.by === SH.cfg.me ? 'You' : shPerson(f.by).name;
+    var url = SONGBLOB[f.path], who = f.by === SH.cfg.me ? 'You' : shPerson(f.by).name;
     return '<div class="take"><div class="flex" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><span class="tp-t"><b>' + esc(f.label || f.name) + '</b><span>' + esc(who) + ' · ' + esc(agoTxt(f.at)) + ' · ' + fileSize(f.size) + '</span></span><button class="ibtn" data-act="takeMenu" data-id="' + esc(f.id) + '" aria-label="Options for ' + esc(f.label || f.name) + '">' + TP.svg('more') + '</button></div>' +
-      (url ? '<audio controls playsinline preload="metadata" data-path="' + esc(f.path) + '" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + '<div class="takeacts">' + (recOK() ? '<button class="tp-btn tp-ghost tp-sm overbtn" data-act="takeOver" data-id="' + esc(f.id) + '"><i class="recdot"></i>Sing over this</button>' : '') + (songAudioOK() ? '<button class="tp-btn tp-ghost tp-sm" data-act="takeTrim" data-id="' + esc(f.id) + '">Trim</button>' : '') + '<button class="tp-btn tp-ghost tp-sm' + (SHARE[f.id] ? ' on' : '') + '" data-act="takeShare" data-id="' + esc(f.id) + '">' + (SHARE[f.id] ? 'Send' : 'Share') + '</button></div></div>';
+      (url ? '<audio controls playsinline preload="auto" data-path="' + esc(f.path) + '" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + '<div class="takeacts">' + (recOK() ? '<button class="tp-btn tp-ghost tp-sm overbtn" data-act="takeOver" data-id="' + esc(f.id) + '"><i class="recdot"></i>Sing over this</button>' : '') + (songAudioOK() ? '<button class="tp-btn tp-ghost tp-sm" data-act="takeTrim" data-id="' + esc(f.id) + '">Trim</button>' : '') + '<button class="tp-btn tp-ghost tp-sm' + (SHARE[f.id] ? ' on' : '') + '" data-act="takeShare" data-id="' + esc(f.id) + '">' + (SHARE[f.id] ? 'Send' : 'Share') + '</button></div></div>';
   }).join('');
   h += '</div>';
   h += '<div class="tp-sect"><span>Lyrics</span><span class="sp"></span><span class="small muted" id="sg_lsaved">' + (s.lyricsBy ? 'Last edit: ' + esc(s.lyricsBy === SH.cfg.me ? 'you' : shPerson(s.lyricsBy).name) + ', ' + esc(agoTxt(s.lyricsAt)) : '') + '</span></div><div class="glass pad"><textarea class="tp-input lyrics" id="sg_lyrics" rows="12" placeholder="Verse 1…" aria-label="Lyrics">' + esc(s.lyrics || '') + '</textarea></div>';
@@ -5923,7 +5935,12 @@ function songUploadFiles(sid, fl, done) {
 }
 function takeById(id) { var s = songById(SONG); return s ? (s.files || []).filter(function (f) { return f.id === id; })[0] : null; }
 function takeLink(f) { var c = SONGURL[f.path]; if (c && c.t > Date.now()) return Promise.resolve(c.u); return songStore('POST', 'object/sign/songs/' + f.path, { expiresIn: 3600 }).then(function (j) { var u = CLOUD.url + '/storage/v1' + (j.signedURL || j.signedUrl); SONGURL[f.path] = { u: u, t: Date.now() + 3300000 }; return u; }); }
-ACT.takePlay = function (d, el) { var f = takeById(d.id); if (!f) return; el.textContent = 'Loading…'; takeLink(f).then(function () { render._keep = true; render(); var a = document.querySelector('.take audio[data-path="' + f.path + '"]'); if (a) a.play().catch(function () {}); }).catch(function (e) { el.textContent = '▶ Play'; toast(e.message); }); };
+ACT.takePlay = function (d, el) {
+  var f = takeById(d.id); if (!f || el.disabled) return; el.disabled = true; el.textContent = 'Loading…'; audioMode('playback');
+  takeBlob(f, function (pct) { var b = document.querySelector('[data-act=takePlay][data-id="' + f.id + '"]'); if (b) b.textContent = 'Loading… ' + pct + '%'; }).then(function () {
+    render._keep = true; render(); var a = document.querySelector('.take audio[data-path="' + f.path + '"]'); if (a) a.play().catch(function () {});
+  }).catch(function (e) { var b = document.querySelector('[data-act=takePlay][data-id="' + f.id + '"]'); if (b) { b.disabled = false; b.textContent = '▶ Play'; } toast(e.message); });
+};
 ACT.takeMenu = function (d) { var f = takeById(d.id); if (!f) return; sheet(sxHead(f.label || f.name) + '<p class="small muted" style="margin-top:0">' + esc(f.name) + ' · ' + fileSize(f.size) + '</p>' + textField('tk_label', 'Name', f.label || '', 'e.g. Chorus idea, demo 2') + '<div class="acts" style="flex-wrap:wrap"><button class="tp-btn tp-ghost" data-act="takeDel" data-id="' + esc(f.id) + '" data-label="Delete this take">Delete</button><button class="tp-btn tp-ghost" data-act="takeGet" data-id="' + esc(f.id) + '">Download</button><button class="tp-btn" data-act="takeSave" data-id="' + esc(f.id) + '">Save</button></div>'); };
 ACT.takeSave = function (d) { var s = songById(SONG), f = takeById(d.id); if (!s || !f) return; var nl = val('tk_label').trim().slice(0, 80) || f.name; if (nl !== f.label) { f.label = nl; songMark(s, 'renamed a take to ' + nl); } shTouch('songs', s); closeSheet(); render._keep = true; render(); };
 ACT.takeGet = function (d) { var f = takeById(d.id); if (!f) return; takeLink(f).then(function (u) { var a = document.createElement('a'); a.href = u + '&download=' + encodeURIComponent(f.name); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }).catch(function (e) { toast(e.message); }); };
@@ -6024,13 +6041,15 @@ function recPaint() {
   else if (st === 'saving') h = '<div class="recbig"><div class="small muted">Saving…</div></div>';
   box.innerHTML = h;
 }
-function recRelease() {
+function micOpen() { MICON = 1; audioMode('play-and-record'); return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).catch(function (e) { micDone(); throw e; }); }
+function micDone() { if (!MICON) return; MICON = 0; audioMode('playback'); }
+function recRelease() { micDone();
   if (!REC) return; try { clearInterval(REC.tick); } catch (e) {} try { REC.stream && REC.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} try { REC.ctx && REC.ctx.close(); } catch (e) {} try { REC.lock && REC.lock.release(); } catch (e) {}
   REC.stream = REC.ctx = REC.lock = null;
 }
 ACT.recStart = function () {
   if (!REC) return; REC.state = 'asking'; recPaint();
-  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+  micOpen().then(function (stream) {
     if (!REC) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
     var type = recType(), mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 128000 } : undefined); } catch (e) { mr = new MediaRecorder(stream); }
     REC.stream = stream; REC.mr = mr; REC.chunks = []; REC.type = (mr.mimeType || type || 'audio/mp4').split(';')[0];
@@ -6204,10 +6223,10 @@ function ovrPaint() {
   box.innerHTML = h;
 }
 function ovrNudgeTxt(n) { return n === 0 ? 'as recorded' : Math.abs(n) + ' ms ' + (n < 0 ? 'earlier' : 'later'); }
-function ovrRelease(all) { var o = OVR; if (!o) return; try { clearInterval(o.tick); } catch (e) {} try { o.src && o.src.stop(); } catch (e) {} try { o.stream && o.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} o.stream = null; try { if (o.lock) o.lock.release(); } catch (e) {} ovrStopPlay(); if (all) { try { o.ctx.close(); } catch (e) {} } }
+function ovrRelease(all) { var o = OVR; if (!o) return; micDone(); try { clearInterval(o.tick); } catch (e) {} try { o.src && o.src.stop(); } catch (e) {} try { o.stream && o.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} o.stream = null; try { if (o.lock) o.lock.release(); } catch (e) {} ovrStopPlay(); if (all) { try { o.ctx.close(); } catch (e) {} } }
 ACT.ovrStart = function () {
   var o = OVR; if (!o || !o.bed) return; o.state = 'asking'; ovrPaint(); try { o.ctx.resume(); } catch (e) {}
-  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+  micOpen().then(function (stream) {
     if (OVR !== o) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
     var type = recType(), mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 128000 } : undefined); } catch (e) { mr = new MediaRecorder(stream); }
     o.stream = stream; o.mr = mr; o.chunks = []; o.type = (mr.mimeType || type || 'audio/mp4').split(';')[0];
@@ -6640,7 +6659,16 @@ function takeFileName(f, ext) {
   var s = songById(SONG), base = ((s ? s.title + ' - ' : '') + (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, ''))).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'Take';
   return base + '.' + (ext || (String(f.name).split('.').pop() || 'mp3').toLowerCase());
 }
-function takeBlob(f) { return takeLink(f).then(function (u) { return fetch(u); }).then(function (r) { if (!r.ok) throw new Error('Couldn’t get the audio (' + r.status + ')'); return r.blob(); }); }
+function takeBlob(f, prog) {
+  var c = takeCache(f.path); if (c) { c.at = Date.now(); return Promise.resolve(c.b); }
+  return takeLink(f).then(function (u) { return fetch(u); }).then(function (r) {
+    if (!r.ok) throw new Error('Couldn’t get the audio (' + r.status + ')');
+    var n = +r.headers.get('content-length') || +f.size || 0, type = (r.headers.get('content-type') || f.type || '').split(';')[0];
+    if (!prog || !r.body || !r.body.getReader || !n) return r.blob();
+    var rd = r.body.getReader(), parts = [], got = 0, last = -1;
+    return (function pump() { return rd.read().then(function (x) { if (x.done) return new Blob(parts, { type: type }); parts.push(x.value); got += x.value.length; var p = Math.min(99, Math.floor(got / n * 100)); if (p !== last) { last = p; prog(p); } return pump(); }); })();
+  }).then(function (b) { if (!b.size) throw new Error('That audio file is empty'); takeCache(f.path, b); return b; });
+}
 function shareFile(file, title) {
   var ok = false; try { ok = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) {}
   if (ok) { navigator.share({ files: [file], title: title }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Couldn’t open sharing: ' + (e.message || e.name)); }); return; }
