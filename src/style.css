@@ -992,3 +992,13 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .trimwave .tw-ph{stroke:var(--tp-ink);stroke-width:1.5}
 .trimrow{margin-top:6px}
 .trimrow input[type=range]{width:100%;accent-color:var(--hi)}
+
+/* card payment plan */
+.planmoney{margin:6px 0 4px}
+.planlist{display:grid;gap:10px;margin-top:10px}
+.plancard{padding:12px 14px}
+.fgrid3{display:grid;grid-template-columns:1.3fr 1fr .8fr;gap:8px;margin:6px 0 4px}
+.fgrid3 .tp-label{font-size:11px}
+.dipfix{line-height:1.5}
+.planrow{width:100%;text-align:left;margin:0 0 12px}
+.dipl+.dipl{margin-top:8px}

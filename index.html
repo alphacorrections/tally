@@ -1012,6 +1012,16 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .trimrow{margin-top:6px}
 .trimrow input[type=range]{width:100%;accent-color:var(--hi)}
 
+/* card payment plan */
+.planmoney{margin:6px 0 4px}
+.planlist{display:grid;gap:10px;margin-top:10px}
+.plancard{padding:12px 14px}
+.fgrid3{display:grid;grid-template-columns:1.3fr 1fr .8fr;gap:8px;margin:6px 0 4px}
+.fgrid3 .tp-label{font-size:11px}
+.dipfix{line-height:1.5}
+.planrow{width:100%;text-align:left;margin:0 0 12px}
+.dipl+.dipl{margin-top:8px}
+
 </style>
 </head>
 <body class="tp-page">
@@ -1021,7 +1031,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.08.4';
+var APP_VERSION = '2026.12.08.5';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -2279,7 +2289,7 @@ PAGES.home = function () {
   h += limitHero();
   /* cash check: does checking cover everything due before payday? */
   var st = safeToSpend(), np = st.end ? addDays(st.end, 1) : null, fl = floorOf('spend'), short = st.room < 0;
-  if (lastSnap()) h += '<details class="glass cashchk tp-rise' + (short ? ' bad' : '') + '"><summary><span class="tp-tile">' + TP.svg(short ? 'bell' : 'check') + '</span><span class="tp-t"><b>' + (short ? 'Checking comes up ' + money(-st.room) + ' short' : 'Checking covers what’s due') + (st.payday && np ? ' before payday ' + shortDate(np) : ' through ' + shortDate(st.end)) + '</b><span>' + (short ? 'Move money from savings, or pay a card closer to its due date.' : money(st.room) + ' to spare after bills, card payments' + (fl ? ', and your cushion' : '')) + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></summary><div class="hrows">' +
+  if (lastSnap()) h += '<details class="glass cashchk tp-rise' + (short ? ' bad' : '') + '"><summary><span class="tp-tile">' + TP.svg(short ? 'bell' : 'check') + '</span><span class="tp-t"><b>' + (short ? 'Checking comes up ' + money(-st.room) + ' short' : 'Checking covers what’s due') + (st.payday && np ? ' before payday ' + shortDate(np) : ' through ' + shortDate(st.end)) + '</b><span>' + (short ? (saveSpare() >= -st.room ? 'Move money from savings, or pay a card closer to its due date.' : 'More than savings can cover. Pay what you can on your cards this time, and make a payment plan.') : money(st.room) + ' to spare after bills, card payments' + (fl ? ', and your cushion' : '')) + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></summary><div class="hrows">' +
     '<div><span>In checking now</span><b>' + money(st.cash) + '</b></div>' +
     (st.pays ? '<div><span>Pay coming before then</span><b class="up">+' + money(st.pays) + '</b></div>' : '') +
     '<div><span>Bills and card payments due</span><b>−' + money(st.due.total) + '</b></div>' +
@@ -2345,7 +2355,7 @@ function runwayCard() {
   var late = billsUnposted(); /* past due, not in your bank yet: counted as going out today */
   if (late.length) h += '<div class="latebills small">' + late.map(function (e) { return '<div class="flex" style="align-items:center;gap:8px;margin:4px 0"><span class="grow"><b>' + esc(e.title) + ' ' + money(e.amt) + '</b> ' + (e.once ? 'from ' + shortDate(e.date) : 'was due ' + shortDate(e.date)) + ' and hasn’t posted yet, so it’s counted as going out today.</span><button class="chip" data-act="' + (e.once ? 'oncePosted' : 'billMarkPaid') + '" data-id="' + (e.once || e.bill) + '" data-ym="' + e.date.slice(0, 7) + '">' + (e.once ? 'It posted' : 'It’s paid') + '</button></div>'; }).join('') + '</div>';
   h += fcvHtml() + comingUp();
-  if (below) { var need = Math.ceil((fl - low.y) / 50) * 50; h += '<div class="solid" style="margin:12px 0 0">Move <b>' + money(need) + '</b> from savings by ' + shortDate(addDays(low.d, -2)) + ' and you stay ' + (fl ? 'above your cushion' : 'positive') + '.</div>'; }
+  if (below) h += dipAdvice(low, fl);
   h += runwayWeeks(r);
   var why = { yours: 'the weekly number you set', bank: 'what left your checking in the last ' + (r.ddays >= 27 ? '4 weeks' : r.ddays + ' days') + ', per your bank (not bills, card payments or transfers)', checkins: 'your recent check-ins' }[r.dsrc];
   h += '<div class="small muted" style="margin-top:10px">' + (r.daily ? 'Everyday spending: about <b>' + money(r.daily * 7) + '</b> a week, from ' + why + '. Card purchases show up when you pay the card. ' : 'Everyday spending isn’t included yet. ') + '<button class="linkbtn" data-act="fcSpend">' + (r.dsrc === 'yours' ? 'Change' : 'Set your own') + '</button>' + (S.profile.pay && S.profile.pay.amt ? '' : ' Set your payday to include paychecks.') + '</div></div>';
@@ -4129,7 +4139,7 @@ function aiContext() {
     beforeNextPayday: { until: st.end, checkingNow: st.cash, payComing: st.pays, billsAndCardPaymentsDue: st.due.total, spare: st.room, due: st.due.list.map(function (x) { return { what: x.e.title, date: x.e.date, amount: x.amt }; }) },
     lowestCheckingNext30Days: low ? { amount: low.y, date: low.d } : null,
     accounts: S.accounts.filter(function (a) { return !a.closed; }).map(function (a) { return { name: a.name, bankLinked: bankFed('a:' + a.id), type: { spend: 'checking/spending', save: 'savings', invest: 'investing', retire: 'retirement', loan: 'loan (balance is the amount still owed)' }[a.kind] || a.kind, balance: acctBal(a.id), cushion: +a.floor || 0 }; }),
-    cards: S.cards.filter(function (c) { return !c.off; }).map(function (c) { return { name: c.name, balance: cardBal(c), limit: +c.limit || 'none', statementClosesDay: c.stmtDay || '', dueDay: c.dueDay || '', earns: c.perk || '', fixedMonthlyPayment: +c.fixedPay || 0 }; }),
+    cards: S.cards.filter(function (c) { return !c.off; }).map(function (c) { return { name: c.name, balance: cardBal(c), limit: +c.limit || 'none', statementClosesDay: c.stmtDay || '', dueDay: c.dueDay || '', earns: c.perk || '', fixedMonthlyPayment: +c.fixedPay || 0, minimumPayment: +c.minPay || '', aprPercent: +c.apr || '' }; }),
     bills: S.bills.map(function (b) { return { name: b.name, amount: billAmtOn(b, today()), every: billEveryLabel(b), day: b.day || b.next || '', paidFrom: b.account || '', paused: !!b.off, starts: b.start || undefined, lastPayment: b.end || undefined, amountChanges: billChanges(b).length ? billChanges(b) : undefined }; }),
     goals: S.goals.map(function (g) { return { name: g.name, type: g.kind, target: +g.target, progress: g.kind === 'payoff' ? { stillOwed: goalOwed(g) } : { saved: goalNow(g) }, targetDate: g.due || '', setMonthly: +g.monthly || 0, summary: goalLine(g) }; }),
     recurringCharges: recurring().map(function (r) { return { name: r.name, amount: r.amt, every: r.F.label, next: r.next, perYear: Math.round(r.perMo * 12), inBills: !!r.bill, paidWith: srcName(r.src) }; }),
@@ -6091,7 +6101,7 @@ var AIT = {
   bill: { list: function () { return S.bills; }, f: { name: ['name', 'text'], amount: ['amount', 'money'], day: ['day', 'day'], paidFrom: ['account', 'payer'], paused: ['off', 'bool'], starts: ['start', 'date'], lastPayment: ['end', 'date'] } },
   income: { list: function () { return S.incomes = S.incomes || []; }, f: { name: ['name', 'text'], amount: ['amount', 'money'], day: ['day', 'day'], paused: ['off', 'bool'] } },
   goal: { list: function () { return S.goals; }, f: { name: ['name', 'text'], target: ['target', 'money'], targetDate: ['due', 'date'], monthly: ['monthly', 'money'], note: ['note', 'note'] } },
-  card: { list: function () { return S.cards.filter(function (c) { return !c.off; }); }, f: { name: ['name', 'text'], limit: ['limit', 'money'], dueDay: ['dueDay', 'day'], statementClosesDay: ['stmtDay', 'day'], fixedMonthlyPayment: ['fixedPay', 'money'], earns: ['perk', 'note'] } },
+  card: { list: function () { return S.cards.filter(function (c) { return !c.off; }); }, f: { name: ['name', 'text'], limit: ['limit', 'money'], dueDay: ['dueDay', 'day'], statementClosesDay: ['stmtDay', 'day'], fixedMonthlyPayment: ['fixedPay', 'money'], minimumPayment: ['minPay', 'money'], aprPercent: ['apr', 'money'], earns: ['perk', 'note'] } },
   account: { list: function () { return S.accounts.filter(function (a) { return !a.closed; }); }, f: { name: ['name', 'text'], cushion: ['floor', 'money'] } },
   purchase: { list: function () { return S.txns || []; }, f: { category: ['cat', 'cat'], note: ['note', 'note'], amount: ['amt', 'money'], date: ['date', 'date'] } },
   setting: { one: function () { return S.profile; }, label: function () { return 'settings'; }, f: { forecastWeeklySpend: ['fc', 'money'], spendingLimitPerWeek: ['limit', 'money'], weekStartsOn: ['weekStart', 'wday'] } },
@@ -6743,6 +6753,118 @@ ACT.trimSave = function () {
 };
 var _closeSheet31 = closeSheet;
 closeSheet = function () { if (TRIM && !TRIMP) { trimStop(); TRIM = null; } return _closeSheet31.apply(this, arguments); };
+
+
+/* ---------- when checking dips: advice that fits what you actually have, and a card payment plan ----------
+   Not everyone has savings to cover a dip. Tally only suggests savings for what savings can spare (above its
+   cushion). When full card statements are what push checking under, it offers a payment plan instead:
+   what you can really pay each month from your income, bills and everyday spending, split across your cards.
+   Each card's plan amount becomes its set monthly payment (c.fixedPay), which the forecast already uses. */
+function saveSpare() { var t = 0; S.accounts.forEach(function (a) { if (!a.closed && a.kind === 'save') t += acctBal(a.id); }); return r2(Math.max(0, t - (floorOf('save') || 0))); }
+function fullCardDues(until) {
+  return eventsBetween(today(), until).filter(function (e) { var c = e.type === 'due' && byId(S.cards, e.card); return c && !c.off && !(+c.fixedPay) && e.st !== 'paid' && +cardDueAmt(e) > 0; })
+    .map(function (e) { return { e: e, c: byId(S.cards, e.card), amt: +cardDueAmt(e) }; });
+}
+function dipAdvice(low, fl) {
+  var need = Math.ceil(((fl || 0) - low.y) / 50) * 50, spare = saveSpare(), by = shortDate(addDays(low.d, -2)), h = '<div class="solid dipfix" style="margin:12px 0 0">';
+  if (spare >= need) return h + 'Move <b>' + money(need) + '</b> from savings by ' + by + ' and you stay ' + (fl ? 'above your cushion' : 'positive') + '.</div>';
+  var cards = fullCardDues(low.d), cardT = r2(cards.reduce(function (t, x) { return t + x.amt; }, 0)), lines = [];
+  if (spare >= 50) lines.push('Savings can cover <b>' + money(Math.floor(spare / 50) * 50) + '</b> of the ' + money(need) + ' gap.');
+  else lines.push('Savings can’t cover this dip, so here’s what would.');
+  if (cardT > 0) {
+    var names = cards.map(function (x) { return x.c.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
+    lines.push('The forecast pays <b>' + money(cardT) + '</b> in full card statements before then (' + esc(names.join(', ')) + '). If you won’t pay those in full, set what you will, and the forecast follows it.');
+  }
+  var big = big0(low.d).sort(function (a, b) { return b.amt - a.amt; }).slice(0, 2);
+  if (!cardT && !big0(low.d).length) lines.push('Money landing sooner, or a payment moved a few days later, would close the ' + money(need) + ' gap.');
+  if (big.length) lines.push('Biggest bills before then: ' + big.map(function (e) { return esc(e.title) + ' ' + money(e.amt) + ' (' + shortDate(e.date) + ')'; }).join(', ') + '. If one can wait, ask the company for a later date and change it in Bills.');
+  return h + lines.map(function (l) { return '<div class="dipl">' + l + '</div>'; }).join('') + (cardT > 0 ? '<div class="flex" style="margin-top:10px"><button class="tp-btn tp-sm" data-act="payPlan">Make a card payment plan</button></div>' : '') + '</div>';
+}
+function big0(until) { return eventsBetween(today(), until).filter(function (e) { return e.type === 'bill' && +e.amt > 0 && !billOnCard(e) && !billFromSave(e) && !billPaidAhead(e); }); }
+/* the plan */
+var PLAN = null;
+function planMoney() {
+  var td = today(), inc = payMonthly(), bills = 0, plan = currentPlan(), toSave = plan ? r2((+plan.save || 0) * 52 / 12) : 0;
+  (S.incomes || []).forEach(function (x) { if (!x.off && incToSpend(x)) inc += billMonthly(x); });
+  S.bills.forEach(function (b) { if (b.off || !billLive(b, td)) return; var e = { type: 'bill', sub: b.account }; if (billOnCard(e) || billFromSave(e)) return; bills += billMonthly({ amount: billAmtOn(b, td), freq: b.freq, n: b.n, unit: b.unit }); });
+  var life = r2(fcDaily().daily * 365 / 12), from = addDays(td, -55), cs = 0, ids = {};
+  S.cards.forEach(function (c) { if (!c.off) ids['c:' + c.id] = 1; });
+  (S.txns || []).forEach(function (x) { if (ids[x.src] && x.date >= from && x.date <= td && +x.amt > 0) cs += +x.amt; });
+  inc = r2(inc); bills = r2(bills);
+  return { inc: inc, bills: bills, life: life, toSave: toSave, avail: r2(inc - bills - life - toSave), cardSpend: r2(cs / 56 * 365 / 12) };
+}
+function planMin(c, bal) { return +c.minPay > 0 ? Math.min(bal, +c.minPay) : Math.min(bal, Math.max(25, Math.ceil(bal * 0.02))); } /* unknown minimum: about 2% or $25, like most cards */
+function planSuggest(cards, budget) {
+  var out = {}, left = budget;
+  cards.forEach(function (x) { var m = planMin(x.c, x.bal); out[x.c.id] = m; left -= m; });
+  if (left > 0) {
+    cards.slice().sort(function (a, b) { var ra = +a.c.apr || 0, rb = +b.c.apr || 0; return ra !== rb ? rb - ra : a.bal - b.bal; }) /* highest rate first; with no rates, smallest balance first */
+      .forEach(function (x) { if (left <= 0) return; var add = Math.min(left, x.bal - out[x.c.id]); out[x.c.id] += add; left -= add; });
+  }
+  Object.keys(out).forEach(function (k) { out[k] = Math.max(0, Math.floor(out[k])); });
+  return out;
+}
+function planMonths(bal, pay, apr) {
+  if (!(pay > 0)) return Infinity; var r = (+apr || 0) / 1200;
+  if (!r) return Math.ceil(bal / pay); if (pay <= bal * r) return Infinity;
+  return Math.ceil(-Math.log(1 - r * bal / pay) / Math.log(1 + r));
+}
+function planWhen(n) { if (n === Infinity) return ''; var t = parseD(today()), z = new Date(t.getFullYear(), t.getMonth() + n, 1); return MON[z.getMonth()] + ' ' + z.getFullYear(); }
+ACT.payPlan = function () {
+  var cards = S.cards.filter(function (c) { return !c.off && cardBal(c) > 0; }).map(function (c) { return { c: c, bal: r2(cardBal(c)) }; });
+  if (!cards.length) { toast('No card balances to plan for.'); return; }
+  var m = planMoney(), sug = planSuggest(cards, Math.max(0, m.avail));
+  closeSheet(); PLAN = { m: m, cards: cards, pay: {}, min: {}, apr: {} };
+  cards.forEach(function (x) { var id = x.c.id; PLAN.pay[id] = +x.c.fixedPay > 0 ? +x.c.fixedPay : sug[id]; PLAN.min[id] = +x.c.minPay || ''; PLAN.apr[id] = +x.c.apr || ''; });
+  planPaint();
+};
+function planCardC(x) { return Object.assign({}, x.c, { minPay: PLAN.min[x.c.id], apr: PLAN.apr[x.c.id] }); }
+function planPaint() {
+  var P = PLAN, m = P.m, tot = 0; P.cards.forEach(function (x) { tot += +P.pay[x.c.id] || 0; });
+  var mins = r2(P.cards.reduce(function (t, x) { return t + planMin(planCardC(x), x.bal); }, 0));
+  var h = sxHead('Card payment plan') + '<p class="small muted" style="margin-top:0">What you can really pay each month, so the forecast stops assuming you pay every statement in full. You can change it any time.</p>' +
+    '<div class="hrows planmoney"><div><span>Money in a month</span><b class="up">+' + money(m.inc) + '</b></div><div><span>Bills from checking</span><b>−' + money(m.bills) + '</b></div><div><span>Everyday spending from checking</span><b>−' + money(m.life) + '</b></div>' + (m.toSave ? '<div><span>To savings (your plan)</span><b>−' + money(m.toSave) + '</b></div>' : '') + '<div class="tot"><span>Left for cards</span><b class="' + (m.avail < 0 ? 'neg' : '') + '">' + money(m.avail) + ' a month</b></div></div>';
+  if (m.avail < mins) h += '<div class="tp-err" style="margin-top:8px">' + (m.avail <= 0 ? 'Bills and everyday spending already use all the money coming in.' : 'What’s left (' + money(m.avail) + ') doesn’t cover the minimums (about ' + money(mins) + ').') + ' Pay at least the minimums so you avoid late fees, and look at which bills or spending can come down.</div>';
+  h += '<div class="planlist">' + P.cards.map(function (x) {
+    var id = x.c.id, pay = +P.pay[id] || 0, n = planMonths(x.bal, pay, P.apr[id]), mn = planMin(planCardC(x), x.bal);
+    var when = n === Infinity ? (pay ? 'Never paid off at this amount: the interest is bigger.' : 'Not paying it down.') : n <= 1 ? 'Paid off next payment.' : 'Paid off in about ' + (n < 24 ? n + ' months' : (n / 12).toFixed(1) + ' years') + ' (' + planWhen(n) + ')' + (+P.apr[id] ? '' : ', before interest') + '.';
+    return '<div class="glass pad plancard"><div class="flex" style="justify-content:space-between"><b>' + esc(x.c.name) + '</b><span class="muted small">' + money(x.bal) + ' owed</span></div>' +
+      '<div class="fgrid3"><div><label class="tp-label" for="pl_p_' + id + '">Pay each month</label><input class="tp-input" inputmode="decimal" id="pl_p_' + id + '" data-plan="pay" data-id="' + esc(id) + '" value="' + (pay || '') + '"></div>' +
+      '<div><label class="tp-label" for="pl_m_' + id + '">Minimum</label><input class="tp-input" inputmode="decimal" id="pl_m_' + id + '" data-plan="min" data-id="' + esc(id) + '" value="' + (P.min[id] || '') + '" placeholder="~' + Math.round(mn) + '"></div>' +
+      '<div><label class="tp-label" for="pl_a_' + id + '">Rate %</label><input class="tp-input" inputmode="decimal" id="pl_a_' + id + '" data-plan="apr" data-id="' + esc(id) + '" value="' + (P.apr[id] || '') + '" placeholder="APR"></div></div>' +
+      '<div class="small ' + (n === Infinity || (pay && pay < mn) ? 'neg' : 'muted') + '">' + when + (pay && pay < mn ? ' Below the minimum.' : '') + '</div></div>';
+  }).join('') + '</div>';
+  h += '<div class="small" style="margin:10px 0 6px">Plan: <b>' + money(tot) + '</b> a month' + (m.avail > 0 ? ' of the ' + money(m.avail) + ' left for cards' : '') + '.' + (m.cardSpend > 0 ? ' You also put about ' + money(m.cardSpend) + ' a month on cards, so balances only shrink by what you pay beyond that.' : '') + '</div>' +
+    '<p class="small muted">Unknown minimums are estimated (about 2% of the balance, at least $25). Add the real minimum and rate from each statement for a better plan. Extra goes to the highest rate first, or the smallest balance if rates aren’t known.</p>' +
+    '<div class="acts"><button class="tp-btn tp-ghost" data-act="planSuggest">Suggest amounts</button><button class="tp-btn" data-act="planSave">Use this plan</button></div>' +
+    (P.cards.some(function (x) { return +x.c.fixedPay > 0; }) ? '<div class="flex mt" style="justify-content:center"><button class="chip" data-act="planClear">Go back to paying full statements</button></div>' : '');
+  /* repaint in place (no close/reopen), keep scroll and whichever box you'd moved to */
+  var box = document.querySelector('#sheet .tp-sx.planbox');
+  if (!box) { sheet(h); box = document.querySelector('#sheet .tp-sx'); if (box) box.classList.add('planbox'); return; }
+  var st = box.scrollTop, f = document.activeElement && document.activeElement.id; box.innerHTML = h; box.scrollTop = st;
+  if (f && /^pl_/.test(f)) { var el = document.getElementById(f); if (el) el.focus(); }
+}
+document.addEventListener('change', function (e) {
+  var t = e.target; if (!PLAN || !t || !t.getAttribute || !t.getAttribute('data-plan')) return;
+  var k = t.getAttribute('data-plan'), id = t.getAttribute('data-id'), v = String(t.value).trim();
+  PLAN[k][id] = v === '' ? '' : Math.max(0, r2(num(v))); setTimeout(function () { if (PLAN) planPaint(); }, 0);
+});
+ACT.planSuggest = function () { var P = PLAN; if (!P) return; var sug = planSuggest(P.cards.map(function (x) { return { c: planCardC(x), bal: x.bal }; }), Math.max(0, P.m.avail)); Object.keys(sug).forEach(function (k) { P.pay[k] = sug[k]; }); planPaint(); };
+ACT.planSave = function () {
+  var P = PLAN; if (!P) return; var n = 0;
+  P.cards.forEach(function (x) { var c = byId(S.cards, x.c.id); if (!c) return; c.fixedPay = +P.pay[c.id] > 0 ? r2(+P.pay[c.id]) : ''; c.minPay = P.min[c.id] === '' ? '' : r2(+P.min[c.id]); c.apr = P.apr[c.id] === '' ? '' : r2(+P.apr[c.id]); if (c.fixedPay) n++; });
+  PLAN = null; closeSheet(); save(); render(); toast(n ? 'Plan set for ' + n + ' card' + (n === 1 ? '' : 's') + '. The forecast now uses these payments.' : 'Plan saved.');
+};
+ACT.planClear = function () { if (!PLAN) return; PLAN.cards.forEach(function (x) { var c = byId(S.cards, x.c.id); if (c) c.fixedPay = ''; }); PLAN = null; closeSheet(); save(); render(); toast('Back to paying each statement in full.'); };
+/* a way in from Cards too */
+var _cards31 = PAGES.cards;
+PAGES.cards = function () {
+  var h = _cards31.apply(this, arguments), owed = S.cards.filter(function (c) { return !c.off && cardBal(c) > 0; });
+  if (!owed.length) return h;
+  var planned = owed.filter(function (c) { return +c.fixedPay > 0; }).length;
+  var row = '<button class="glass tp-row planrow" data-act="payPlan"><span class="tp-t"><b>' + (planned ? 'Card payment plan' : 'Make a card payment plan') + '</b><span>' + (planned ? planned + ' of ' + owed.length + ' cards on a set monthly amount' : 'Set what you’ll really pay each month, so the forecast matches') + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>';
+  var at = h.indexOf('<div class="tp-sect">'); return at >= 0 ? h.slice(0, at) + row + h.slice(at) : h + row;
+};
 
 /* ---------- update check: version.json next to the page says what's live ---------- */
 var UPD = { last: 0, shown: '' };
