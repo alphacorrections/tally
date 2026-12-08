@@ -1009,7 +1009,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.08.1';
+var APP_VERSION = '2026.12.08.2';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -5813,8 +5813,8 @@ function songPage(s) {
     '<div class="chips" style="margin-top:10px" role="group" aria-label="Where this song is at">' + SONGST.map(function (x) { return '<button class="chip' + (s.status === x[0] || (!s.status && x[0] === 'idea') ? ' on' : '') + '" data-act="songStatus" data-a="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
   h += '<div class="tp-sect"><span>Audio</span><span class="sp"></span>' + (songAudioOK() ? (recOK() ? '<button class="tp-btn tp-ghost tp-sm recopen" data-act="recOpen"><i class="recdot"></i>Record</button>' : '') + '<label class="tp-btn tp-sm" for="sg_file">' + (up ? 'Uploading…' : '+ Add audio') + '</label><input type="file" id="sg_file" accept="audio/*,.m4a,.mp3,.wav,.aif,.aiff,.caf,.ogg,.flac" multiple hidden>' : '') + '</div><div class="glass">';
   if (!songAudioOK()) h += '<div class="empty">Audio needs your Tally account and a shared space set up with it.</div>';
-  else if (!files.length && !up) h += '<div class="empty">No takes yet. Add a voice memo, a demo or a bounce. Up to 50 MB each.</div>';
-  if (up) h += '<div class="tp-row static"><span class="tp-tile">' + TP.svg('music') + '</span><span class="tp-t"><b>' + esc(up) + '</b><span>Uploading…</span></span></div>';
+  else if (!files.length && !up) h += '<div class="empty">No takes yet. Add a voice memo, a demo or a bounce. Files over 50 MB are turned into a high-quality MP3 first.</div>';
+  if (up) h += '<div class="tp-row static"><span class="tp-tile">' + TP.svg('music') + '</span><span class="tp-t"><b>' + esc(up) + '</b><span id="sgupmsg">' + esc(SONGUPMSG[s.id] || 'Uploading…') + '</span></span></div>';
   h += files.map(function (f) {
     var url = SONGURL[f.path], who = f.by === SH.cfg.me ? 'You' : shPerson(f.by).name;
     return '<div class="take"><div class="flex" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><span class="tp-t"><b>' + esc(f.label || f.name) + '</b><span>' + esc(who) + ' · ' + esc(agoTxt(f.at)) + ' · ' + fileSize(f.size) + '</span></span><button class="ibtn" data-act="takeMenu" data-id="' + esc(f.id) + '" aria-label="Options for ' + esc(f.label || f.name) + '">' + TP.svg('more') + '</button></div>' +
@@ -5853,11 +5853,40 @@ function songStore(method, path, body, type) {
     });
   });
 }
+var SONGUPMSG = {};
+/* decode an audio file and encode it as MP3 (320 kbps, lower only if a long file would still be over 50 MB) */
+function songShrink(f, prog) {
+  var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return Promise.reject(new Error('this browser can’t convert audio'));
+  return Promise.all([f.arrayBuffer(), lameLoad()]).then(function (r) {
+    var ctx = new AC(); return new Promise(function (res, rej) { ctx.decodeAudioData(r[0], res, function () { rej(new Error('couldn’t read that file')); }); }).then(function (buf) { try { ctx.close(); } catch (e) {} return [buf, r[1]]; });
+  }).then(function (r) {
+    var buf = r[0], L = r[1], sr = buf.sampleRate, nc = Math.min(2, buf.numberOfChannels), secs = buf.duration;
+    if ([32000, 44100, 48000].indexOf(sr) < 0) throw new Error('unusual sample rate (' + sr + ' Hz)');
+    var kbps = [320, 256, 224, 192, 160, 128].filter(function (k) { return k * 1000 / 8 * secs < 50e6; })[0]; if (!kbps) throw new Error('it’s too long to fit in 50 MB');
+    var enc = new L.Mp3Encoder(nc, sr, kbps), ch = [];
+    for (var c = 0; c < nc; c++) { var fd = buf.getChannelData(c), o = new Int16Array(fd.length); for (var i = 0; i < fd.length; i++) { var x = Math.max(-1, Math.min(1, fd[i])); o[i] = x < 0 ? x * 32768 : x * 32767; } ch.push(o); }
+    var parts = [], pos = 0, step = 1152 * 60, n = ch[0].length;
+    return new Promise(function (res) { (function go() {
+      var end = Math.min(n, pos + step);
+      for (; pos < end; pos += 1152) { var m = nc === 2 ? enc.encodeBuffer(ch[0].subarray(pos, pos + 1152), ch[1].subarray(pos, pos + 1152)) : enc.encodeBuffer(ch[0].subarray(pos, pos + 1152)); if (m.length) parts.push(m); }
+      prog(Math.round(pos / n * 100));
+      if (pos < n) setTimeout(go, 0); else { var t = enc.flush(); if (t.length) parts.push(t); var name = String(f.name).replace(/\.[a-z0-9]+$/i, '') + '.mp3'; var out = new File(parts, name, { type: 'audio/mpeg' }); out.label = String(f.name).replace(/\.[a-z0-9]+$/i, ''); res(out); }
+    })(); });
+  });
+}
 var AUDIOTYPE = { m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', wav: 'audio/wav', aif: 'audio/aiff', aiff: 'audio/aiff', caf: 'audio/x-caf', ogg: 'audio/ogg', flac: 'audio/flac', webm: 'audio/webm' };
 document.addEventListener('change', function (e) {
   if (!e.target || e.target.id !== 'sg_file') return; var s = songById(SONG), fl = [].slice.call(e.target.files || []); e.target.value = ''; if (!s || !fl.length) return;
-  var big = fl.filter(function (f) { return f.size > 52428800; }); if (big.length) toast(big.map(function (f) { return f.name; }).join(', ') + ' is over 50 MB. Export a smaller version, like an M4A or MP3.');
-  songUploadFiles(s.id, fl.filter(function (f) { return f.size <= 52428800; }));
+  /* over 50 MB (the storage limit): make a 320 kbps MP3 on this device first, then upload that */
+  var sid = s.id, out = [];
+  (function next() {
+    var f = fl.shift(); if (!f) { delete SONGUPMSG[sid]; if (out.length) songUploadFiles(sid, out); else { delete SONGUP[sid]; render._keep = true; render(); } return; }
+    if (f.size <= 52428800) { out.push(f); next(); return; }
+    SONGUP[sid] = f.name; SONGUPMSG[sid] = 'Too big to upload as is. Making an MP3…'; render._keep = true; render();
+    songShrink(f, function (pct) { SONGUPMSG[sid] = 'Making an MP3 (over 50 MB as ' + (String(f.name).split('.').pop() || 'is').toUpperCase() + ') · ' + pct + '%'; var m = document.getElementById('sgupmsg'); if (m) m.textContent = SONGUPMSG[sid]; })
+      .then(function (mp3) { out.push(mp3); next(); })
+      .catch(function (e) { toast(f.name + ': ' + (e && e.message || 'couldn’t make an MP3') + '. Export an MP3 from Ableton instead (File › Export Audio/Video › Encode MP3).'); next(); });
+  })();
 });
 /* uploads files (picked or recorded) as takes on a song, one after another */
 function songUploadFiles(sid, fl, done) {
