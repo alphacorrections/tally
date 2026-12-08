@@ -1,1 +1,1 @@
-{"version": "2026.12.08.3", "note": "Leaving Songs now closes its players, so the browser stops showing its music control."}
+{"version": "2026.12.08.4", "note": "Songs: Share sends a take to a friend from your phone's share sheet. Trim cuts time off the start or end and saves it as a new take (or sends it)."}

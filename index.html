@@ -1000,6 +1000,18 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .fcv-p{overflow:hidden}
 .cup .tp-row{padding-left:0;padding-right:0}
 
+/* takes: actions row, trim */
+.takeacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.takeacts .overbtn{margin-top:0;margin-left:0}
+.takeacts .tp-btn{text-transform:none;letter-spacing:0}
+.takeacts .tp-btn.on{background:var(--hi);color:#111;border-color:transparent}
+.trimwave{display:block;width:100%;height:72px;margin:4px 0 6px;border-radius:10px;background:rgba(255,255,255,.06)}
+.trimwave .tw-bars rect{fill:var(--c1)}
+.trimwave .tw-cut{fill:#000;opacity:.55}
+.trimwave .tw-ph{stroke:var(--tp-ink);stroke-width:1.5}
+.trimrow{margin-top:6px}
+.trimrow input[type=range]{width:100%;accent-color:var(--hi)}
+
 </style>
 </head>
 <body class="tp-page">
@@ -1009,7 +1021,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.08.3';
+var APP_VERSION = '2026.12.08.4';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -5818,7 +5830,7 @@ function songPage(s) {
   h += files.map(function (f) {
     var url = SONGURL[f.path], who = f.by === SH.cfg.me ? 'You' : shPerson(f.by).name;
     return '<div class="take"><div class="flex" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><span class="tp-t"><b>' + esc(f.label || f.name) + '</b><span>' + esc(who) + ' · ' + esc(agoTxt(f.at)) + ' · ' + fileSize(f.size) + '</span></span><button class="ibtn" data-act="takeMenu" data-id="' + esc(f.id) + '" aria-label="Options for ' + esc(f.label || f.name) + '">' + TP.svg('more') + '</button></div>' +
-      (url ? '<audio controls playsinline preload="metadata" data-path="' + esc(f.path) + '" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + (recOK() ? '<button class="tp-btn tp-ghost tp-sm overbtn" data-act="takeOver" data-id="' + esc(f.id) + '"><i class="recdot"></i>Sing over this</button>' : '') + (f.over ? '' : '') + '</div>';
+      (url ? '<audio controls playsinline preload="metadata" data-path="' + esc(f.path) + '" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + '<div class="takeacts">' + (recOK() ? '<button class="tp-btn tp-ghost tp-sm overbtn" data-act="takeOver" data-id="' + esc(f.id) + '"><i class="recdot"></i>Sing over this</button>' : '') + (songAudioOK() ? '<button class="tp-btn tp-ghost tp-sm" data-act="takeTrim" data-id="' + esc(f.id) + '">Trim</button>' : '') + '<button class="tp-btn tp-ghost tp-sm' + (SHARE[f.id] ? ' on' : '') + '" data-act="takeShare" data-id="' + esc(f.id) + '">' + (SHARE[f.id] ? 'Send' : 'Share') + '</button></div></div>';
   }).join('');
   h += '</div>';
   h += '<div class="tp-sect"><span>Lyrics</span><span class="sp"></span><span class="small muted" id="sg_lsaved">' + (s.lyricsBy ? 'Last edit: ' + esc(s.lyricsBy === SH.cfg.me ? 'you' : shPerson(s.lyricsBy).name) + ', ' + esc(agoTxt(s.lyricsAt)) : '') + '</span></div><div class="glass pad"><textarea class="tp-input lyrics" id="sg_lyrics" rows="12" placeholder="Verse 1…" aria-label="Lyrics">' + esc(s.lyrics || '') + '</textarea></div>';
@@ -6606,6 +6618,131 @@ function fcvDraw() {
   var rd = document.getElementById('fcvread'), a = days[i0], b = days[i1], pd = FCV.pick != null ? days[FCV.pick] : null;
   if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' aren’t counted, so this runs high.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Drag the chart any direction. Tap a day for what’s happening.</span>' : '') + (pd ? fcvDay(pd) : '') + ' <button class="linkbtn" data-act="fcvFit">Fit</button>';
 }
+
+
+/* ---------- send a take to a friend, and trim a take ----------
+   Share opens the phone's share sheet with the audio file itself (Messages, AirDrop, email), so the friend
+   needs no app or link. Phones only open that sheet straight from a tap, so the first tap gets the file
+   ready and the second tap (Send) shares it. Where a browser can't share files, it downloads instead.
+   Trim makes a new take from the part you keep (MP3); the original stays as it is. */
+var SHARE = {}, TRIM = null;
+function takeFileName(f, ext) {
+  var s = songById(SONG), base = ((s ? s.title + ' - ' : '') + (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, ''))).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'Take';
+  return base + '.' + (ext || (String(f.name).split('.').pop() || 'mp3').toLowerCase());
+}
+function takeBlob(f) { return takeLink(f).then(function (u) { return fetch(u); }).then(function (r) { if (!r.ok) throw new Error('Couldn’t get the audio (' + r.status + ')'); return r.blob(); }); }
+function shareFile(file, title) {
+  var ok = false; try { ok = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) {}
+  if (ok) { navigator.share({ files: [file], title: title }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Couldn’t open sharing: ' + (e.message || e.name)); }); return; }
+  var u = URL.createObjectURL(file), a = document.createElement('a'); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+  toast('This browser can’t share files, so it downloaded instead. Send it from your downloads.');
+}
+ACT.takeShare = function (d, el) {
+  var f = takeById(d.id); if (!f) return;
+  if (SHARE[f.id]) { shareFile(SHARE[f.id], f.label || f.name); return; }
+  if (el) { el.disabled = true; el.textContent = 'Getting it ready…'; }
+  takeBlob(f).then(function (b) {
+    var ext = (String(f.name).split('.').pop() || '').toLowerCase(), type = b.type && /^audio\//.test(b.type) ? b.type : AUDIOTYPE[ext] || 'audio/mpeg';
+    SHARE[f.id] = new File([b], takeFileName(f), { type: type }); render._keep = true; render(); toast('Ready. Tap Send.');
+  }).catch(function (e) { if (el) { el.disabled = false; el.textContent = 'Share'; } toast(e.message || 'Couldn’t get the audio'); });
+};
+/* trim */
+function tmTime(s) { s = Math.max(0, s); var m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); }
+ACT.takeTrim = function (d) {
+  var f = takeById(d.id); if (!f) return; trimStop(); TRIM = { f: f, sid: SONG, st: 'loading' }; trimPaint();
+  var t = TRIM, AC = window.AudioContext || window.webkitAudioContext;
+  Promise.all([takeBlob(f).then(function (b) { return b.arrayBuffer(); }), lameLoad()]).then(function (r) {
+    var ctx = new AC(); return new Promise(function (res, rej) { ctx.decodeAudioData(r[0], res, function () { rej(new Error('Couldn’t read that audio')); }); }).then(function (buf) { try { ctx.close(); } catch (e) {} return buf; });
+  }).then(function (buf) {
+    if (TRIM !== t) return; t.buf = buf; t.a = 0; t.b = buf.duration; t.st = 'ready';
+    var N = 160, ch = buf.getChannelData(0), ch2 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null, per = Math.max(1, Math.floor(ch.length / N)), pk = [], mx = 0;
+    for (var i = 0; i < N; i++) { var m = 0; for (var j = i * per, e = Math.min(ch.length, j + per); j < e; j += 16) { var v = Math.abs(ch[j]); if (ch2) v = Math.max(v, Math.abs(ch2[j])); if (v > m) m = v; } pk.push(m); if (m > mx) mx = m; }
+    t.peaks = pk.map(function (v) { return mx ? v / mx : 0; }); trimPaint();
+  }).catch(function (e) { if (TRIM === t) { t.st = 'err'; t.err = e.message; trimPaint(); } });
+};
+function trimWave() {
+  var t = TRIM, W = 320, H = 72, n = t.peaks.length, bw = W / n, d = t.buf.duration;
+  var bars = t.peaks.map(function (v, i) { var h = Math.max(2, v * (H - 6)); return '<rect x="' + (i * bw + 0.5).toFixed(1) + '" y="' + ((H - h) / 2).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1"/>'; }).join('');
+  return '<svg class="trimwave" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true"><g class="tw-bars">' + bars + '</g><rect class="tw-cut" id="tw_l" x="0" y="0" width="' + (t.a / d * W).toFixed(1) + '" height="' + H + '"/><rect class="tw-cut" id="tw_r" x="' + (t.b / d * W).toFixed(1) + '" y="0" width="' + ((1 - t.b / d) * W).toFixed(1) + '" height="' + H + '"/><line class="tw-ph" id="tw_ph" x1="-5" x2="-5" y1="0" y2="' + H + '"/></svg>';
+}
+var TRIMP = false; /* true while the trim sheet redraws itself, so that isn't taken as closing it */
+function trimPaint() { TRIMP = true; try { trimPaint0(); } finally { TRIMP = false; } }
+function trimPaint0() {
+  var t = TRIM; if (!t) return; var f = t.f, h = sxHead('Trim: ' + (f.label || f.name));
+  if (t.st === 'loading') { sheet(h + TP.loading('Loading the audio…')); return; }
+  if (t.st === 'err') { sheet(h + '<div class="tp-err">' + esc(t.err || 'Couldn’t load it') + '</div>'); return; }
+  var d = t.buf.duration, step = d > 600 ? 0.5 : 0.1;
+  sheet(h + '<p class="small muted" style="margin-top:0">Drag the start and end to cut time off the beginning or end. This makes a new take; the original stays.</p>' + trimWave() +
+    '<div class="trimrow"><label class="tp-label" for="tr_a">Start <b id="tr_at">' + tmTime(t.a) + '</b></label><input type="range" id="tr_a" min="0" max="' + d.toFixed(2) + '" step="' + step + '" value="' + t.a.toFixed(2) + '"></div>' +
+    '<div class="trimrow"><label class="tp-label" for="tr_b">End <b id="tr_bt">' + tmTime(t.b) + '</b></label><input type="range" id="tr_b" min="0" max="' + d.toFixed(2) + '" step="' + step + '" value="' + t.b.toFixed(2) + '"></div>' +
+    '<p class="small" id="tr_len">Keeps <b>' + tmTime(t.b - t.a) + '</b> of ' + tmTime(d) + '.</p>' +
+    '<div class="flex" style="gap:8px;flex-wrap:wrap"><button class="tp-btn tp-ghost tp-sm" data-act="trimPlay" data-a="all">' + (t.playing === 'all' ? '■ Stop' : '▶ Play the cut') + '</button><button class="tp-btn tp-ghost tp-sm" data-act="trimPlay" data-a="start">' + (t.playing === 'start' ? '■ Stop' : '▶ First 3 sec') + '</button><button class="tp-btn tp-ghost tp-sm" data-act="trimPlay" data-a="end">' + (t.playing === 'end' ? '■ Stop' : '▶ Last 3 sec') + '</button></div>' +
+    '<div id="tr_msg" class="small muted" style="min-height:1.4em;margin-top:8px">' + esc(t.msg || '') + '</div>' +
+    '<div class="acts"><button class="tp-btn tp-ghost" data-act="trimSend"' + (t.busy ? ' disabled' : '') + '>' + (t.file && t.fileKey === trimKey() ? 'Send' : 'Send the cut') + '</button><button class="tp-btn" data-act="trimSave"' + (t.busy ? ' disabled' : '') + '>Save as new take</button></div>');
+}
+function trimKey() { return TRIM ? TRIM.a.toFixed(2) + '-' + TRIM.b.toFixed(2) : ''; }
+document.addEventListener('input', function (e) {
+  if (!TRIM || !TRIM.buf || !e.target || (e.target.id !== 'tr_a' && e.target.id !== 'tr_b')) return;
+  var t = TRIM, d = t.buf.duration, v = +e.target.value;
+  if (e.target.id === 'tr_a') { t.a = Math.min(v, t.b - 0.5); if (t.a < 0) t.a = 0; if (+e.target.value !== t.a) e.target.value = t.a; }
+  else { t.b = Math.max(v, t.a + 0.5); if (t.b > d) t.b = d; if (+e.target.value !== t.b) e.target.value = t.b; }
+  var W = 320, l = document.getElementById('tw_l'), r = document.getElementById('tw_r');
+  if (l) l.setAttribute('width', (t.a / d * W).toFixed(1)); if (r) { r.setAttribute('x', (t.b / d * W).toFixed(1)); r.setAttribute('width', ((1 - t.b / d) * W).toFixed(1)); }
+  var at = document.getElementById('tr_at'), bt = document.getElementById('tr_bt'), ln = document.getElementById('tr_len');
+  if (at) at.textContent = tmTime(t.a); if (bt) bt.textContent = tmTime(t.b); if (ln) ln.innerHTML = 'Keeps <b>' + tmTime(t.b - t.a) + '</b> of ' + tmTime(d) + '.';
+  if (t.file && t.fileKey !== trimKey()) { var sb = document.querySelector('[data-act="trimSend"]'); if (sb) sb.textContent = 'Send the cut'; }
+});
+function trimStop() {
+  var t = TRIM; if (!t) return; if (t.src) { try { t.src.onended = null; t.src.stop(); } catch (e) {} t.src = null; } if (t.ctx) { try { t.ctx.close(); } catch (e) {} t.ctx = null; }
+  if (t.raf) cancelAnimationFrame(t.raf); t.playing = null; var ph = document.getElementById('tw_ph'); if (ph) { ph.setAttribute('x1', -5); ph.setAttribute('x2', -5); }
+}
+ACT.trimPlay = function (d) {
+  var t = TRIM; if (!t || !t.buf) return; var was = t.playing; trimStop(); if (was === d.a) { trimPaint(); return; }
+  var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createBufferSource(), from = t.a, len = t.b - t.a;
+  if (d.a === 'start') len = Math.min(3, len); else if (d.a === 'end') { from = Math.max(t.a, t.b - 3); len = t.b - from; }
+  src.buffer = t.buf; src.connect(ctx.destination); src.start(0, from, len); t.ctx = ctx; t.src = src; t.playing = d.a; var t0 = ctx.currentTime, dur = t.buf.duration;
+  src.onended = function () { if (TRIM === t && t.src === src) { trimStop(); trimPaint(); } };
+  (function tick() { if (TRIM !== t || t.src !== src) return; var x = (from + (ctx.currentTime - t0)) / dur * 320, ph = document.getElementById('tw_ph'); if (ph) { ph.setAttribute('x1', x.toFixed(1)); ph.setAttribute('x2', x.toFixed(1)); } t.raf = requestAnimationFrame(tick); })();
+  trimPaint();
+};
+/* the kept part as an MP3, with a short fade at each cut so there's no click */
+function trimEncode(prog) {
+  var t = TRIM, buf = t.buf, sr = buf.sampleRate, nc = Math.min(2, buf.numberOfChannels), s0 = Math.floor(t.a * sr), s1 = Math.min(buf.length, Math.floor(t.b * sr)), n = s1 - s0, fade = Math.min(Math.floor(sr * 0.012), Math.floor(n / 4));
+  if ([32000, 44100, 48000].indexOf(sr) < 0) return Promise.reject(new Error('Unusual sample rate (' + sr + ' Hz)'));
+  var kbps = [320, 256, 224, 192, 160, 128].filter(function (k) { return k * 125 * (n / sr) < 50e6; })[0]; if (!kbps) return Promise.reject(new Error('That’s too long to fit in 50 MB'));
+  return lameLoad().then(function (L) {
+    var enc = new L.Mp3Encoder(nc, sr, kbps), ch = [];
+    for (var c = 0; c < nc; c++) { var src = buf.getChannelData(c), o = new Int16Array(n); for (var i = 0; i < n; i++) { var g = i < fade ? i / fade : i > n - fade ? (n - i) / fade : 1, x = Math.max(-1, Math.min(1, src[s0 + i] * g)); o[i] = x < 0 ? x * 32768 : x * 32767; } ch.push(o); }
+    var parts = [], pos = 0, step = 1152 * 60;
+    return new Promise(function (res) { (function go() {
+      var end = Math.min(n, pos + step);
+      for (; pos < end; pos += 1152) { var m = nc === 2 ? enc.encodeBuffer(ch[0].subarray(pos, pos + 1152), ch[1].subarray(pos, pos + 1152)) : enc.encodeBuffer(ch[0].subarray(pos, pos + 1152)); if (m.length) parts.push(m); }
+      prog(Math.round(pos / n * 100)); if (pos < n) setTimeout(go, 0); else { var tl = enc.flush(); if (tl.length) parts.push(tl); res(new Blob(parts, { type: 'audio/mpeg' })); }
+    })(); });
+  });
+}
+function trimMsg(m) { if (TRIM) TRIM.msg = m; var el = document.getElementById('tr_msg'); if (el) el.textContent = m; }
+function trimMake(then) {
+  var t = TRIM; if (!t || !t.buf || t.busy) return; if (t.file && t.fileKey === trimKey()) { then(t.file); return; }
+  trimStop(); t.busy = true; trimPaint(); var key = trimKey();
+  trimEncode(function (p) { trimMsg('Making the MP3… ' + p + '%'); }).then(function (b) {
+    if (TRIM !== t) return; t.busy = false; t.file = new File([b], takeFileName(t.f, 'mp3').replace(/\.mp3$/, ' (trimmed).mp3'), { type: 'audio/mpeg' }); t.fileKey = key; trimMsg(''); then(t.file);
+  }).catch(function (e) { if (TRIM === t) { t.busy = false; trimMsg(''); trimPaint(); toast(e.message || 'Couldn’t make the MP3'); } });
+}
+ACT.trimSend = function () {
+  var t = TRIM; if (!t) return;
+  if (t.file && t.fileKey === trimKey()) { shareFile(t.file, (t.f.label || t.f.name) + ' (trimmed)'); return; }
+  trimMake(function () { trimPaint(); trimMsg('Ready. Tap Send.'); });
+};
+ACT.trimSave = function () {
+  var t = TRIM; if (!t) return;
+  trimMake(function (file) {
+    var up = new File([file], file.name, { type: 'audio/mpeg' }); up.label = ((t.f.label || String(t.f.name).replace(/\.[a-z0-9]+$/i, '')) + ' (trimmed)').slice(0, 80); up.secs = Math.round(t.b - t.a);
+    var sid = t.sid; TRIM = null; closeSheet(); toast('Saving the trimmed take…'); songUploadFiles(sid, [up]);
+  });
+};
+var _closeSheet31 = closeSheet;
+closeSheet = function () { if (TRIM && !TRIMP) { trimStop(); TRIM = null; } return _closeSheet31.apply(this, arguments); };
 
 /* ---------- update check: version.json next to the page says what's live ---------- */
 var UPD = { last: 0, shown: '' };

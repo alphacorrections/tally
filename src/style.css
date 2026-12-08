@@ -980,3 +980,15 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .fcv-sc:active{cursor:grabbing}
 .fcv-p{overflow:hidden}
 .cup .tp-row{padding-left:0;padding-right:0}
+
+/* takes: actions row, trim */
+.takeacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.takeacts .overbtn{margin-top:0;margin-left:0}
+.takeacts .tp-btn{text-transform:none;letter-spacing:0}
+.takeacts .tp-btn.on{background:var(--hi);color:#111;border-color:transparent}
+.trimwave{display:block;width:100%;height:72px;margin:4px 0 6px;border-radius:10px;background:rgba(255,255,255,.06)}
+.trimwave .tw-bars rect{fill:var(--c1)}
+.trimwave .tw-cut{fill:#000;opacity:.55}
+.trimwave .tw-ph{stroke:var(--tp-ink);stroke-width:1.5}
+.trimrow{margin-top:6px}
+.trimrow input[type=range]{width:100%;accent-color:var(--hi)}
