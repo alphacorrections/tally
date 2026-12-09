@@ -2005,7 +2005,7 @@ ACT.takePlay = function (d, el) {
     render._keep = true; render(); var a = document.querySelector('.take audio[data-path="' + f.path + '"]'); if (a) a.play().catch(function () {});
   }).catch(function (e) { var b = document.querySelector('[data-act=takePlay][data-id="' + f.id + '"]'); if (b) { b.disabled = false; b.textContent = '▶ Play'; } toast(e.message); });
 };
-ACT.takeMenu = function (d) { var f = takeById(d.id); if (!f) return; sheet(sxHead(f.label || f.name) + '<p class="small muted" style="margin-top:0">' + esc(f.name) + ' · ' + fileSize(f.size) + '</p>' + textField('tk_label', 'Name', f.label || '', 'e.g. Chorus idea, demo 2') + '<div class="acts" style="flex-wrap:wrap"><button class="tp-btn tp-ghost" data-act="takeDel" data-id="' + esc(f.id) + '" data-label="Delete this take">Delete</button><button class="tp-btn tp-ghost" data-act="takeGet" data-id="' + esc(f.id) + '">Download</button><button class="tp-btn" data-act="takeSave" data-id="' + esc(f.id) + '">Save</button></div>'); };
+ACT.takeMenu = function (d) { var f = takeById(d.id); if (!f) return; sheet(sxHead(f.label || f.name) + '<p class="small muted" style="margin-top:0">' + esc(f.name) + ' · ' + fileSize(f.size) + '</p>' + textField('tk_label', 'Name', f.label || '', 'e.g. Chorus idea, demo 2') + '<div class="acts" style="flex-wrap:wrap"><button class="tp-btn tp-ghost" data-act="takeDel" data-id="' + esc(f.id) + '" data-label="Delete this take">Delete</button><button class="tp-btn tp-ghost" data-act="takeGet" data-id="' + esc(f.id) + '">Download</button>' + (songAudioOK() ? '<button class="tp-btn tp-ghost" data-act="takeSides" data-id="' + esc(f.id) + '">Sound in one ear? Fix it</button>' : '') + '<button class="tp-btn" data-act="takeSave" data-id="' + esc(f.id) + '">Save</button></div>'); };
 ACT.takeSave = function (d) { var s = songById(SONG), f = takeById(d.id); if (!s || !f) return; var nl = val('tk_label').trim().slice(0, 80) || f.name; if (nl !== f.label) { f.label = nl; songMark(s, 'renamed a take to ' + nl); } shTouch('songs', s); closeSheet(); render._keep = true; render(); };
 ACT.takeGet = function (d) { var f = takeById(d.id); if (!f) return; takeLink(f).then(function (u) { var a = document.createElement('a'); a.href = u + '&download=' + encodeURIComponent(f.name); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }).catch(function (e) { toast(e.message); }); };
 ACT.takeDel = function (d, el) { armDelete(el, function () { var s = songById(SONG), f = takeById(d.id); if (!s || !f) return; songStore('DELETE', 'object/songs/' + f.path).catch(function () {}).then(function () { s.files = (s.files || []).filter(function (x) { return x.id !== f.id; }); songMark(s, 'removed a take'); shTouch('songs', s); closeSheet(); render._keep = true; render(); toast('Deleted.'); }); }); };
@@ -2121,7 +2121,7 @@ ACT.recStart = function () {
     mr.onstop = function () {
       if (!REC || REC !== mine || REC.cancel) return; REC.ms = Date.now() - REC.t0; REC.blob = new Blob(REC.chunks, { type: REC.type }); recRelease();
       if (!REC.blob.size) { REC.state = 'idle'; recPaint(); toast('Nothing was recorded. Try again.'); return; }
-      REC.url = URL.createObjectURL(REC.blob); var d = new Date(); REC.name = 'Idea ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); REC.state = 'done'; recPaint();
+      REC.url = URL.createObjectURL(REC.blob); REC.fix = recSides(REC); var d = new Date(); REC.name = 'Idea ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); REC.state = 'done'; recPaint();
     };
     mr.start(1000); REC.t0 = Date.now(); REC.state = 'rec'; recPaint();
     try { var C = window.AudioContext || window.webkitAudioContext, ctx = new C(), an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an); REC.ctx = ctx; REC.an = an; REC.buf = new Uint8Array(an.fftSize); } catch (e) {}
@@ -2139,7 +2139,9 @@ ACT.recStart = function () {
 ACT.recStop = function () { if (!REC || !REC.mr || REC.state !== 'rec') return; REC.state = 'saving'; recPaint(); try { REC.mr.stop(); } catch (e) {} };
 ACT.recAgain = function () { if (REC && REC.url) URL.revokeObjectURL(REC.url); REC = { sid: REC.sid, state: 'idle' }; ACT.recStart(); };
 ACT.recSave = function () {
-  if (!REC || !REC.blob) return; var name = val('rec_name').trim() || REC.name, ext = /mp4|m4a|aac/.test(REC.type) ? 'm4a' : /webm/.test(REC.type) ? 'webm' : /ogg/.test(REC.type) ? 'ogg' : 'm4a';
+  if (!REC || !REC.blob) return;
+  if (REC.fix && !REC.fixed) { var r0 = REC, nm = val('rec_name'); r0.state = 'saving'; recPaint(); r0.fix.then(function () { if (REC !== r0) return; r0.fixed = true; r0.state = 'done'; recPaint(); var el = document.getElementById('rec_name'); if (el) el.value = nm; ACT.recSave(); }); return; }
+  var name = val('rec_name').trim() || REC.name, ext = /mpeg|mp3/.test(REC.type) ? 'mp3' : /mp4|m4a|aac/.test(REC.type) ? 'm4a' : /webm/.test(REC.type) ? 'webm' : /ogg/.test(REC.type) ? 'ogg' : 'm4a';
   if (REC.blob.size > 52428800) { toast('That recording is over 50 MB. Record it in shorter parts.'); return; }
   var f = new File([REC.blob], name.replace(/[^\w ,.-]+/g, '').slice(0, 60) + '.' + ext, { type: REC.type }); f.label = name.slice(0, 80); f.rec = true; f.secs = Math.round(REC.ms / 1000);
   var sid = REC.sid, url = REC.url; REC.state = 'saving'; recPaint();
@@ -2296,7 +2298,7 @@ ACT.ovrStart = function () {
     o.stream = stream; o.mr = mr; o.chunks = []; o.type = (mr.mimeType || type || 'audio/mp4').split(';')[0];
     mr.ondataavailable = function (ev) { if (ev.data && ev.data.size) o.chunks.push(ev.data); };
     mr.onstop = function () { if (OVR !== o || o.cancel) return; ovrRelease(false); o.state = 'prep'; ovrPaint(); o.voiceBlob = new Blob(o.chunks, { type: o.type });
-      o.voiceBlob.arrayBuffer().then(function (ab) { return new Promise(function (res, rej) { o.ctx.decodeAudioData(ab, res, rej); }); }).then(function (vb) { if (OVR !== o) return; o.voice = vb; var d = new Date(); o.name = o.name || 'Melody ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' over ' + (o.f.label || o.f.name).slice(0, 40); o.state = 'done'; ovrPaint(); })
+      o.voiceBlob.arrayBuffer().then(function (ab) { return new Promise(function (res, rej) { o.ctx.decodeAudioData(ab, res, rej); }); }).then(function (vb) { if (OVR !== o) return; var sd = sideCheck(vb); if (sd >= 0) vb.getChannelData(1 - sd).set(vb.getChannelData(sd)); o.voice = vb; var d = new Date(); o.name = o.name || 'Melody ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' over ' + (o.f.label || o.f.name).slice(0, 40); o.state = 'done'; ovrPaint(); })
         .catch(function (e) { o.state = 'err'; o.err = 'Couldn’t read the recording: ' + (e && e.message || e); ovrPaint(); }); };
     mr.start(500); var c0 = o.ctx.currentTime, when = c0 + 0.25, src = o.ctx.createBufferSource(); src.buffer = o.bed; src.connect(o.ctx.destination); src.start(when); o.src = src;
     var inLat = 0; try { inLat = +(stream.getAudioTracks()[0].getSettings().latency) || 0; } catch (e) {}
@@ -2956,4 +2958,47 @@ PAGES.cards = function () {
   var planned = owed.filter(function (c) { return +c.fixedPay > 0; }).length;
   var row = '<button class="glass tp-row planrow" data-act="payPlan"><span class="tp-t"><b>' + (planned ? 'Card payment plan' : 'Make a card payment plan') + '</b><span>' + (planned ? planned + ' of ' + owed.length + ' cards on a set monthly amount' : 'Set what you’ll really pay each month, so the forecast matches') + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>';
   var at = h.indexOf('<div class="tp-sect">'); return at >= 0 ? h.slice(0, at) + row + h.slice(at) : h + row;
+};
+
+
+/* ---------- one-ear recordings ----------
+   iPhone bug (WebKit 281978): with echo cancellation off (we turn it off for a cleaner mic), the mic lands in the
+   left channel only, so the take plays in one ear. Spot a take with sound on one side only and make a mono MP3
+   from that side, which plays in both ears. The original is kept. */
+function sideCheck(buf) { /* the channel that has the sound when the other is (nearly) silent, else -1 */
+  if (!buf || buf.numberOfChannels < 2) return -1; var a = buf.getChannelData(0), b = buf.getChannelData(1), sa = 0, sb = 0;
+  for (var i = 0; i < a.length; i += 7) { sa += a[i] * a[i]; sb += b[i] * b[i]; }
+  if (sa + sb < 1e-6) return -1; if (sb < sa * 0.001) return 0; if (sa < sb * 0.001) return 1; return -1;
+}
+function audioDecode(blob) { var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(); return blob.arrayBuffer().then(function (ab) { return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, function () { rej(new Error('Couldn’t read that audio')); }); }); }).then(function (b) { try { ctx.close(); } catch (e) {} return b; }, function (e) { try { ctx.close(); } catch (x) {} throw e; }); }
+function monoMp3(buf, c, prog) {
+  return lameLoad().then(function (L) {
+    var sr = buf.sampleRate; if ([32000, 44100, 48000].indexOf(sr) < 0) throw new Error('Unusual sample rate (' + sr + ' Hz)');
+    var fd = buf.getChannelData(c), n = fd.length, pcm = new Int16Array(n); for (var i = 0; i < n; i++) { var x = Math.max(-1, Math.min(1, fd[i])); pcm[i] = x < 0 ? x * 32768 : x * 32767; }
+    var enc = new L.Mp3Encoder(1, sr, 192), parts = [], pos = 0, step = 1152 * 80;
+    return new Promise(function (res) { (function go() {
+      var end = Math.min(n, pos + step); for (; pos < end; pos += 1152) { var m = enc.encodeBuffer(pcm.subarray(pos, pos + 1152)); if (m.length) parts.push(m); }
+      if (prog) prog(Math.round(pos / n * 100));
+      if (pos < n) setTimeout(go, 0); else { var t = enc.flush(); if (t.length) parts.push(t); res(new Blob(parts, { type: 'audio/mpeg' })); }
+    })(); });
+  });
+}
+function recSides(r) { /* runs right after a recording stops; Save waits for it */
+  if (!songAudioOK()) return null;
+  return audioDecode(r.blob).then(function (buf) { var c = sideCheck(buf); if (c < 0) return; return monoMp3(buf, c).then(function (mp3) {
+    if (REC !== r || !mp3.size) return; try { URL.revokeObjectURL(r.url); } catch (e) {} r.blob = mp3; r.type = 'audio/mpeg'; r.url = URL.createObjectURL(mp3); r.sided = true; if (r.state === 'done') { var nm = val('rec_name'), el; recPaint(); el = document.getElementById('rec_name'); if (el && nm) el.value = nm; } }); }).catch(function () {});
+}
+ACT.takeSides = function (d, el) {
+  var f = takeById(d.id), sid = SONG; if (!f || el.disabled) return; el.disabled = true; el.textContent = 'Checking…';
+  var say = function (t) { var b = document.querySelector('[data-act=takeSides][data-id="' + f.id + '"]'); if (b) b.textContent = t; };
+  takeBlob(f, function (p) { say('Loading… ' + p + '%'); }).then(audioDecode).then(function (buf) {
+    var c = sideCheck(buf);
+    if (c < 0) { say('Sound in one ear? Fix it'); el.disabled = false; toast(buf.numberOfChannels < 2 ? 'This take is already mono, so it plays in both ears. Check the headphones or the phone’s Mono Audio setting.' : 'Both sides of this take have sound, so the take isn’t the problem. Check the headphones.'); return; }
+    say('Fixing… 0%');
+    return monoMp3(buf, c, function (p) { say('Fixing… ' + p + '%'); }).then(function (mp3) {
+      var base = String(f.label || f.name).replace(/\.[a-z0-9]+$/i, ''), up = new File([mp3], base.replace(/[^\w ,.-]+/g, '').slice(0, 50) + ' both ears.mp3', { type: 'audio/mpeg' });
+      up.label = (base + ' (both ears)').slice(0, 80); up.secs = Math.round(buf.duration);
+      closeSheet(); toast('Saving a copy that plays in both ears. The original stays.'); songUploadFiles(sid, [up]);
+    });
+  }).catch(function (e) { say('Sound in one ear? Fix it'); el.disabled = false; toast(e.message || 'Couldn’t fix that take'); });
 };

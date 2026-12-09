@@ -1,1 +1,1 @@
-Songs: takes download fully before playing (no more stutter from streaming), and the phone switches back to music sound after recording.
+Songs: recordings that land in one ear (an iPhone bug) are fixed to play in both ears, and older takes get a Fix button.
