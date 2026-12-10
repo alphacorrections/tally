@@ -53,7 +53,7 @@ How to answer:
   Several changes at once are fine: one block each. Only use an action when they asked for a change, or when you suggest one and they say yes. You can't move real money, pay a bill, or touch their bank or card accounts; Tally only tracks. If they ask for something none of these cover, say what to tap in Tally instead, in one line.`;
 
 /* One-shot jobs the app asks for outside the chat. Each has its own instructions; "json" ones return data the app lays out itself. */
-type Task = { system: string; search: boolean; json: boolean; data?: boolean; user: (i: Record<string, unknown>) => string };
+type Task = { system: string; search: boolean; json: boolean; data?: boolean; image?: boolean; user: (i: Record<string, unknown>) => string };
 const J = (o: unknown) => JSON.stringify(o).slice(0, 6000);
 const TASKS: Record<string, Task> = {
   trip: { search: true, json: true, system: `You estimate what a trip will cost, for a budgeting app. Today is {TODAY}. Search the web for current prices (round-trip economy flights for those dates, mid-range lodging, typical daily costs). Use real figures you find; if you can't find one, give a careful estimate and say so in its note. All amounts are US dollars for ALL travelers together unless the field says per person. Reply with ONLY a JSON object, no other text:
@@ -78,6 +78,40 @@ const TASKS: Record<string, Task> = {
     user: (i) => "Plan: " + J(i) },
   insights: { search: false, json: true, data: true, system: `You look at one person's budget data and point out what matters this week. Today is {TODAY}. Use only DATA. Reply with ONLY a JSON object: {"items":[{"title":"","text":""}]} with exactly 3 items. Each title is under 9 words. Each text is one or two short sentences with their real numbers and one concrete next step. Pick the three most useful, different things: something to watch, something going well, something to do. Plain language, no pep talk, no investment advice.`,
     user: () => "What should I know this week?" },
+  /* ---- dream trips (Together) ---- */
+  tripblend: { search: true, json: true, system: `You help a couple find trips they will both love. Today is {TODAY}. The input has each person's answers about how they like to travel, past trips with how each rated them, and where they leave from. Search the web for current costs. Amounts are US dollars for both of them together, from their home airport. Reply with ONLY a JSON object:
+{"together":"one or two sentences on what they both want","differ":[{"topic":"short","a":"what the first person wants","b":"what the second wants","bridge":"one line on how a trip can give both"}],"picks":[{"dest":"City, Country","why":"one line, naming what each of them gets","bestMonths":"e.g. May to June","nights":4,"costFor2":0,"note":"one line: what the cost covers"}]}
+Give 4 picks: a mix of nearby and far, at least one that fits a tight budget. Leave "differ" empty if they agree. Respect each person's dealbreakers. Use real prices you find; say when a figure is an estimate.`,
+    user: (i) => "Couple: " + J(i) },
+  tripdeck: { search: false, json: true, system: `You make a deck of destination cards for a couple to swipe through. Today is {TODAY}. Use their travel answers and past trip ratings. Mix famous and lesser-known places, near and far, cheap and splurge. Skip every place in "skip". Costs are rough US dollar ranges for both of them, from their home airport, for the suggested number of nights. Reply with ONLY a JSON object:
+{"cards":[{"dest":"City or region, Country","blurb":"one vivid line, under 110 characters","vibe":["2 or 3 short tags"],"bestMonths":[5,6],"cheapMonths":[4],"nights":4,"low":0,"high":0}]}
+Give exactly 10 cards. Months are numbers 1 to 12.`,
+    user: (i) => "Couple: " + J(i) },
+  tripresearch: { search: true, json: true, system: `You research a trip for a couple, for their shared planner. Today is {TODAY}. Search the web for current prices, the best and cheapest months to go, entry rules for US citizens, and things to do that match what each of them likes. Amounts are US dollars for both together. Reply with ONLY a JSON object:
+{"summary":"two sentences","bestMonths":[5,6],"cheapMonths":[4],"monthsNote":"one line on weather and crowds","international":true,"entry":"one line: passport validity, visa or ESTA rules for US citizens, or empty","cost":{"total":0,"items":[{"label":"Flights","amount":0}],"note":"where the numbers came from"},"ideas":["5 to 7 specific things, each one line, noting whose interest it fits and the price if any"],"travel":["2 to 4 lines on getting there and around"],"tips":["up to 3 specific ways to spend less"],"whenToBook":"one sentence"}
+Use the dates if given; otherwise cost a typical trip of the given nights in a good month. Never invent a price you did not find; say when something is an estimate.`,
+    user: (i) => "Trip: " + J(i) },
+  tripdates: { search: true, json: true, system: `Find the cheapest dates for a round trip inside a window. Today is {TODAY}. Search the web for current round-trip economy fares. Avoid the "busy" dates. Prefer long weekends and holidays when the trip is short. Reply with ONLY a JSON object:
+{"options":[{"depart":"YYYY-MM-DD","ret":"YYYY-MM-DD","fare":0,"note":"airline, stops, or why these dates"}],"note":"one line on how prices move across the window"}
+Give 3 to 5 options, cheapest first. "fare" is per person; use null when you could not find a real current fare. Never guess a fare.`,
+    user: (i) => "Search: " + J(i) },
+  stay: { search: true, json: true, system: `Find a current nightly price for a place to stay. Today is {TODAY}. Search the web. Reply with ONLY a JSON object: {"perNight":0,"where":"the property or area","note":"one short sentence, including where the price came from"}. Use null for perNight if you can't find a real current price. Never guess.`,
+    user: (i) => "Stay: " + J(i) },
+  tripcheck: { search: false, json: true, system: `Make a booking checklist for a couple's trip. Today is {TODAY}. Give the steps in order, each with a due date that leaves sensible room before the trip (flights about 6 to 10 weeks ahead for domestic and 3 to 5 months for international, passport renewals 10 or more weeks ahead, and so on). Skip anything in "done". Never date anything before today. Reply with ONLY a JSON object:
+{"items":[{"text":"short to-do, e.g. Book flights to Lisbon","due":"YYYY-MM-DD","why":"one short line"}]}
+Give 5 to 9 items.`,
+    user: (i) => "Trip: " + J(i) },
+  confirm: { search: false, json: true, image: true, system: `Read a travel booking confirmation (pasted text or a screenshot) and pull out what belongs on a calendar. Today is {TODAY}. Only use what is actually in it; never invent a time, number or address. Reply with ONLY a JSON object:
+{"items":[{"kind":"flight|stay|car|event|other","title":"short, e.g. Flight BOS to LIS (TP 218)","date":"YYYY-MM-DD","time":"HH:MM or empty","endDate":"YYYY-MM-DD or empty","conf":"confirmation code or empty","address":"or empty","note":"one line: seat, terminal, check-in time, cancel-by date"}]}
+If nothing usable is in it, return {"items":[]}.`,
+    user: (i) => "Confirmation: " + J({ text: String(i.text || "").slice(0, 5000), trip: i.trip || "" }) },
+  cardpick: { search: true, json: true, system: `Someone is booking a trip and wants to know which of their own credit cards to pay with. Today is {TODAY}. Search the web for each card's current foreign transaction fee and travel benefits (trip delay or cancellation coverage, rental car coverage, points on travel). Only choose among the cards listed; never suggest opening a new card. You are not a financial advisor. Reply with ONLY a JSON object:
+{"pick":"card name","why":"one or two lines","avoid":"a card to avoid for this trip and why, or empty","note":"one line on what to double-check in the card's terms"}`,
+    user: (i) => "Trip and cards: " + J(i) },
+  packing: { search: true, json: true, system: `Make a packing list for a couple's trip. Today is {TODAY}. Search for the weather forecast if the trip is within 10 days, otherwise typical weather for those dates. Fit the list to the activities. Reply with ONLY a JSON object:
+{"weather":"one line","items":[{"name":"short","cat":"Clothes|Toiletries|Gear|Documents|Tech|Other","buy":false}]}
+Give 20 to 35 items. Set "buy" true only for things people often need to buy for this kind of trip (sunscreen, adapters, travel-size toiletries).`,
+    user: (i) => "Trip: " + J(i) },
 };
 
 // deno-lint-ignore no-explicit-any
@@ -104,7 +138,17 @@ Deno.serve(async (req) => {
     while (msgs.length && msgs[0].role !== "user") msgs.shift();
     const T = p.task ? TASKS[String(p.task)] : null;
     if (p.task && !T) return json({ ok: false, error: "Unknown job." });
-    if (T) { msgs.length = 0; msgs.push({ role: "user", content: T.user((p.input && typeof p.input === "object") ? p.input : {}) }); }
+    // deno-lint-ignore no-explicit-any
+    let content: any = null;
+    if (T) {
+      const inp = (p.input && typeof p.input === "object") ? p.input : {};
+      content = T.user(inp);
+      // a screenshot for the jobs that read one: a JPEG, PNG or WebP data URL under about 5 MB
+      const m = T.image && typeof inp.image === "string" ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(inp.image) : null;
+      if (T.image && inp.image && (!m || m[2].length > 7_000_000)) return json({ ok: false, error: "That picture couldn’t be read. Try a smaller screenshot." });
+      if (m) content = [{ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } }, { type: "text", text: content }];
+      msgs.length = 0; msgs.push({ role: "user", content });
+    }
     if (!msgs.length || msgs[msgs.length - 1].role !== "user") return json({ ok: false, error: "Type a question." });
     const data = JSON.stringify(p.context || {}).slice(0, 60000);
 
