@@ -1025,7 +1025,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .trhome .grow{flex:1;min-width:0}
 .trmode{margin-bottom:14px}
 .trtx{margin-top:8px}
-.trcard{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none;transition:transform .22s ease,opacity .22s ease;cursor:grab}
+.trcard{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .22s ease,opacity .22s ease;cursor:grab}
 .trcard-in{position:relative;border-radius:22px;padding:22px 18px 16px;background:linear-gradient(160deg,rgba(0,0,0,.42),rgba(0,0,0,.62)),linear-gradient(160deg,var(--c1,#6b8f71),var(--c2,#3b6e8f));color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.25);box-shadow:0 10px 30px rgba(0,0,0,.18);overflow:hidden}
 .trcard-in .kv span,.trcard-in .kv b{color:#fff}
 .trcard-in p{margin:6px 0 10px;font-size:15px;line-height:1.4}
@@ -1033,7 +1033,10 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .trtags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.trtags .chip{background:rgba(255,255,255,.2);color:#fff;border-color:transparent}
 .trstamp{position:absolute;top:16px;padding:4px 10px;border:3px solid #fff;border-radius:8px;font-weight:800;letter-spacing:.08em;opacity:0;transition:opacity .12s}
 .trstamp.yes{left:16px;transform:rotate(-12deg)}.trstamp.no{right:16px;transform:rotate(12deg)}
-.trcard.lean-yes .trstamp.yes,.trcard.lean-no .trstamp.no{opacity:1}
-.trswipe{display:flex;justify-content:center;gap:28px;margin:16px 0 4px}
+.trstamp.maybe{left:50%;transform:translateX(-50%)}
+.trcard.lean-yes .trstamp.yes,.trcard.lean-no .trstamp.no,.trcard.lean-maybe .trstamp.maybe{opacity:1}
+.trbw{display:grid;justify-items:center;gap:4px;font-size:12px;opacity:.85}
+.trbtn.maybe{width:52px;height:52px;margin-top:5px;font-size:22px;background:var(--tp-card,#fff);color:var(--tp-ink,#222)}
+.trswipe{display:flex;justify-content:center;align-items:flex-start;gap:26px;margin:16px 0 4px}
 .trbtn{width:62px;height:62px;border-radius:50%;border:none;font-size:26px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}
 .trbtn.no{background:var(--tp-card,#fff);color:var(--tp-ink2,#666)}.trbtn.yes{background:var(--hi);color:#fff}

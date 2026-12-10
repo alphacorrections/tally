@@ -48,7 +48,7 @@ function tripsPage() {
   /* swipe */
   var deck = tripDeckLeft(), matches = tripMatches();
   h += '<div class="glass pad trdeckcta"><div class="flex" style="justify-content:space-between;flex-wrap:nowrap"><span><b>Swipe on places</b><span class="small muted" style="display:block">You each swipe on your own. Places you both like go on Someday.</span></span>' +
-    (deck.length ? '<button class="tp-btn tp-sm" data-act="tdOpen">Swipe ' + deck.length + '</button>' : aiBusyBtn('tdeck', 'Deal 10 places', 'tdDeal')) + '</div>' + (matches.length ? '<p class="small" style="margin:8px 0 0">♥ You both liked ' + esc(matches.slice(-4).map(function (c) { return c.dest; }).join(', ')) + '</p>' : '') + '</div>';
+    (deck.length ? '<button class="tp-btn tp-sm" data-act="tdOpen">Swipe ' + deck.length + '</button>' : aiBusyBtn('tdeck', 'Deal 10 places', 'tdDeal')) + '</div>' + (matches.length ? '<p class="small" style="margin:8px 0 0">♥ You both said yep to ' + esc(matches.slice(-4).map(function (c) { return c.dest; }).join(', ')) + '</p>' : '') + tripMaybeHtml() + '</div>';
   /* the list */
   var sec = function (title, list, empty) { if (!list.length && !empty) return ''; return '<div class="tp-sect"><span>' + title + '</span></div>' + (list.length ? '<div class="glass">' + list.map(tripRow).join('') + '</div>' : '<div class="glass"><div class="empty">' + empty + '</div></div>'); };
   var soon = all.filter(function (t) { var p = tripPhase(t); return p === 'now' || p === 'soon'; }).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
@@ -58,6 +58,7 @@ function tripsPage() {
   h += sec('Coming up', soon, '') + sec('Someday', some, 'Places you both like from the swipe deck or suggestions land here. Or add one yourself.') + sec('Been there', past, '');
   return h;
 }
+function tripMaybeHtml() { var m = tripMaybes(); if (!m.length) return ''; return '<label class="tp-label" style="margin-top:10px">Maybe later · tap one to move it to Someday</label><div class="chips trchips">' + m.slice(-12).map(function (c) { return '<button class="chip" data-act="tripMaybeAdd" data-id="' + c.id + '">' + esc(c.dest) + '</button>'; }).join('') + '</div>'; }
 function tripRow(t) {
   var p = tripPhase(t), d = tripDays(t), g = tripGoalOf(t), tg = tripTarget(t), have = tripHave(g), sub = [];
   if (p === 'now') sub.push('Happening now'); else if (p === 'soon') sub.push(d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : 'In ' + d + ' days · ' + shortDate(t.start)); else if (p === 'past') sub.push(shortDate(t.start) + ', ' + parseD(t.start).getFullYear());
@@ -111,6 +112,10 @@ function tripNew(dest, o) { o = o || {}; var t = { id: 't' + uid(), title: Strin
 
 /* ---------- 2. the swipe deck ---------- */
 function tripDeckLeft() { var me = SH.cfg.me, seen = {}; shLive('tripswipe').forEach(function (s) { if (s.who === me) seen[s.card] = 1; }); return shLive('tripdeck').filter(function (c) { return !seen[c.id]; }).sort(function (a, b) { return (a.at || '') < (b.at || '') ? -1 : 1; }); }
+/* a maybe pair: both of you would go, but at least one said maybe (not a priority) */
+function tripMaybes() { var by = {}; shLive('tripswipe').forEach(function (s) { (by[s.card] = by[s.card] || {})[s.who] = s.v; }); var me = shMe().id, th = shThem().id, have = {}; shLive('trips').forEach(function (t) { have[(t.dest || '').toLowerCase()] = 1; });
+  return shLive('tripdeck').filter(function (c) { var v = by[c.id]; return v && v[me] != null && v[th] != null && v[me] >= 0 && v[th] >= 0 && !(v[me] > 0 && v[th] > 0) && !have[c.dest.toLowerCase()]; }); }
+ACT.tripMaybeAdd = function (d) { var c = shLive('tripdeck').filter(function (x) { return x.id === d.id; })[0]; if (!c) return; var tid = ('m' + c.id).slice(0, 40); if (!tripById(tid)) tripNew(c.dest, { id: tid, nights: c.nights, budget: c.high ? Math.round((c.low + c.high) / 2) : 0, months: c.months, src: 'maybe' }); toast(c.dest + ' moved to Someday.'); rerender(); };
 function tripMatches() { var by = {}; shLive('tripswipe').forEach(function (s) { if (s.v > 0) (by[s.card] = by[s.card] || {})[s.who] = 1; }); var me = shMe().id, th = shThem().id; return shLive('tripdeck').filter(function (c) { return by[c.id] && by[c.id][me] && by[c.id][th]; }); }
 ACT.tdDeal = function () { aiGate(function () {
   var skip = shLive('tripdeck').map(function (c) { return c.dest; }).concat(shLive('trips').map(function (t) { return t.dest; })).slice(-60), x = tripCouple(); x.skip = skip;
@@ -123,31 +128,31 @@ ACT.tdOpen = function () { tdPaint(); };
 function tdPaint() {
   var left = tripDeckLeft(), c = left[0];
   if (!c) { sheet(sxHead('Swipe on places') + '<div class="empty">That’s the deck. ' + (tripMatches().length ? 'Your matches are on Someday.' : 'Matches show up once ' + esc(shThem().name) + ' swipes too.') + '</div><div class="acts">' + aiBusyBtn('tdeck', 'Deal 10 more', 'tdDeal') + '</div>'); return; }
-  sheet(sxHead('Swipe on places') + '<p class="small muted" style="margin-top:0">' + left.length + ' to go. Swipe right if you’d go, left if not. ' + esc(shThem().name) + ' won’t see your answers, only the matches.</p>' +
+  sheet(sxHead('Swipe on places') + '<p class="small muted" style="margin-top:0">' + left.length + ' to go. Right for yep, left for nope, up for maybe (you’d go, but it’s not a priority). ' + esc(shThem().name) + ' won’t see your answers, only the matches.</p>' +
     '<div class="trcard" id="trcard" data-id="' + c.id + '"><div class="trcard-in"><div class="trdest">' + esc(c.dest) + '</div><p>' + esc(c.blurb) + '</p><div class="trtags">' + (c.vibe || []).map(function (v) { return '<span class="chip">' + esc(v) + '</span>'; }).join('') + '</div>' +
     '<div class="kv"><span>Best months</span><b>' + esc(monthsTxt(c.months) || '—') + '</b></div>' + (c.cheap && c.cheap.length ? '<div class="kv"><span>Cheapest</span><b>' + esc(monthsTxt(c.cheap)) + '</b></div>' : '') +
-    (c.high ? '<div class="kv"><span>For two' + (c.nights ? ', ' + c.nights + ' nights' : '') + '</span><b>' + money(c.low) + '–' + money(c.high) + '</b></div>' : '') + '<span class="trstamp yes">GO</span><span class="trstamp no">NOPE</span></div></div>' +
-    '<div class="trswipe"><button class="trbtn no" data-act="tdVote" data-a="-1" aria-label="Not for me">✕</button><button class="trbtn yes" data-act="tdVote" data-a="1" aria-label="I’d go">♥</button></div>');
+    (c.high ? '<div class="kv"><span>For two' + (c.nights ? ', ' + c.nights + ' nights' : '') + '</span><b>' + money(c.low) + '–' + money(c.high) + '</b></div>' : '') + '<span class="trstamp yes">YEP</span><span class="trstamp no">NOPE</span><span class="trstamp maybe">MAYBE</span></div></div>' +
+    '<div class="trswipe"><span class="trbw"><button class="trbtn no" data-act="tdVote" data-a="-1" aria-label="Nope">✕</button>Nope</span><span class="trbw"><button class="trbtn maybe" data-act="tdVote" data-a="0" aria-label="Maybe">?</button>Maybe</span><span class="trbw"><button class="trbtn yes" data-act="tdVote" data-a="1" aria-label="Yep">♥</button>Yep</span></div>');
   tdDrag();
 }
 function tdDrag() {
-  var el = document.getElementById('trcard'); if (!el) return; var x0 = null, dx = 0;
-  el.addEventListener('pointerdown', function (e) { x0 = e.clientX; dx = 0; el.setPointerCapture(e.pointerId); el.style.transition = 'none'; });
-  el.addEventListener('pointermove', function (e) { if (x0 == null) return; dx = e.clientX - x0; el.style.transform = 'translateX(' + dx + 'px) rotate(' + dx / 18 + 'deg)'; el.classList.toggle('lean-yes', dx > 40); el.classList.toggle('lean-no', dx < -40); });
-  var up = function () { if (x0 == null) return; x0 = null; el.style.transition = ''; if (Math.abs(dx) > 90) tdVote(dx > 0 ? 1 : -1); else { el.style.transform = ''; el.classList.remove('lean-yes', 'lean-no'); } };
+  var el = document.getElementById('trcard'); if (!el) return; var x0 = null, y0 = 0, dx = 0, dy = 0;
+  el.addEventListener('pointerdown', function (e) { x0 = e.clientX; y0 = e.clientY; dx = dy = 0; el.setPointerCapture(e.pointerId); el.style.transition = 'none'; });
+  el.addEventListener('pointermove', function (e) { if (x0 == null) return; dx = e.clientX - x0; dy = Math.min(0, e.clientY - y0); var upish = dy < -40 && Math.abs(dx) < 60; el.style.transform = 'translate(' + dx + 'px,' + dy + 'px) rotate(' + dx / 18 + 'deg)'; el.classList.toggle('lean-yes', !upish && dx > 40); el.classList.toggle('lean-no', !upish && dx < -40); el.classList.toggle('lean-maybe', upish); });
+  var up = function () { if (x0 == null) return; x0 = null; el.style.transition = ''; if (dy < -80 && Math.abs(dx) < 70) tdVote(0); else if (Math.abs(dx) > 90) tdVote(dx > 0 ? 1 : -1); else { el.style.transform = ''; el.classList.remove('lean-yes', 'lean-no', 'lean-maybe'); } };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
 }
 ACT.tdVote = function (d) { tdVote(+d.a); };
 function tdVote(v) {
   var el = document.getElementById('trcard'); if (!el) return; var id = el.getAttribute('data-id'), c = shLive('tripdeck').filter(function (x) { return x.id === id; })[0]; if (!c) return;
-  var me = SH.cfg.me; shTouch('tripswipe', { id: (id + '_' + me).slice(0, 40), card: id, who: me, v: v > 0 ? 1 : -1 });
+  var me = SH.cfg.me; shTouch('tripswipe', { id: (id + '_' + me).slice(0, 40), card: id, who: me, v: v > 0 ? 1 : v < 0 ? -1 : 0 });
   var th = shLive('tripswipe').filter(function (s) { return s.card === id && s.who === shThem().id; })[0];
-  el.style.transform = 'translateX(' + (v > 0 ? 420 : -420) + 'px) rotate(' + (v > 0 ? 20 : -20) + 'deg)'; el.style.opacity = '0';
+  el.style.transform = v === 0 ? 'translateY(-420px)' : 'translateX(' + (v > 0 ? 420 : -420) + 'px) rotate(' + (v > 0 ? 20 : -20) + 'deg)'; el.style.opacity = '0';
   setTimeout(function () {
     if (v > 0 && th && th.v > 0) {
       var tid = ('m' + id).slice(0, 40); if (!tripById(tid)) tripNew(c.dest, { id: tid, nights: c.nights, budget: c.high ? Math.round((c.low + c.high) / 2) : 0, months: c.months, src: 'match' });
       toast('♥ It’s a match: you both want ' + c.dest + '. It’s on Someday.'); tripPush('♥ Trip match: you and ' + shMe().name + ' both want ' + c.dest + '.', tid);
-    }
+    } else if (v >= 0 && th && th.v >= 0) toast(c.dest + ' goes on Maybe later: you’d both go, but it’s not a top pick.');
     tdPaint();
   }, 220);
 }
