@@ -1025,7 +1025,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .trhome .grow{flex:1;min-width:0}
 .trmode{margin-bottom:14px}
 .trtx{margin-top:8px}
-.trcard{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .22s ease,opacity .22s ease;cursor:grab}
+.trcard{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none;transition:transform .22s ease,opacity .22s ease;cursor:grab}
 .trcard-in{position:relative;border-radius:22px;padding:22px 18px 16px;background:linear-gradient(160deg,rgba(0,0,0,.42),rgba(0,0,0,.62)),linear-gradient(160deg,var(--c1,#6b8f71),var(--c2,#3b6e8f));color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.25);box-shadow:0 10px 30px rgba(0,0,0,.18);overflow:hidden}
 .trcard-in .kv span,.trcard-in .kv b{color:#fff}
 .trcard-in p{margin:6px 0 10px;font-size:15px;line-height:1.4}
@@ -1040,3 +1040,19 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .trswipe{display:flex;justify-content:center;align-items:flex-start;gap:26px;margin:16px 0 4px}
 .trbtn{width:62px;height:62px;border-radius:50%;border:none;font-size:26px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}
 .trbtn.no{background:var(--tp-card,#fff);color:var(--tp-ink2,#666)}.trbtn.yes{background:var(--hi);color:#fff}
+.trcard-in{padding:0}
+.trbody{padding:16px 18px 14px}
+.trpics{position:relative;height:210px;background:rgba(0,0,0,.25);touch-action:none;overflow:hidden}
+.trpics img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;-webkit-user-drag:none}
+.trpic-empty{height:100%;display:grid;place-items:center;opacity:.6}.trpic-empty svg{width:40px;height:40px}
+.trdots{position:absolute;top:8px;left:0;right:0;display:flex;gap:4px;justify-content:center}
+.trdots i{width:22px;height:3px;border-radius:2px;background:rgba(255,255,255,.45)}.trdots i.on{background:#fff}
+.trcredit{position:absolute;right:8px;bottom:6px;font-size:10px;color:#fff;opacity:.8;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.trfor{display:grid;gap:4px;margin:2px 0 8px;font-size:14px;line-height:1.35}
+.trhl{margin:0 0 8px;padding-left:18px;font-size:14px;line-height:1.4}
+.trabout p{margin:0 0 8px;opacity:.9}.trabout a{color:#fff}
+.trwarn{font-size:13px;margin:8px 0 0;opacity:.9}
+.trcard .kv b{text-align:right;max-width:62%}
+.trbanner{position:relative;height:170px;border-radius:22px 22px 0 0;overflow:hidden;margin-top:12px}
+.trbanner img{width:100%;height:100%;object-fit:cover;display:block}
+.trbanner+.trhead{border-top-left-radius:0;border-top-right-radius:0;margin-top:0}

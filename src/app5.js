@@ -108,19 +108,21 @@ ACT.tripBlend = function () { aiGate(function () {
   aiRun('tblend', aiTask('tripblend', tripCouple()), function (j) { var r = j.data || {}; shTouch('tripmeta', { id: 'blend', res: { together: String(r.together || '').slice(0, 400), differ: (r.differ || []).slice(0, 4), picks: (r.picks || []).slice(0, 5) }, at: new Date().toISOString(), by: SH.cfg.me }); rerender(); });
 }); };
 ACT.tripFromPick = function (d) { var meta = shLive('tripmeta').filter(function (x) { return x.id === 'blend'; })[0], p = meta && meta.res && (meta.res.picks || [])[+d.a]; if (!p) return; var t = tripNew(p.dest, { nights: +p.nights || 0, budget: Math.round(num(p.costFor2)), src: 'suggested' }); toast(p.dest + ' is on Someday.'); tripPush(shMe().name + ' added ' + p.dest + ' to your Someday trips.', t.id); rerender(); };
-function tripNew(dest, o) { o = o || {}; var t = { id: 't' + uid(), title: String(dest).slice(0, 60), dest: String(dest).slice(0, 80), from: o.from || tripFrom(), start: o.start || '', end: o.end || '', nights: o.nights || 0, budget: o.budget || 0, months: o.months || [], src: o.src || 'added', by: SH.cfg.me, addedAt: new Date().toISOString() }; if (o.id) t.id = o.id; tripSave(t); return t; }
+function tripNew(dest, o) { o = o || {}; var t = { id: 't' + uid(), title: String(dest).slice(0, 60), dest: String(dest).slice(0, 80), from: o.from || tripFrom(), start: o.start || '', end: o.end || '', nights: o.nights || 0, budget: o.budget || 0, months: o.months || [], wiki: o.wiki || '', src: o.src || 'added', by: SH.cfg.me, addedAt: new Date().toISOString() }; if (o.id) t.id = o.id; tripSave(t); return t; }
 
 /* ---------- 2. the swipe deck ---------- */
 function tripDeckLeft() { var me = SH.cfg.me, seen = {}; shLive('tripswipe').forEach(function (s) { if (s.who === me) seen[s.card] = 1; }); return shLive('tripdeck').filter(function (c) { return !seen[c.id]; }).sort(function (a, b) { return (a.at || '') < (b.at || '') ? -1 : 1; }); }
 /* a maybe pair: both of you would go, but at least one said maybe (not a priority) */
 function tripMaybes() { var by = {}; shLive('tripswipe').forEach(function (s) { (by[s.card] = by[s.card] || {})[s.who] = s.v; }); var me = shMe().id, th = shThem().id, have = {}; shLive('trips').forEach(function (t) { have[(t.dest || '').toLowerCase()] = 1; });
   return shLive('tripdeck').filter(function (c) { var v = by[c.id]; return v && v[me] != null && v[th] != null && v[me] >= 0 && v[th] >= 0 && !(v[me] > 0 && v[th] > 0) && !have[c.dest.toLowerCase()]; }); }
-ACT.tripMaybeAdd = function (d) { var c = shLive('tripdeck').filter(function (x) { return x.id === d.id; })[0]; if (!c) return; var tid = ('m' + c.id).slice(0, 40); if (!tripById(tid)) tripNew(c.dest, { id: tid, nights: c.nights, budget: c.high ? Math.round((c.low + c.high) / 2) : 0, months: c.months, src: 'maybe' }); toast(c.dest + ' moved to Someday.'); rerender(); };
+ACT.tripMaybeAdd = function (d) { var c = shLive('tripdeck').filter(function (x) { return x.id === d.id; })[0]; if (!c) return; var tid = ('m' + c.id).slice(0, 40); if (!tripById(tid)) tripNew(c.dest, { id: tid, nights: c.nights, budget: c.high ? Math.round((c.low + c.high) / 2) : 0, months: c.months, wiki: c.wiki, src: 'maybe' }); toast(c.dest + ' moved to Someday.'); rerender(); };
 function tripMatches() { var by = {}; shLive('tripswipe').forEach(function (s) { if (s.v > 0) (by[s.card] = by[s.card] || {})[s.who] = 1; }); var me = shMe().id, th = shThem().id; return shLive('tripdeck').filter(function (c) { return by[c.id] && by[c.id][me] && by[c.id][th]; }); }
 ACT.tdDeal = function () { aiGate(function () {
   var skip = shLive('tripdeck').map(function (c) { return c.dest; }).concat(shLive('trips').map(function (t) { return t.dest; })).slice(-60), x = tripCouple(); x.skip = skip;
   aiRun('tdeck', aiTask('tripdeck', x), function (j) {
-    var at = new Date().toISOString(), n = 0; ((j.data || {}).cards || []).slice(0, 10).forEach(function (c, i) { if (!c || !c.dest) return; n++; shTouch('tripdeck', { id: 'k' + uid(), dest: String(c.dest).slice(0, 70), blurb: String(c.blurb || '').slice(0, 140), vibe: (c.vibe || []).slice(0, 3).map(function (v) { return String(v).slice(0, 24); }), months: (c.bestMonths || []).map(Number).filter(function (m) { return m >= 1 && m <= 12; }), cheap: (c.cheapMonths || []).map(Number).filter(function (m) { return m >= 1 && m <= 12; }), nights: +c.nights || 0, low: Math.round(num(c.low)), high: Math.round(num(c.high)), at: at.slice(0, 20) + String(100 + i) }); });
+    var at = new Date().toISOString(), n = 0; ((j.data || {}).cards || []).slice(0, 10).forEach(function (c, i) { if (!c || !c.dest) return; n++; shTouch('tripdeck', { id: 'k' + uid(), dest: String(c.dest).slice(0, 70), blurb: String(c.blurb || '').slice(0, 140), vibe: (c.vibe || []).slice(0, 3).map(function (v) { return String(v).slice(0, 24); }), months: (c.bestMonths || []).map(Number).filter(function (m) { return m >= 1 && m <= 12; }), cheap: (c.cheapMonths || []).map(Number).filter(function (m) { return m >= 1 && m <= 12; }), nights: +c.nights || 0, low: Math.round(num(c.low)), high: Math.round(num(c.high)), at: at.slice(0, 20) + String(100 + i),
+      wiki: String(c.wiki || '').slice(0, 90), why: (Array.isArray(c.for) ? c.for : []).slice(0, 2).map(function (f) { return { name: String((f && f.name) || '').slice(0, 30), why: String((f && f.why) || '').slice(0, 160) }; }).filter(function (f) { return f.why; }),
+      hl: (c.highlights || []).slice(0, 3).map(function (x) { return String(x).slice(0, 120); }), go: String(c.getThere || '').slice(0, 80), wx: String(c.weather || '').slice(0, 90), day: Math.round(num(c.perDayFor2)), warn: String(c.watchOut || '').slice(0, 140) }); });
     rerender(); if (n) { ACT.tdOpen(); tripPush(shMe().name + ' dealt ' + n + ' new places to swipe on in Trips.'); }
   });
 }); };
@@ -129,18 +131,26 @@ function tdPaint() {
   var left = tripDeckLeft(), c = left[0];
   if (!c) { sheet(sxHead('Swipe on places') + '<div class="empty">That’s the deck. ' + (tripMatches().length ? 'Your matches are on Someday.' : 'Matches show up once ' + esc(shThem().name) + ' swipes too.') + '</div><div class="acts">' + aiBusyBtn('tdeck', 'Deal 10 more', 'tdDeal') + '</div>'); return; }
   sheet(sxHead('Swipe on places') + '<p class="small muted" style="margin-top:0">' + left.length + ' to go. Right for yep, left for nope, up for maybe (you’d go, but it’s not a priority). ' + esc(shThem().name) + ' won’t see your answers, only the matches.</p>' +
-    '<div class="trcard" id="trcard" data-id="' + c.id + '"><div class="trcard-in"><div class="trdest">' + esc(c.dest) + '</div><p>' + esc(c.blurb) + '</p><div class="trtags">' + (c.vibe || []).map(function (v) { return '<span class="chip">' + esc(v) + '</span>'; }).join('') + '</div>' +
+    '<div class="trcard" id="trcard" data-id="' + c.id + '"><div class="trcard-in"><div class="trpics" id="trpics">' + tdPicsHtml(c) + '</div><div class="trbody"><div class="trdest">' + esc(c.dest) + '</div><p>' + esc(c.blurb) + '</p><div class="trtags">' + (c.vibe || []).map(function (v) { return '<span class="chip">' + esc(v) + '</span>'; }).join('') + '</div>' +
+    (c.why && c.why.length ? '<div class="trfor">' + c.why.map(function (f) { return '<div><b>' + esc(f.name) + '</b> ' + esc(f.why) + '</div>'; }).join('') + '</div>' : '') +
+    (c.hl && c.hl.length ? '<ul class="trhl">' + c.hl.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+    '<div class="trabout" id="trabout">' + tdAboutHtml(c) + '</div>' +
+    (c.go ? '<div class="kv"><span>Getting there</span><b>' + esc(c.go) + '</b></div>' : '') + (c.wx ? '<div class="kv"><span>Weather</span><b>' + esc(c.wx) + '</b></div>' : '') +
     '<div class="kv"><span>Best months</span><b>' + esc(monthsTxt(c.months) || '—') + '</b></div>' + (c.cheap && c.cheap.length ? '<div class="kv"><span>Cheapest</span><b>' + esc(monthsTxt(c.cheap)) + '</b></div>' : '') +
-    (c.high ? '<div class="kv"><span>For two' + (c.nights ? ', ' + c.nights + ' nights' : '') + '</span><b>' + money(c.low) + '–' + money(c.high) + '</b></div>' : '') + '<span class="trstamp yes">YEP</span><span class="trstamp no">NOPE</span><span class="trstamp maybe">MAYBE</span></div></div>' +
+    (c.high ? '<div class="kv"><span>For two' + (c.nights ? ', ' + c.nights + ' nights' : '') + '</span><b>' + money(c.low) + '–' + money(c.high) + '</b></div>' : '') + (c.day ? '<div class="kv"><span>Spending money a day, for two</span><b>' + money(c.day) + '</b></div>' : '') +
+    (c.warn ? '<p class="trwarn">Heads up: ' + esc(c.warn) + '</p>' : '') + '</div><span class="trstamp yes">YEP</span><span class="trstamp no">NOPE</span><span class="trstamp maybe">MAYBE</span></div></div>' +
     '<div class="trswipe"><span class="trbw"><button class="trbtn no" data-act="tdVote" data-a="-1" aria-label="Nope">✕</button>Nope</span><span class="trbw"><button class="trbtn maybe" data-act="tdVote" data-a="0" aria-label="Maybe">?</button>Maybe</span><span class="trbw"><button class="trbtn yes" data-act="tdVote" data-a="1" aria-label="Yep">♥</button>Yep</span></div>');
-  tdDrag();
+  tdDrag(); tdPicsLoad(c); if (left[1]) tdPics(left[1]).catch(function () {});
 }
 function tdDrag() {
   var el = document.getElementById('trcard'); if (!el) return; var x0 = null, y0 = 0, dx = 0, dy = 0;
-  el.addEventListener('pointerdown', function (e) { x0 = e.clientX; y0 = e.clientY; dx = dy = 0; el.setPointerCapture(e.pointerId); el.style.transition = 'none'; });
+  var onPic = false;
+  el.addEventListener('pointerdown', function (e) { x0 = e.clientX; y0 = e.clientY; dx = dy = 0; onPic = !!(e.target.closest && e.target.closest('#trpics') && !e.target.closest('a')); try { el.setPointerCapture(e.pointerId); } catch (x) {} el.style.transition = 'none'; });
   el.addEventListener('pointermove', function (e) { if (x0 == null) return; dx = e.clientX - x0; dy = Math.min(0, e.clientY - y0); var upish = dy < -40 && Math.abs(dx) < 60; el.style.transform = 'translate(' + dx + 'px,' + dy + 'px) rotate(' + dx / 18 + 'deg)'; el.classList.toggle('lean-yes', !upish && dx > 40); el.classList.toggle('lean-no', !upish && dx < -40); el.classList.toggle('lean-maybe', upish); });
-  var up = function () { if (x0 == null) return; x0 = null; el.style.transition = ''; if (dy < -80 && Math.abs(dx) < 70) tdVote(0); else if (Math.abs(dx) > 90) tdVote(dx > 0 ? 1 : -1); else { el.style.transform = ''; el.classList.remove('lean-yes', 'lean-no', 'lean-maybe'); } };
-  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  var up = function (e) { if (x0 == null) return; var tap = Math.abs(dx) < 8 && Math.abs(dy) < 8, cx = e && e.clientX; x0 = null; el.style.transition = '';
+    if (tap) { el.style.transform = ''; if (onPic) tdPicStep(cx); return; }
+    if (onPic && dy < -80 && Math.abs(dx) < 70) tdVote(0); else if (Math.abs(dx) > 90) tdVote(dx > 0 ? 1 : -1); else { el.style.transform = ''; el.classList.remove('lean-yes', 'lean-no', 'lean-maybe'); } };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', function () { x0 = null; el.style.transition = ''; el.style.transform = ''; el.classList.remove('lean-yes', 'lean-no', 'lean-maybe'); });
 }
 ACT.tdVote = function (d) { tdVote(+d.a); };
 function tdVote(v) {
@@ -150,7 +160,7 @@ function tdVote(v) {
   el.style.transform = v === 0 ? 'translateY(-420px)' : 'translateX(' + (v > 0 ? 420 : -420) + 'px) rotate(' + (v > 0 ? 20 : -20) + 'deg)'; el.style.opacity = '0';
   setTimeout(function () {
     if (v > 0 && th && th.v > 0) {
-      var tid = ('m' + id).slice(0, 40); if (!tripById(tid)) tripNew(c.dest, { id: tid, nights: c.nights, budget: c.high ? Math.round((c.low + c.high) / 2) : 0, months: c.months, src: 'match' });
+      var tid = ('m' + id).slice(0, 40); if (!tripById(tid)) tripNew(c.dest, { id: tid, nights: c.nights, budget: c.high ? Math.round((c.low + c.high) / 2) : 0, months: c.months, wiki: c.wiki, src: 'match' });
       toast('♥ It’s a match: you both want ' + c.dest + '. It’s on Someday.'); tripPush('♥ Trip match: you and ' + shMe().name + ' both want ' + c.dest + '.', tid);
     } else if (v >= 0 && th && th.v >= 0) toast(c.dest + ' goes on Maybe later: you’d both go, but it’s not a top pick.');
     tdPaint();
@@ -459,4 +469,57 @@ PAGES.home = function () {
   }
   if (!card) return h;
   var at = h.indexOf('<div class="tp-sect"><span>Checking forecast'); return at >= 0 ? h.slice(0, at) + card + h.slice(at) : card + h;
+};
+
+
+/* ---------- photos and a short "about" for places, from Wikipedia ----------
+   Wikipedia's API allows apps to load it directly. Photos are its free-licensed images, credited with a link to the article.
+   Looked up once per place and kept on this phone. */
+var TDIMG = (function () { try { return JSON.parse(localStorage.getItem('tally.tdimg') || '{}') || {}; } catch (e) { return {}; } })(), TDPIC = { i: 0, key: '' };
+function tdKey(c) { return String(c.wiki || c.dest || '').toLowerCase().trim(); }
+function tdPics(c) {
+  var key = tdKey(c); if (!key) return Promise.resolve(null); var hit = TDIMG[key]; if (hit && (hit.at || 0) > Date.now() - 30 * 864e5) return Promise.resolve(hit);
+  if (tdPics.p[key]) return tdPics.p[key];
+  var W = 'https://en.wikipedia.org/w/api.php?format=json&formatversion=2&origin=*&action=query&', q = c.wiki ? 'titles=' + encodeURIComponent(c.wiki) + '&redirects=1' : 'generator=search&gsrlimit=1&gsrsearch=' + encodeURIComponent(c.dest);
+  var get = function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error('wiki ' + r.status); return r.json(); }); };
+  var run = get(W + q + '&prop=pageimages|extracts|images|info&inprop=url&exintro=1&explaintext=1&exsentences=3&piprop=thumbnail&pithumbsize=900&imlimit=50').then(function (j) {
+    var pg = ((j.query && j.query.pages) || []).filter(function (x) { return !x.missing; })[0];
+    if (!pg && c.wiki) return tdPics({ dest: c.dest }); if (!pg) return null;
+    var bad = /(map|flag|locator|location|coat[_ ]of|seal|logo|icon|symbol|emblem|banner|signature|diagram|chart|graph|commons-|wiki|edit-|question|ambox|padlock|disambig|\.svg$|\.gif$|\.tif|\.ogg|\.webm|\.pdf)/i;
+    var files = (pg.images || []).map(function (x) { return x.title; }).filter(function (t) { return /\.(jpe?g|png)$/i.test(t) && !bad.test(t) && t !== 'File:' + pg.pageimage; }).slice(0, 8);
+    var out = { title: pg.title, url: pg.fullurl || ('https://en.wikipedia.org/wiki/' + encodeURIComponent(pg.title)), about: String(pg.extract || '').slice(0, 420), pics: pg.thumbnail ? [pg.thumbnail.source] : [], at: Date.now() };
+    if (!files.length) return out;
+    return get(W + 'titles=' + files.map(encodeURIComponent).join('|') + '&prop=imageinfo&iiprop=url|size&iiurlwidth=900').then(function (j2) {
+      ((j2.query && j2.query.pages) || []).forEach(function (f) { var ii = f.imageinfo && f.imageinfo[0]; if (ii && ii.thumburl && (ii.width || 0) >= 500 && (ii.width || 0) >= (ii.height || 0) * 0.6 && out.pics.indexOf(ii.thumburl) < 0) out.pics.push(ii.thumburl); });
+      out.pics = out.pics.slice(0, 6); return out;
+    }, function () { return out; });
+  }).then(function (r) { delete tdPics.p[key]; if (r) { TDIMG[key] = r; var ks = Object.keys(TDIMG); if (ks.length > 80) ks.sort(function (a, b) { return TDIMG[a].at - TDIMG[b].at; }).slice(0, ks.length - 80).forEach(function (k) { delete TDIMG[k]; }); try { localStorage.setItem('tally.tdimg', JSON.stringify(TDIMG)); } catch (e) {} } return r; }, function (e) { delete tdPics.p[key]; throw e; });
+  return (tdPics.p[key] = run);
+}
+tdPics.p = {};
+function tdPicsHtml(c) {
+  var r = TDIMG[tdKey(c)], key = tdKey(c); if (TDPIC.key !== key) TDPIC = { i: 0, key: key };
+  if (!r) return '<div class="trpic-empty"><span class="tp-mk tp-sm"></span></div>';
+  if (!r.pics.length) return '<div class="trpic-empty">' + TP.svg('plane') + '</div>';
+  var i = Math.min(TDPIC.i, r.pics.length - 1);
+  return '<img src="' + esc(r.pics[i]) + '" alt="' + esc(c.dest) + '" draggable="false" referrerpolicy="no-referrer">' + (r.pics.length > 1 ? '<div class="trdots">' + r.pics.map(function (x, k) { return '<i class="' + (k === i ? 'on' : '') + '"></i>'; }).join('') + '</div>' : '') +
+    '<a class="trcredit" href="' + esc(r.url) + '" target="_blank" rel="noopener">Wikipedia</a>';
+}
+function tdAboutHtml(c) { var r = TDIMG[tdKey(c)]; return r && r.about ? '<p class="small">' + esc(r.about) + ' <a href="' + esc(r.url) + '" target="_blank" rel="noopener">More</a></p>' : ''; }
+function tdPicsLoad(c) {
+  var paint = function () { var el = document.getElementById('trcard'); if (!el || el.getAttribute('data-id') !== c.id) return; var p = document.getElementById('trpics'), a = document.getElementById('trabout'); if (p) p.innerHTML = tdPicsHtml(c); if (a) a.innerHTML = tdAboutHtml(c); };
+  if (TDIMG[tdKey(c)]) return; tdPics(c).then(function (r) { if (!r) TDIMG[tdKey(c)] = { pics: [], about: '', url: '', at: Date.now() }; paint(); }, function () { TDIMG[tdKey(c)] = { pics: [], about: '', url: '', at: 0 }; paint(); });
+}
+function tdPicStep(x) {
+  var el = document.getElementById('trcard'), c = el && shLive('tripdeck').filter(function (d) { return d.id === el.getAttribute('data-id'); })[0], r = c && TDIMG[tdKey(c)]; if (!r || r.pics.length < 2) return;
+  var box = document.getElementById('trpics').getBoundingClientRect(), back = x != null && x < box.left + box.width / 3;
+  TDPIC.i = (TDPIC.i + (back ? r.pics.length - 1 : 1)) % r.pics.length; document.getElementById('trpics').innerHTML = tdPicsHtml(c);
+}
+/* the same picture at the top of a trip */
+var _tripPage41 = tripPage;
+tripPage = function (t) {
+  var h = _tripPage41(t), c = { dest: t.dest, wiki: t.wiki || '' }, r = TDIMG[tdKey(c)];
+  if (!r) { tdPics(c).then(function (x) { if (x && x.pics.length && SHV === 'trips' && TRIP === t.id) rerender(); }).catch(function () {}); return h; }
+  if (!r.pics.length) return h;
+  return h.replace('<div class="glass pad tp-rise trhead">', '<div class="trbanner tp-rise"><img src="' + esc(r.pics[0]) + '" alt="" referrerpolicy="no-referrer"><a class="trcredit" href="' + esc(r.url) + '" target="_blank" rel="noopener">Wikipedia</a></div><div class="glass pad tp-rise trhead">');
 };
