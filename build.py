@@ -18,10 +18,31 @@ def read(name):
         return f.read()
 
 
+# Two features giving a button action the same name means the later one silently replaces the earlier
+# (that's how the calendar's Save stopped working). A later definition must wrap the earlier one
+# (var _x = ACT.name;) or be a deliberate full replacement listed here.
+ACT_REPLACED = {'movesSheet', 'qaMove', 'shGoalSave', 'tripSave'}
+
+
+def act_clash(js):
+    seen, bad = set(), []
+    lit = re.search(r'\nvar ACT = \{([\s\S]*?)\n\};', js)
+    if lit:
+        seen |= set(re.findall(r'^  ([A-Za-z0-9_]+): function', lit.group(1), re.M))
+    for m in re.finditer(r'(?m)^ACT\.([A-Za-z0-9_]+) = function', js):
+        n = m.group(1)
+        if n in seen and n not in ACT_REPLACED and not re.search(r'= ACT\.' + n + r';\s*$', js[max(0, m.start() - 300):m.start()]):
+            bad.append(n)
+        seen.add(n)
+    if bad:
+        sys.exit('Button action defined twice without wrapping the first: ' + ', '.join(sorted(set(bad))) + '. Rename one, or wrap it (var _x = ACT.name;).')
+
+
 def build():
     js = '\n'.join(read(f) for f in JS_FILES)
     if '</script' in js.lower():
         sys.exit('src/*.js contains "</script", which would end the page script early')
+    act_clash(js)
     html = read('shell.html').replace('/*CSS*/', read('style.css')).replace('/*JS*/', js)
     m = re.search(r"APP_VERSION = '([^']+)'", js)
     if not m:

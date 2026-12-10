@@ -2930,8 +2930,8 @@ function planPaint() {
   }).join('') + '</div>';
   h += '<div class="small" style="margin:10px 0 6px">Plan: <b>' + money(tot) + '</b> a month' + (m.avail > 0 ? ' of the ' + money(m.avail) + ' left for cards' : '') + '.' + (m.cardSpend > 0 ? ' You also put about ' + money(m.cardSpend) + ' a month on cards, so balances only shrink by what you pay beyond that.' : '') + '</div>' +
     '<p class="small muted">Unknown minimums are estimated (about 2% of the balance, at least $25). Add the real minimum and rate from each statement for a better plan. Extra goes to the highest rate first, or the smallest balance if rates aren’t known.</p>' +
-    '<div class="acts"><button class="tp-btn tp-ghost" data-act="planSuggest">Suggest amounts</button><button class="tp-btn" data-act="planSave">Use this plan</button></div>' +
-    (P.cards.some(function (x) { return +x.c.fixedPay > 0; }) ? '<div class="flex mt" style="justify-content:center"><button class="chip" data-act="planClear">Go back to paying full statements</button></div>' : '');
+    '<div class="acts"><button class="tp-btn tp-ghost" data-act="payPlanSuggest">Suggest amounts</button><button class="tp-btn" data-act="payPlanSave">Use this plan</button></div>' +
+    (P.cards.some(function (x) { return +x.c.fixedPay > 0; }) ? '<div class="flex mt" style="justify-content:center"><button class="chip" data-act="payPlanClear">Go back to paying full statements</button></div>' : '');
   /* repaint in place (no close/reopen), keep scroll and whichever box you'd moved to */
   var box = document.querySelector('#sheet .tp-sx.planbox');
   if (!box) { sheet(h); box = document.querySelector('#sheet .tp-sx'); if (box) box.classList.add('planbox'); return; }
@@ -2943,13 +2943,13 @@ document.addEventListener('change', function (e) {
   var k = t.getAttribute('data-plan'), id = t.getAttribute('data-id'), v = String(t.value).trim();
   PLAN[k][id] = v === '' ? '' : Math.max(0, r2(num(v))); setTimeout(function () { if (PLAN) planPaint(); }, 0);
 });
-ACT.planSuggest = function () { var P = PLAN; if (!P) return; var sug = planSuggest(P.cards.map(function (x) { return { c: planCardC(x), bal: x.bal }; }), Math.max(0, P.m.avail)); Object.keys(sug).forEach(function (k) { P.pay[k] = sug[k]; }); planPaint(); };
-ACT.planSave = function () {
+ACT.payPlanSuggest = function () { var P = PLAN; if (!P) return; var sug = planSuggest(P.cards.map(function (x) { return { c: planCardC(x), bal: x.bal }; }), Math.max(0, P.m.avail)); Object.keys(sug).forEach(function (k) { P.pay[k] = sug[k]; }); planPaint(); };
+ACT.payPlanSave = function () {
   var P = PLAN; if (!P) return; var n = 0;
   P.cards.forEach(function (x) { var c = byId(S.cards, x.c.id); if (!c) return; c.fixedPay = +P.pay[c.id] > 0 ? r2(+P.pay[c.id]) : ''; c.minPay = P.min[c.id] === '' ? '' : r2(+P.min[c.id]); c.apr = P.apr[c.id] === '' ? '' : r2(+P.apr[c.id]); if (c.fixedPay) n++; });
   PLAN = null; closeSheet(); save(); render(); toast(n ? 'Plan set for ' + n + ' card' + (n === 1 ? '' : 's') + '. The forecast now uses these payments.' : 'Plan saved.');
 };
-ACT.planClear = function () { if (!PLAN) return; PLAN.cards.forEach(function (x) { var c = byId(S.cards, x.c.id); if (c) c.fixedPay = ''; }); PLAN = null; closeSheet(); save(); render(); toast('Back to paying each statement in full.'); };
+ACT.payPlanClear = function () { if (!PLAN) return; PLAN.cards.forEach(function (x) { var c = byId(S.cards, x.c.id); if (c) c.fixedPay = ''; }); PLAN = null; closeSheet(); save(); render(); toast('Back to paying each statement in full.'); };
 /* a way in from Cards too */
 var _cards31 = PAGES.cards;
 PAGES.cards = function () {
