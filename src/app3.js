@@ -162,13 +162,13 @@ function plansPage() {
 ACT.planEdit = function (d) {
   var x = d.id ? shLive('plans').filter(function (p) { return p.id === d.id; })[0] : { date: (d && d.date) || today(), who: '' }, me = shMe(), th = shThem(); if (!x) return;
   sheet(sxHead(d.id ? 'Edit' : 'Add to the calendar') + textField('pl_title', 'What', x.title || '', 'e.g. Dinner with Sam, flight to Lisbon') + '<div class="fgrid">' + textField('pl_date', 'Date', x.date || today(), '', 'date') + textField('pl_time', 'Time (optional)', x.time || '', '', 'time') + '</div>' +
-    '<label class="tp-label">Who</label>' + seg('pl_who', [['', 'Both'], [me.id, me.name], [th.id, th.name]], x.who || '') + '<label class="tp-label">Repeats</label><div class="kindseg">' + seg('pl_rep', [['', 'Never'], ['w', 'Weekly'], ['2w', 'Every 2 weeks'], ['m', 'Monthly'], ['y', 'Yearly']], x.rep || '') + '</div>' + textField('pl_note', 'Note', x.note || '', 'Where, what to bring, confirmation #') + '<div id="pl_err"></div>' +
+    '<label class="tp-label">Who</label>' + seg('pl_who', [['', 'Both'], [me.id, me.name], [th.id, th.name]], x.who || '') + '<label class="tp-label">Repeats</label><div class="kindseg">' + seg('pl_rep', [['', 'Never'], ['w', 'Weekly'], ['2w', 'Every 2 weeks'], ['m', 'Monthly'], ['y', 'Yearly']], x.rep || '') + '</div>' + textField('pl_note', 'Note', x.note || '', 'Where, what to bring, confirmation #') + '<label class="tp-opt" for="pl_remind"><input type="checkbox" id="pl_remind"' + (x.remind ? ' checked' : '') + '><span><b>Remind us</b><span>A notification that morning and the evening before.</span></span></label><div id="pl_err"></div>' +
     '<div class="acts">' + (d.id ? '<button class="tp-btn tp-danger" data-act="shDel" data-list="plans" data-id="' + x.id + '" data-label="Delete">Delete</button>' : '') + '<button class="tp-btn" data-act="planSave"' + (d.id ? ' data-id="' + x.id + '"' : '') + '>Save</button></div>');
 };
 ACT.planSave = function (d) {
   var t = val('pl_title').trim(), dt = val('pl_date'); if (!t || !dt) { document.getElementById('pl_err').innerHTML = '<div class="tp-err">Add what and when.</div>'; return; }
   var x = d.id ? shLive('plans').filter(function (p) { return p.id === d.id; })[0] : { id: 'p' + uid(), by: SH.cfg.me, addedAt: new Date().toISOString() };
-  x.title = t; x.date = dt; x.time = val('pl_time'); x.who = val('pl_who') || ''; x.rep = val('pl_rep') || ''; x.note = val('pl_note').trim(); shTouch('plans', x); closeSheet(); rerender();
+  x.title = t; x.date = dt; x.time = val('pl_time'); x.who = val('pl_who') || ''; x.rep = val('pl_rep') || ''; x.note = val('pl_note').trim(); x.remind = checked('pl_remind'); shTouch('plans', x); closeSheet(); rerender();
 };
 /* ---------- shopping by store: each store walks its sections in its own order ---------- */
 var SECS = ['Produce', 'Bakery', 'Deli', 'Meat & seafood', 'Dairy & eggs', 'Frozen', 'Pantry', 'Snacks', 'Drinks', 'Household', 'Personal care', 'Pets', 'Other'];

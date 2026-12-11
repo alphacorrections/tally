@@ -1056,3 +1056,26 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .trbanner{position:relative;height:170px;border-radius:22px 22px 0 0;overflow:hidden;margin-top:12px}
 .trbanner img{width:100%;height:100%;object-fit:cover;display:block}
 .trbanner+.trhead{border-top-left-radius:0;border-top-right-radius:0;margin-top:0}
+
+/* learning */
+.lshead{display:flex;align-items:center;gap:10px;font-size:17px}
+.lsnum{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:9px;background:var(--hi);color:var(--tp-btn-ink);font-weight:700;font-size:13px;flex:none}
+.lsitem{padding:10px 0;border-top:1px solid var(--tp-line)}
+.lsitem p{margin:3px 0 7px;font-size:14.5px;line-height:1.45}
+.lsitem .chip{text-decoration:none;display:inline-flex}
+.lsol{margin:4px 0 8px;padding-left:20px;font-size:14.5px;line-height:1.5}
+.lsfeel{margin-top:14px;padding-top:12px;border-top:1px solid var(--tp-line);display:grid;gap:8px}
+.lsplan summary{cursor:pointer;list-style:none}.lsplan ol{margin:10px 0 0;padding-left:26px;line-height:1.6}
+.lshome{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:0 0 14px;color:inherit;font:inherit}
+.lshome .grow{flex:1;min-width:0}
+/* Together tab bar: seven across, icon over label */
+.tgnav{display:flex;align-items:stretch;gap:2px;padding:4px;border-radius:16px;background:var(--well,var(--tp-deep));border:1px solid var(--tp-line2,transparent);margin-bottom:14px}
+.tgnav button{flex:1 1 0;min-width:0;display:grid;justify-items:center;gap:2px;padding:7px 0 6px;border:0;background:none;border-radius:12px;color:var(--tp-ink2);font:600 10.5px var(--tp-font);cursor:pointer;letter-spacing:-.1px}
+.tgnav button.on{background:var(--tp-btn);color:var(--tp-btn-ink)}
+.tgnav .tgic{position:relative;display:grid;place-items:center;height:22px}
+.tgnav svg{width:20px;height:20px}
+.tgnav .cnt{position:absolute;top:-5px;left:calc(50% + 5px);font-style:normal;display:inline-grid;place-items:center;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--hi);color:var(--tp-btn-ink);font-size:9.5px;font-weight:700}
+.tgnav button.on .cnt{background:var(--tp-btn-ink);color:var(--tp-btn)}
+.tgnav .tglb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tgnav .tgsep{flex:none;width:1px;margin:8px 2px;background:var(--tp-line)}
+@media(max-width:380px){ .tgnav{padding:3px;gap:0} .tgnav button{font-size:9.5px;letter-spacing:-.3px} .tgnav .tgsep{margin:8px 1px} }

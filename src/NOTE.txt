@@ -1,1 +1,1 @@
-Fix: Save on Together calendar entries works again.
+New in Together: Learning (one lesson a day to practise together, with an evening note), random days each month on the calendar, a Remind us option on calendar entries, and a tidier tab bar.

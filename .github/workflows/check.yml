@@ -23,7 +23,7 @@ jobs:
 
       - name: App JavaScript parses
         run: |
-          cat src/app1.js src/app2.js src/app3.js src/app4.js src/app5.js src/boot.js > /tmp/app.js
+          cat src/app1.js src/app2.js src/app3.js src/app4.js src/app5.js src/app6.js src/boot.js > /tmp/app.js
           node --check /tmp/app.js
           node --check sw.js
 

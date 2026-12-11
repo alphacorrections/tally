@@ -10,7 +10,7 @@ import json, os, re, sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, 'src')
-JS_FILES = ['app1.js', 'app2.js', 'app3.js', 'app4.js', 'app5.js', 'boot.js']
+JS_FILES = ['app1.js', 'app2.js', 'app3.js', 'app4.js', 'app5.js', 'app6.js', 'boot.js']
 
 
 def read(name):

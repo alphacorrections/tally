@@ -10,6 +10,8 @@
 // Called every hour by pg_cron ({"tick":true}) to send reminders at each person's chosen hour.
 import { cors, dayIn, db, json, userOf, tickOk } from "../_shared/util.ts";
 import { billEvents } from "../_shared/bills.ts";
+import { lessonNote } from "../_shared/learn.ts";
+import { planNote } from "../_shared/plans.ts";
 
 const b64u = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -141,8 +143,20 @@ async function tick() {
       }
       /* morning to-dos from Together: all of yours (and either-of-you ones) if Morning to-dos is on,
          otherwise only the ones set to remind every morning */
-      if (now.hr === (pref.todoHour == null ? 8 : +pref.todoHour)) {
-        const sp = await sql`select s.state, m.person from public.space_members m join public.spaces s on s.id = m.space_id where m.user_id = ${p.user_id} limit 1`;
+      const todoNow = now.hr === (pref.todoHour == null ? 8 : +pref.todoHour), eveNow = now.hr === (pref.learnHour == null ? 19 : +pref.learnHour);
+      const sp = todoNow || eveNow ? await sql`select s.state, m.person from public.space_members m join public.spaces s on s.id = m.space_id where m.user_id = ${p.user_id} limit 1` : [];
+      /* the daily lesson from Together › Learning, at the person's evening hour (7 PM unless they changed it) */
+      if (eveNow && sp.length && pref.learn !== false) {
+        const ln = lessonNote(sp[0].state, today);
+        if (ln && await once(p.user_id, "learn:" + today, { title: ln.title, body: ln.body, tag: "learn", url: ln.url, badge })) sent++;
+      }
+      /* calendar entries set to remind: that morning, and the evening before */
+      if (sp.length && pref.plans !== false && (todoNow || eveNow)) {
+        for (const pn of [todoNow ? planNote(sp[0].state, sp[0].person, today, "today") : null, eveNow ? planNote(sp[0].state, sp[0].person, tomorrow, "tomorrow") : null]) {
+          if (pn && await once(p.user_id, pn.key, { title: pn.title, body: pn.body, tag: "plan", url: "#together/plans", badge })) sent++;
+        }
+      }
+      if (todoNow) {
         if (sp.length) {
           const st = sp[0].state || {}, me = sp[0].person;
           // deno-lint-ignore no-explicit-any
