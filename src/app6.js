@@ -36,8 +36,16 @@ var _goHash50 = goHash;
 goHash = function (h) { var m = /^#?together\/learn(?:\/([a-z0-9]+))?$/.exec(String(h || '')); if (m) { try { closeSheet(); } catch (e) {} SHV = 'learn'; LEARN = m[1] || null; VIEW = 'together'; render(); window.scrollTo(0, 0); if (SH.on()) SH.pull(); return; } return _goHash50.apply(this, arguments); };
 ACT.learnGo = function (d) { closeSheet(); SHV = 'learn'; LEARN = d.id || null; VIEW = 'together'; render(); window.scrollTo(0, 0); };
 
+function learnDedupe() {
+  var by = {}, n = 0; shLive('learn').forEach(function (t) { (by[t.name.toLowerCase().trim()] = by[t.name.toLowerCase().trim()] || []).push(t); });
+  Object.keys(by).forEach(function (k) { var g = by[k]; if (g.length < 2) return;
+    g.sort(function (a, b) { var da = learnState(a).done.length, db = learnState(b).done.length; return db - da || ((a.addedAt || '') < (b.addedAt || '') ? -1 : 1); });
+    g.slice(1).forEach(function (t) { if (learnState(t).done.length) return; lessonsOf(t.id).forEach(function (l) { l.del = true; shTouch('lessons', l); }); t.del = true; shTouch('learn', t); if (LEARN === t.id) LEARN = g[0].id; n++; }); });
+  return n;
+}
 function learnHourTxt() { var p = S.profile.push || {}, x = p.learnHour == null ? 19 : +p.learnHour; return (x % 12 || 12) + (x < 12 ? ' AM' : ' PM'); }
 function learnPage() {
+  try { learnDedupe(); } catch (e) {}
   var list = shLive('learn').sort(function (a, b) { return (a.addedAt || '') < (b.addedAt || '') ? -1 : 1; }), p = S.profile.push || {}, noteOn = typeof PUSH !== 'undefined' && PUSH.ok && PUSH.ok() && PUSH.here && PUSH.here() && p.learn !== false;
   var h = '<div class="glass pad tp-rise"><b>Learn something together</b><p class="small muted" style="margin:4px 0 0">One short lesson a day to practise with each other. ' + (noteOn ? 'Your daily lesson note comes at ' + learnHourTxt() + '.' : 'Turn on notifications (Settings) to get the daily lesson note at ' + learnHourTxt() + '.') + ' The next lesson unlocks when you mark today’s done.</p></div>';
   if (list.length) h += '<div class="glass mt">' + list.map(function (t) {
@@ -68,7 +76,7 @@ ACT.learnAdd = function (d) {
     '<label class="tp-label">Where are you starting?</label>' + seg('ln_level', [['new', 'Total beginners'], ['some', 'Know the basics'], ['more', 'Some experience']], 'new') +
     '<label class="tp-label">Lesson length</label>' + seg('ln_mins', [['5', 'About 5 min'], ['10', '10 min'], ['15', '15 min']], '5') +
     textField('ln_note', 'Anything to leave out, or how you like to learn? (optional)', '', 'e.g. skip grammar terms, lots of games') +
-    '<p class="small muted">Your “why” steers every lesson. Tally searches for trusted sources, plans about 30 lessons and gives you one a day.</p><div class="acts">' + aiBusyBtn('lplan', 'Plan our course', 'learnAddGo') + '</div>');
+    '<p class="small muted">Your “why” steers every lesson. Tally searches for trusted sources, plans about 30 lessons and gives you one a day.</p><div class="acts">' + aiBusyBtn('lplan', 'Plan our course', 'learnAddGo', { busy: 'Planning… about 30 seconds' }) + '</div><p class="small muted" id="ln_wait" hidden>Finding trusted sources and planning your lessons. Keep this open; lesson 1 follows right after.</p>');
 };
 ACT.learnPick = function (d) { var el = document.getElementById('ln_name'); if (el) el.value = d.a; };
 function learnLevelTxt(l) { return { 'new': 'total beginners', some: 'know the basics', more: 'some experience' }[l] || 'total beginners'; }
@@ -77,9 +85,11 @@ ACT.learnAddGo = function () {
   if (!name) { toast('What do you want to learn?'); return; }
   if (!why) { toast('Say why you want to learn it. It steers every lesson.'); var w = document.getElementById('ln_why'); if (w) w.focus(); return; }
   if (shLive('learn').some(function (t) { return t.name.toLowerCase() === name.toLowerCase(); })) { toast('That one’s already on your list.'); return; }
-  aiGate(function () { aiRun('lplan', aiTask('learnplan', { subject: name, mission: { why: why, wantToBeAbleTo: want, leaveOutOrHowWeLikeToBeTaught: note }, startingAs: learnLevelTxt(level), minutesADay: mins, people: [shMe().name, shThem().name] }), function (j) {
+  if (AIB.lplan) return;
+  aiGate(function () { var wt = document.getElementById('ln_wait'); if (wt) wt.hidden = false; aiRun('lplan', aiTask('learnplan', { subject: name, mission: { why: why, wantToBeAbleTo: want, leaveOutOrHowWeLikeToBeTaught: note }, startingAs: learnLevelTxt(level), minutesADay: mins, people: [shMe().name, shThem().name] }), function (j) {
     var r = j.data || {}, plan = learnTxt(r.lessons, 40, 90);
     if (!plan.length) { rerender(); toast('The course plan didn’t come back. Try again.'); return; }
+    var dup = shLive('learn').filter(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })[0]; if (dup) { closeSheet(); LEARN = dup.id; rerender(); return; }
     var t = { id: 'l' + uid(), name: name, level: level, note: note, mins: mins, mission: { why: why, want: want }, success: learnTxt(r.success, 3, 160), res: learnLinks(r.resources, 5), comm: learnLinks(r.communities, 3), gaps: String(r.gaps || '').slice(0, 200), records: [], known: [],
       kind: /^(sign|spoken|skill|knowledge)$/.test(r.kind || '') ? r.kind : 'knowledge', lang: /^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(r.lang || '') ? r.lang : '', about: String(r.about || '').slice(0, 300), plan: plan, by: SH.cfg.me, addedAt: new Date().toISOString() };
     shTouch('learn', t); closeSheet(); LEARN = t.id; SHV = 'learn'; rerender();
@@ -90,7 +100,7 @@ ACT.learnAddGo = function () {
 ACT.learnMission = function (d) {
   var t = learnById(d.id); if (!t) return; var m = t.mission || {};
   sheet(sxHead('Why you’re learning ' + t.name) + textField('lm_why', 'Why do you two want to learn it?', m.why || '', 'e.g. to talk with a Deaf friend, a trip in May') + textField('lm_want', 'What do you want to be able to do?', m.want || '', 'e.g. hold a 5-minute conversation') + textField('lm_note', 'Anything to leave out, or how you like to learn?', t.note || '', 'e.g. skip grammar terms, lots of games') +
-    '<p class="small muted">Lessons from here on follow this. ' + (t.res && t.res.length ? '' : 'Tally also searches for trusted sources and communities.') + '</p><div class="acts">' + aiBusyBtn('lres' + t.id, 'Save', 'learnMissionGo', { id: t.id }) + '</div>');
+    '<p class="small muted">Lessons from here on follow this. ' + (t.res && t.res.length ? '' : 'Tally also searches for trusted sources and communities.') + '</p><div class="acts">' + aiBusyBtn('lres' + t.id, 'Save', 'learnMissionGo', { id: t.id, busy: 'Finding sources…' }) + '</div>');
 };
 ACT.learnMissionGo = function (d) {
   var t = learnById(d.id); if (!t) return; var why = val('lm_why').trim().slice(0, 240); if (!why) { toast('Say why you want to learn it.'); return; }

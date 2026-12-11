@@ -697,9 +697,21 @@ function aiGate(run) {
   sheet(sxHead('Before you start') + '<ul class="small" style="padding-left:18px;margin:4px 0 12px"><li>What you ask, plus the Tally numbers it needs, goes to Claude, an AI made by Anthropic, to write the answer.</li><li>It can look things up on the web, like fares or card offers.</li><li>It explains and estimates. It doesn’t move money, and it isn’t a financial advisor.</li><li>Each use counts toward your daily question limit.</li></ul><div class="acts"><button class="tp-btn tp-ghost" data-act="close">Not now</button><button class="tp-btn" data-act="aiOkGo">OK, go ahead</button></div>');
 }
 ACT.aiOkGo = function () { S.profile.aiOk = true; save(true); closeSheet(); var f = aiGate.next; aiGate.next = null; if (f) f(); };
-function aiBusyBtn(key, label, act, extra) { return '<button class="tp-btn tp-sm' + (extra && extra.ghost ? ' tp-ghost' : '') + '" data-act="' + act + '"' + (extra && extra.id ? ' data-id="' + esc(extra.id) + '"' : '') + (AIB[key] ? ' disabled' : '') + '>' + (AIB[key] ? '<span class="tp-mk tp-sm"></span> Working…' : esc(label)) + '</button>'; }
+function aiBusyBtn(key, label, act, extra) { var busy = (extra && extra.busy) || 'Working…'; return '<button class="tp-btn tp-sm' + (extra && extra.ghost ? ' tp-ghost' : '') + '" data-act="' + act + '" data-aib="' + esc(key) + '" data-busy="' + esc(busy) + '"' + (extra && extra.id ? ' data-id="' + esc(extra.id) + '"' : '') + (AIB[key] ? ' disabled data-lbl="' + esc(esc(label)) + '"' : '') + '>' + (AIB[key] ? '<span class="tp-mk tp-sm"></span> ' + esc(busy) : esc(label)) + '</button>'; }
 function aiSrcs(list) { list = (list || []).filter(function (x) { return x && /^https?:\/\//i.test(x.url || ''); }); return list.length ? '<div class="srcs">Sources: ' + list.map(function (x) { return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>'; }).join(' · ') + '</div>' : ''; }
-function aiRun(key, p, okFn) { AIB[key] = true; rerender(); p.then(function (j) { AIB[key] = false; okFn(j); }).catch(function (e) { AIB[key] = false; rerender(); toast(e.message); }); }
+/* Busy buttons show "Working…" wherever they are. A redraw only repaints the page, so a button inside an open
+   sheet is updated in place; a second tap while one is running is ignored. */
+function aibPaint(key) {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-aib="' + key + '"]'), function (b) {
+    if (AIB[key]) { if (!b.hasAttribute('data-lbl')) b.setAttribute('data-lbl', b.innerHTML); b.disabled = true; b.innerHTML = '<span class="tp-mk tp-sm"></span> ' + esc(b.getAttribute('data-busy') || 'Working…'); }
+    else if (b.hasAttribute('data-lbl')) { b.disabled = false; b.innerHTML = b.getAttribute('data-lbl'); b.removeAttribute('data-lbl'); }
+  });
+}
+function aiRun(key, p, okFn) {
+  if (AIB[key]) { p.catch(function () {}); return; }
+  AIB[key] = true; rerender(); aibPaint(key);
+  p.then(function (j) { AIB[key] = false; aibPaint(key); okFn(j); }).catch(function (e) { AIB[key] = false; rerender(); aibPaint(key); toast(e.message); });
+}
 
 /* ---------- 1. things Tally can add when you ask in chat ---------- */
 function askActions(text) {

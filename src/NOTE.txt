@@ -1,1 +1,1 @@
-Learning now teaches like a course: your why, trusted sources, a quiz in every lesson that brings back earlier ones, a cheat sheet, learning records, and questions answered in the lesson.
+Buttons that start research now show they're working, even inside a pop-up, and ignore a second tap.
