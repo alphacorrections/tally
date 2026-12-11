@@ -1079,3 +1079,22 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .tgnav .tglb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .tgnav .tgsep{flex:none;width:1px;margin:8px 2px;background:var(--tp-line)}
 @media(max-width:380px){ .tgnav{padding:3px;gap:0} .tgnav button{font-size:9.5px;letter-spacing:-.3px} .tgnav .tgsep{margin:8px 1px} }
+
+/* learning: mission, quiz, cheat sheet */
+.lsmission{margin-top:12px;padding-top:10px;border-top:1px solid var(--tp-line);display:grid;gap:2px;font-size:14.5px;line-height:1.4}
+.lsmission ul{margin:0;padding-left:18px}.lsmission .small{margin-top:6px}.lsmission .small:first-child{margin-top:0}
+.lstools{margin-top:12px;gap:6px}
+.lswin{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--well,var(--tp-deep));display:grid;gap:2px;font-weight:600;line-height:1.35}
+.lsq{padding:10px 0;border-top:1px solid var(--tp-line)}
+.lsqq{font-weight:600;margin-bottom:8px;line-height:1.35}
+.lsqo{display:grid;gap:6px}
+.lsopt{text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--tp-line);background:none;color:inherit;font:inherit;font-size:14.5px;cursor:pointer;min-height:42px}
+.lsopt.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,transparent);font-weight:600;opacity:1}
+.lsopt.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent);opacity:1}
+.lsopt.dim{opacity:.55}
+.lsqw{margin-top:6px;line-height:1.4}
+.lsask{margin-top:12px;padding-top:6px;border-top:1px solid var(--tp-line)}
+.lsask .tp-input{flex:1;min-width:0}
+.lsqa{margin:6px 0 10px;font-size:14.5px}.lsqa p{margin:3px 0 0;line-height:1.45}
+.lcrow{padding:8px 0;border-top:1px solid var(--tp-line);font-size:14.5px;line-height:1.45}
+.lcgrp .lcrow:first-of-type{border-top:0}
