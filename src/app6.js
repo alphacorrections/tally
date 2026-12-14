@@ -40,9 +40,19 @@ function learnDedupe() {
   var by = {}, n = 0; shLive('learn').forEach(function (t) { (by[t.name.toLowerCase().trim()] = by[t.name.toLowerCase().trim()] || []).push(t); });
   Object.keys(by).forEach(function (k) { var g = by[k]; if (g.length < 2) return;
     g.sort(function (a, b) { var da = learnState(a).done.length, db = learnState(b).done.length; return db - da || ((a.addedAt || '') < (b.addedAt || '') ? -1 : 1); });
-    g.slice(1).forEach(function (t) { if (learnState(t).done.length) return; lessonsOf(t.id).forEach(function (l) { l.del = true; shTouch('lessons', l); }); t.del = true; shTouch('learn', t); if (LEARN === t.id) LEARN = g[0].id; n++; }); });
+    g.slice(1).forEach(function (t) { if (learnState(t).done.length) return; lessonsOf(t.id).forEach(lessonDrop); t.del = true; shTouch('learn', t); if (LEARN === t.id) LEARN = g[0].id; n++; }); });
   return n;
 }
+/* A deleted lesson only needs to say "deleted": keep its id, subject and number and drop the text, so the shared
+   doc doesn't carry dead lessons around. Only ever done to items already deleted. */
+function lessonDrop(l) { shLive('lessonqr').forEach(function (a) { if (a.lesson === l.id) shTouch('lessonqr', { id: a.id, lesson: l.id, del: true }); }); shTouch('lessons', { id: l.id, topic: l.topic, n: l.n, del: true }); }
+function learnSlim() {
+  if (!learnOn()) return 0; var n = 0;
+  ((SH.doc && SH.doc.lessons) || []).slice().forEach(function (l) { if (l.del && (l.items || l.quiz || l.intro != null || l.title != null || l.practice || l.qa)) { shTouch('lessons', { id: l.id, topic: l.topic, n: l.n, del: true }); n++; } });
+  return n;
+}
+var _pull61 = SH.pull;
+SH.pull = function () { var r = _pull61.apply(this, arguments); if (r && r.then) r.then(function () { setTimeout(function () { try { learnSlim(); } catch (e) {} }, 0); }); return r; };
 function learnHourTxt() { var p = S.profile.push || {}, x = p.learnHour == null ? 19 : +p.learnHour; return (x % 12 || 12) + (x < 12 ? ' AM' : ' PM'); }
 function learnPage() {
   try { learnDedupe(); } catch (e) {}
@@ -121,10 +131,10 @@ function learnMake(t, n, open) {
   var key = 'lmk' + t.id; if (AIB[key]) return Promise.resolve(); var lid = ('n' + t.id + '_' + n).slice(0, 40); if (lessonById(lid)) return Promise.resolve();
   AIB[key] = true; LEARNTRY[t.id + ':' + n] = true; rerender();
   var past = lessonsOf(t.id), recent = past.slice(-10), feels = past.filter(function (l) { return l.feel; }).slice(-3).map(function (l) { return 'Lesson ' + l.n + ': ' + ({ easy: 'too easy', ok: 'just right', hard: 'hard' }[l.feel] || l.feel); });
-  var missed = []; recent.forEach(function (l) { (l.missed || []).forEach(function (q) { missed.push({ lesson: l.n, question: q }); }); });
+  var missed = []; recent.forEach(function (l) { lessonTally(l).missed.forEach(function (q) { missed.push({ lesson: l.n, question: q }); }); });
   return aiTask('lesson', { subject: t.name, mission: learnMission(t), startedAs: learnLevelTxt(t.level), minutes: t.mins || 5, kind: t.kind, lessonNumber: n, title: (t.plan || [])[n - 1] || '', outline: (t.plan || []).slice(0, 40),
     trustedResources: (t.res || []).map(function (x) { return { title: x.title, url: x.url }; }), covered: past.slice(-30).map(function (l) { return { n: l.n, title: l.title, learned: (l.items || []).map(function (i) { return i.term; }) }; }),
-    quizQuestionsTheyGotWrong: missed.slice(-10), quizScores: recent.filter(function (l) { return l.score; }).slice(-4).map(function (l) { return 'Lesson ' + l.n + ': ' + l.score.right + ' of ' + l.score.of; }), alreadyKnow: (t.known || []).slice(-30), learningRecords: (t.records || []).slice(-12).map(function (x) { return x.text; }), howRecentLessonsFelt: feels, people: [shMe().name, shThem().name] }).then(function (j) {
+    quizQuestionsTheyGotWrong: missed.slice(-10), quizScores: recent.map(function (l) { var sc = lessonTally(l).score; return sc ? 'Lesson ' + l.n + ': ' + sc.right + ' of ' + sc.of : ''; }).filter(Boolean).slice(-4), alreadyKnow: (t.known || []).slice(-30), learningRecords: (t.records || []).slice(-12).map(function (x) { return x.text; }), howRecentLessonsFelt: feels, people: [shMe().name, shThem().name] }).then(function (j) {
     AIB[key] = false; var r = j.data || {}, S1 = function (x, k) { return String(x == null ? '' : x).slice(0, k); };
     var items = (Array.isArray(r.items) ? r.items : []).filter(function (i) { return i && i.term; }).slice(0, 8).map(function (i) { return { term: S1(i.term, 80), how: S1(i.how, 400), watch: S1(i.watch, 80), say: S1(i.say, 120) }; });
     var quiz = (Array.isArray(r.quiz) ? r.quiz : []).filter(function (q) { return q && q.q && Array.isArray(q.options) && q.options.length >= 2 && q.options.length <= 5 && +q.answer >= 0 && +q.answer < q.options.length && Math.floor(+q.answer) === +q.answer; }).slice(0, 8).map(function (q) { return { q: S1(q.q, 200), options: q.options.map(function (o) { return S1(o, 90); }), answer: +q.answer, why: S1(q.why, 240) }; });
@@ -161,13 +171,13 @@ function learnTopicPage(t) {
   else if (AIB[key]) h += '<div class="glass pad mt"><span class="tp-mk tp-sm"></span> Writing lesson ' + s.next + ' and checking it against your sources…</div>';
   else if (s.next > s.total && s.total) h += '<div class="glass pad mt"><b>You finished the course.</b><p class="small" style="margin:4px 0 10px">All ' + s.total + ' lessons done. You can keep going with new lessons that build on them.</p><button class="tp-btn tp-sm" data-act="learnGet" data-id="' + t.id + '" data-a="now">Keep going</button></div>';
   else h += '<div class="glass pad mt">' + (s.doneToday ? '<b>Done for today ✓</b><p class="small" style="margin:4px 0 10px">The next lesson comes tomorrow.</p>' : '<p class="small" style="margin:0 0 10px">' + (LEARNERR ? esc(LEARNERR) : 'Lesson ' + s.next + ' is ready to load.') + '</p>') + '<button class="tp-btn tp-sm' + (s.doneToday ? ' tp-ghost' : '') + '" data-act="learnGet" data-id="' + t.id + '" data-a="now">' + (s.doneToday ? 'Do the next one now' : 'Get lesson ' + s.next) + '</button></div>';
-  if (s.done.length) h += '<div class="tp-sect"><span>Past lessons</span></div><div class="glass">' + s.done.slice().reverse().map(function (l) { return '<button class="tp-row" data-act="lessonOpen" data-id="' + l.id + '"><span class="lsnum">' + l.n + '</span><span class="tp-t"><b>' + esc(l.title) + '</b><span>' + esc([shortDate(String(l.done).slice(0, 10)), l.score ? 'quiz ' + l.score.right + '/' + l.score.of : '', { easy: 'felt easy', ok: 'felt right', hard: 'felt hard' }[l.feel] || '', (l.items || []).length ? (l.items || []).map(function (i) { return i.term; }).slice(0, 4).join(', ') : 'review'].filter(Boolean).join(' · ')) + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>'; }).join('') + '</div>';
+  if (s.done.length) h += '<div class="tp-sect"><span>Past lessons</span></div><div class="glass">' + s.done.slice().reverse().map(function (l) { return '<button class="tp-row" data-act="lessonOpen" data-id="' + l.id + '"><span class="lsnum">' + l.n + '</span><span class="tp-t"><b>' + esc(l.title) + '</b><span>' + esc([shortDate(String(l.done).slice(0, 10)), (function (sc) { return sc ? 'quiz ' + sc.right + '/' + sc.of : ''; })(lessonTally(l).score), { easy: 'felt easy', ok: 'felt right', hard: 'felt hard' }[l.feel] || '', (l.items || []).length ? (l.items || []).map(function (i) { return i.term; }).slice(0, 4).join(', ') : 'review'].filter(Boolean).join(' · ')) + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>'; }).join('') + '</div>';
   var from = s.cur ? +s.cur.n : s.next - 1, up = (t.plan || []).slice(from, from + 30);
   if (up.length) h += '<details class="glass pad mt lsplan"><summary><b>What’s coming</b> <span class="small muted">' + up.length + ' more planned</span></summary><ol class="small" start="' + (from + 1) + '">' + up.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol></details>';
   return h;
 }
 function lessonHtml(t, l, live) {
-  var yt = function (q) { return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q); }, known = t.known || [], qr = l.qr || {};
+  var yt = function (q) { return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q); }, known = t.known || [], qr = lessonAnswers(l);
   var h = '<div class="glass pad lesson" id="ls_' + l.id + '"><div class="lshead"><span class="lsnum">' + l.n + '</span><b>' + esc(l.title) + '</b></div>' + (l.win ? '<div class="lswin"><span class="small muted">Today’s win</span>' + esc(l.win) + '</div>' : '') + (l.intro ? '<p class="small" style="margin:8px 0 4px">' + esc(l.intro) + '</p>' : '');
   h += (l.items || []).map(function (i, k) {
     var w = i.watch || (t.kind === 'sign' ? t.name + ' sign for ' + i.term : ''), kn = known.indexOf(i.term) >= 0;
@@ -194,8 +204,18 @@ function lessonHtml(t, l, live) {
 ACT.lessonSay = function (d) { var l = lessonById(d.id), t = l && learnById(l.topic), i = l && (l.items || [])[+d.a]; if (!i || !t) return; try { var u = new SpeechSynthesisUtterance(i.say); u.lang = t.lang; u.rate = 0.85; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { toast('This phone can’t read that aloud.'); } };
 /* repaint a lesson where it's showing: on the page, or in the past-lesson sheet */
 function lessonRepaint(l) { var t = learnById(l.topic), el = document.getElementById('ls_' + l.id); if (!t || !el) { rerender(); return; } var inSheet = !!(el.closest && el.closest('#sheet')), ask = document.getElementById('la_' + l.id), keep = ask ? ask.value : ''; if (!inSheet) { rerender(); ask = document.getElementById('la_' + l.id); if (ask && keep) ask.value = keep; return; } el.outerHTML = lessonHtml(t, l, false); ask = document.getElementById('la_' + l.id); if (ask && keep) ask.value = keep; }
-ACT.lessonQuiz = function (d) { var l = lessonById(d.id); if (!l || !(l.quiz || [])[+d.a]) return; l.qr = l.qr || {}; if (l.qr[+d.a] != null) return; l.qr[+d.a] = +d.b; if (l.done) lessonScore(l); shTouch('lessons', l); lessonRepaint(l); };
-function lessonScore(l) { var qr = l.qr || {}, right = 0, of = 0, missed = []; (l.quiz || []).forEach(function (q, k) { if (qr[k] == null) return; of++; if (qr[k] === q.answer) right++; else missed.push(q.q); }); l.score = of ? { right: right, of: of } : null; l.missed = missed.slice(0, 6); }
+/* Quiz answers are their own shared items, one per question, so a tap never rewrites the lesson itself: a phone that
+   hasn't yet heard the lesson was marked done can't undo that. Lessons from before this kept answers on the lesson
+   (l.qr); those still count. */
+function lessonAnswers(l) { var out = {}, old = l.qr || {}; Object.keys(old).forEach(function (k) { out[k] = old[k]; }); shLive('lessonqr').forEach(function (a) { if (a.lesson === l.id && out[a.k] == null) out[a.k] = a.pick; }); return out; }
+function lessonTally(l) { var qr = lessonAnswers(l), right = 0, of = 0, missed = []; (l.quiz || []).forEach(function (q, k) { if (qr[k] == null) return; of++; if (qr[k] === q.answer) right++; else missed.push(q.q); }); return { score: of ? { right: right, of: of } : null, missed: missed.slice(0, 6) }; }
+function lessonScore(l) { var x = lessonTally(l); l.score = x.score; l.missed = x.missed; }
+ACT.lessonQuiz = function (d) {
+  var l = lessonById(d.id), k = +d.a; if (!l || !(l.quiz || [])[k] || lessonAnswers(l)[k] != null) return;
+  shTouch('lessonqr', { id: (l.id + '_q' + k).slice(0, 40), lesson: l.id, k: k, pick: +d.b, by: SH.cfg.me });
+  if (l.done) { var was = JSON.stringify([l.score || null, l.missed || []]); lessonScore(l); if (JSON.stringify([l.score || null, l.missed || []]) !== was) shTouch('lessons', l); }
+  lessonRepaint(l);
+};
 ACT.lessonKnow = function (d) { var l = lessonById(d.id), t = l && learnById(l.topic), i = l && (l.items || [])[+d.a]; if (!i || !t) return; t.known = t.known || []; var k = t.known.indexOf(i.term); if (k >= 0) t.known.splice(k, 1); else t.known = t.known.concat([i.term]).slice(-60); shTouch('learn', t); lessonRepaint(l); if (k < 0) toast('Noted. Lessons won’t teach “' + i.term + '” as new.'); };
 ACT.lessonAsk = function (d) {
   var l = lessonById(d.id), t = l && learnById(l.topic), el = document.getElementById('la_' + d.id), q = el ? el.value.trim().slice(0, 200) : ''; if (!l || !t) return; if (!q) { toast('Type your question first.'); return; }
@@ -235,7 +255,7 @@ ACT.learnMenu = function (d) {
     '<div class="acts" style="flex-wrap:wrap"><button class="tp-btn tp-ghost" data-act="learnMission" data-id="' + t.id + '">' + (t.mission && t.mission.why ? 'Change our why' : 'Add our why') + '</button><button class="tp-btn tp-ghost" data-act="learnPause" data-id="' + t.id + '">' + (t.paused ? 'Resume daily lessons' : 'Pause daily lessons') + '</button><button class="tp-btn tp-ghost" data-act="learnDel" data-id="' + t.id + '" data-label="Delete subject">Delete subject</button></div><p class="small muted">Pausing stops the daily note for this subject. Your past lessons stay.</p>');
 };
 ACT.learnPause = function (d) { var t = learnById(d.id); if (!t) return; t.paused = !t.paused; shTouch('learn', t); closeSheet(); rerender(); toast(t.paused ? 'Paused. No daily note for ' + t.name + '.' : 'Back on. Daily lessons for ' + t.name + '.'); };
-ACT.learnDel = function (d, el) { armDelete(el, function () { var t = learnById(d.id); if (!t) return; lessonsOf(t.id).forEach(function (l) { l.del = true; shTouch('lessons', l); }); t.del = true; shTouch('learn', t); LEARN = null; closeSheet(); rerender(); toast('Deleted ' + t.name + '.'); }); };
+ACT.learnDel = function (d, el) { armDelete(el, function () { var t = learnById(d.id); if (!t) return; lessonsOf(t.id).forEach(lessonDrop); t.del = true; shTouch('learn', t); LEARN = null; closeSheet(); rerender(); toast('Deleted ' + t.name + '.'); }); };
 
 /* ---------- Home: today's lesson, until it's done ---------- */
 var _home50 = PAGES.home;
@@ -272,7 +292,7 @@ function randEnsure() {
     if (set.off) return; var months = [ym].concat(+td.slice(8) >= 24 ? [next] : []), ch = false; set.months = set.months || {};
     months.forEach(function (mo) {
       if (set.months[mo + ':' + (set.salt || 0)]) return; var after = mo === ym ? td : addDays(mo + '-01', -1);
-      randDays(set, mo, after).forEach(function (d) { var id = ('p' + set.id + d.slice(5).replace('-', '') + (set.salt || '')).slice(0, 40); if (!shLive('plans').some(function (p) { return p.id === id; })) { shTouch('plans', { id: id, by: set.by, addedAt: new Date().toISOString(), title: set.title, date: d, time: '', who: '', rep: '', note: 'Picked at random by Tally.', remind: true, rand: set.id }); made++; } });
+      randDays(set, mo, after).forEach(function (d) { var id = ('p' + set.id + d.replace(/-/g, '').slice(2) + (set.salt || '')).slice(0, 40); if (!shLive('plans').some(function (p) { return p.id === id; })) { shTouch('plans', { id: id, by: set.by, addedAt: new Date().toISOString(), title: set.title, date: d, time: '', who: '', rep: '', note: 'Picked at random by Tally.', remind: true, rand: set.id }); made++; } });
       set.months[mo + ':' + (set.salt || 0)] = 1; ch = true;
     });
     if (ch) shTouch('rand', set);

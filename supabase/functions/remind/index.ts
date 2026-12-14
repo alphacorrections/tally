@@ -5,6 +5,7 @@
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { cors, dayIn, db, json, tickOk, userOf } from "../_shared/util.ts";
 import { billEvents } from "../_shared/bills.ts";
+import { cardPayAmt } from "../_shared/cards.ts";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const P = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -26,9 +27,7 @@ function upcoming(s: any, todayStr: string, days: number): Ev[] {
       if (c.stmtDay) out.push({ d: clamp(y, mo, +c.stmtDay), t: c.name + " statement closes", a: null, note: "Pay it down before this to lower what gets reported" });
       if (c.dueDay) {
         const dd = clamp(y, mo, +c.dueDay), st = ((s.statements || {})[ym(dd)] || {})[c.id];
-        const plan = st && st.plan != null && st.plan !== "" ? +st.plan : null, fixed = +c.fixedPay || 0;
-        const a = plan != null ? plan : fixed > 0 ? (st && +st.amt ? Math.min(fixed, +st.amt) : fixed) : st ? +st.amt || null : null;
-        if (!(st && st.st === "paid")) out.push({ d: dd, t: c.name + " payment due", a });
+        if (!(st && st.st === "paid")) out.push({ d: dd, t: c.name + " payment due", a: cardPayAmt(c, st) });
       }
     });
   }

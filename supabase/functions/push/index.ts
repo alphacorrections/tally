@@ -10,6 +10,7 @@
 // Called every hour by pg_cron ({"tick":true}) to send reminders at each person's chosen hour.
 import { cors, dayIn, db, json, userOf, tickOk } from "../_shared/util.ts";
 import { billEvents } from "../_shared/bills.ts";
+import { cardPayAmt } from "../_shared/cards.ts";
 import { lessonNote } from "../_shared/learn.ts";
 import { planNote } from "../_shared/plans.ts";
 
@@ -90,8 +91,7 @@ export function events(s: any, from: string, days: number): Ev[] {
       if (c.stmtDay) out.push({ d: iso(clamp(y, mo, +c.stmtDay)), t: c.name, a: null, kind: "stmt" });
       if (c.dueDay) {
         const dd = clamp(y, mo, +c.dueDay), st = ((s.statements || {})[iso(dd).slice(0, 7)] || {})[c.id];
-        const plan = st && st.plan != null && st.plan !== "" ? +st.plan : null;
-        if (!(st && st.st === "paid")) out.push({ d: iso(dd), t: c.name + " payment", a: plan != null ? plan : st ? +st.amt || null : null, kind: "card" });
+        if (!(st && st.st === "paid")) out.push({ d: iso(dd), t: c.name + " payment", a: cardPayAmt(c, st), kind: "card" });
       }
     });
   }

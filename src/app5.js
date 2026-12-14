@@ -20,7 +20,32 @@ function tripDays(t) { return t.start ? daysBetween(today(), t.start) : null; }
 function tripGoalOf(t) { return t.goal ? shLive('goals').filter(function (g) { return g.id === t.goal; })[0] || null : null; }
 function tripHave(g) { return g ? sumAmt(shLive('contrib').filter(function (c) { return c.goal === g.id; })) : 0; }
 function tripTarget(t) { var g = tripGoalOf(t); return g && +g.target ? +g.target : (t.bset && +t.budget) || (t.res && t.res.cost && +t.res.cost.total) || +t.budget || 0; }
-function tripPast() { return shLive('trips').filter(function (t) { return tripPhase(t) === 'past'; }).map(function (t) { var r = shLive('triprate').filter(function (x) { return x.trip === t.id; }); return { dest: t.dest || t.title, ratings: r.map(function (x) { return { who: shPerson(x.who).name, stars: x.stars, again: x.again, note: x.note }; }) }; }).slice(-8); }
+function tripPast() { return shLive('trips').filter(function (t) { return tripPhase(t) === 'past'; }).map(function (t) { var r = shLive('triprate').filter(function (x) { return x.trip === t.id; }); return { dest: t.dest || t.title, ratings: r.filter(function (x) { return x.stars > 0; }).map(function (x) { return { who: shPerson(x.who).name, stars: x.stars, again: x.again, note: x.note }; }) }; }).slice(-8); }
+/* research can come back with an empty months list: fall back to the card's months */
+function tripMonths(t, kind) { var r = t.res || {}, a = kind === 'cheap' ? r.cheapMonths : r.bestMonths; return a && a.length ? a : kind === 'cheap' ? [] : (t.months || []); }
+/* Packing items and bookings are their own shared lists, one item each, so two phones ticking different things
+   never overwrite each other. Older trips kept them on the trip itself (t.pack, t.bookings). Those are moved once,
+   with ids built from the trip id and position so both phones make the same items, stamped with the trip's own
+   creation time so any real tick since then is newer. The old lists stay on the trip, unused. */
+function tripRaw(list, tid) { return ((SH.doc && SH.doc[list]) || []).filter(function (x) { return x.trip === tid; }); }
+function tripByO(a, b) { return (+a.o || 0) - (+b.o || 0); }
+function tripOldPack(t) { return (t.pack || []).map(function (x, i) { return { id: (t.id + '_k' + i).slice(0, 40), trip: t.id, o: i, name: x.name, cat: x.cat, buy: !!x.buy, done: !!x.done, sent: !!x.sent }; }); }
+function tripOldBooks(t) { return (t.bookings || []).map(function (x, i) { return { id: (t.id + '_b' + i).slice(0, 40), trip: t.id, o: i, kind: x.kind, title: x.title, date: x.date, time: x.time, endDate: x.endDate, conf: x.conf, address: x.address, note: x.note }; }); }
+function tripPackOf(t) { var raw = tripRaw('trippack', t.id); return raw.length ? raw.filter(function (x) { return !x.del; }).sort(tripByO) : tripOldPack(t); }
+function tripBooksOf(t) { var raw = tripRaw('tripbook', t.id); return raw.length ? raw.filter(function (x) { return !x.del; }).sort(tripByO) : tripOldBooks(t); }
+function tripMove(t) {
+  if (!t || !SH.doc) return 0; var n = 0, stamp = t.addedAt || '2026-01-01T00:00:00.000Z';
+  [['trippack', tripOldPack], ['tripbook', tripOldBooks]].forEach(function (m) { if (tripRaw(m[0], t.id).length) return; var arr = SH.doc[m[0]] = SH.doc[m[0]] || []; m[1](t).forEach(function (x) { x.upd = stamp; arr.push(x); n++; }); });
+  if (n) { SH.keep(); SH.sync(); } return n;
+}
+/* a Someday trip made from a deck card. Its id comes from the card, so both phones make the same one. */
+function tripFromCard(c, src, again) {
+  var tid = ('m' + c.id).slice(0, 40), was = ((SH.doc && SH.doc.trips) || []).filter(function (t) { return t.id === tid; })[0];
+  if (was && (!was.del || !again)) return null; /* already there, or deleted on purpose: don't bring it back */
+  return tripNew(c.dest, { id: tid, nights: c.nights, budget: c.high ? Math.round((c.low + c.high) / 2) : 0, months: c.months, wiki: c.wiki, src: src });
+}
+/* both said Yep on different phones before syncing: neither saw the other's swipe, so make the trip now */
+function tripMatchSync() { if (!tripsOn()) return 0; var n = 0; tripMatches().forEach(function (c) { if (tripFromCard(c, 'match')) n++; }); return n; }
 function tripFrom() { var a = tripAns(SH.cfg.me); return (a && a.ans && a.ans.from) || ((S.goals.filter(function (g) { return g.trip && g.trip.from; }).pop() || {}).trip || {}).from || ''; }
 
 /* ---------- the tab ---------- */
@@ -31,6 +56,7 @@ PAGES.together = function () {
   h = h.replace(/(<div class="seg shtabs" role="tablist">[\s\S]*?)(<\/div>)/, function (m, a, b) { return (SHV === 'trips' ? a.replace(/ class="on"/g, ' class=""').replace(/class="mtab on"/g, 'class="mtab"').replace(/aria-selected="true"/g, 'aria-selected="false"') : a) + tab + b; });
   if (SHV !== 'trips') return h;
   var at = h.indexOf('<div class="seg shtabs"'), end = h.indexOf('</div>', at) + 6;
+  setTimeout(function () { var t = TRIP && tripById(TRIP), n = t ? tripMove(t) : 0; tripAfterSync(n); }, 0);
   return h.slice(0, end) + (TRIP && tripById(TRIP) ? tripPage(tripById(TRIP)) : tripsPage());
 };
 var _shTab40 = ACT.shTab;
@@ -62,7 +88,7 @@ function tripMaybeHtml() { var m = tripMaybes(); if (!m.length) return ''; retur
 function tripRow(t) {
   var p = tripPhase(t), d = tripDays(t), g = tripGoalOf(t), tg = tripTarget(t), have = tripHave(g), sub = [];
   if (p === 'now') sub.push('Happening now'); else if (p === 'soon') sub.push(d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : 'In ' + d + ' days · ' + shortDate(t.start)); else if (p === 'past') sub.push(shortDate(t.start) + ', ' + parseD(t.start).getFullYear());
-  else if (t.res && t.res.bestMonths) sub.push('Best ' + monthsTxt(t.res.bestMonths)); else if (t.months) sub.push('Best ' + monthsTxt(t.months));
+  else if (tripMonths(t, 'best').length) sub.push('Best ' + monthsTxt(tripMonths(t, 'best')));
   if (tg) sub.push(g ? money(have) + ' of ' + money(tg) : 'About ' + money(tg));
   return '<button class="tp-row" data-act="tripGo" data-id="' + t.id + '"><span class="tp-tile">' + TP.svg('plane') + '</span><span class="tp-t"><b>' + esc(t.title || t.dest) + '</b><span>' + esc(sub.join(' · ')) + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>';
 }
@@ -115,10 +141,10 @@ function tripDeckLeft() { var me = SH.cfg.me, seen = {}; shLive('tripswipe').for
 /* a maybe pair: both of you would go, but at least one said maybe (not a priority) */
 function tripMaybes() { var by = {}; shLive('tripswipe').forEach(function (s) { (by[s.card] = by[s.card] || {})[s.who] = s.v; }); var me = shMe().id, th = shThem().id, have = {}; shLive('trips').forEach(function (t) { have[(t.dest || '').toLowerCase()] = 1; });
   return shLive('tripdeck').filter(function (c) { var v = by[c.id]; return v && v[me] != null && v[th] != null && v[me] >= 0 && v[th] >= 0 && !(v[me] > 0 && v[th] > 0) && !have[c.dest.toLowerCase()]; }); }
-ACT.tripMaybeAdd = function (d) { var c = shLive('tripdeck').filter(function (x) { return x.id === d.id; })[0]; if (!c) return; var tid = ('m' + c.id).slice(0, 40); if (!tripById(tid)) tripNew(c.dest, { id: tid, nights: c.nights, budget: c.high ? Math.round((c.low + c.high) / 2) : 0, months: c.months, wiki: c.wiki, src: 'maybe' }); toast(c.dest + ' moved to Someday.'); rerender(); };
+ACT.tripMaybeAdd = function (d) { var c = shLive('tripdeck').filter(function (x) { return x.id === d.id; })[0]; if (!c) return; tripFromCard(c, 'maybe', true); toast(c.dest + ' moved to Someday.'); rerender(); };
 function tripMatches() { var by = {}; shLive('tripswipe').forEach(function (s) { if (s.v > 0) (by[s.card] = by[s.card] || {})[s.who] = 1; }); var me = shMe().id, th = shThem().id; return shLive('tripdeck').filter(function (c) { return by[c.id] && by[c.id][me] && by[c.id][th]; }); }
 ACT.tdDeal = function () { aiGate(function () {
-  var skip = shLive('tripdeck').map(function (c) { return c.dest; }).concat(shLive('trips').map(function (t) { return t.dest; })).slice(-60), x = tripCouple(); x.skip = skip;
+  var skip = ((SH.doc && SH.doc.tripdeck) || []).map(function (c) { return c.dest; }).filter(Boolean).concat(shLive('trips').map(function (t) { return t.dest; })).slice(-60), x = tripCouple(); x.skip = skip;
   aiRun('tdeck', aiTask('tripdeck', x), function (j) {
     var at = new Date().toISOString(), n = 0; ((j.data || {}).cards || []).slice(0, 10).forEach(function (c, i) { if (!c || !c.dest) return; n++; shTouch('tripdeck', { id: 'k' + uid(), dest: String(c.dest).slice(0, 70), blurb: String(c.blurb || '').slice(0, 140), vibe: (c.vibe || []).slice(0, 3).map(function (v) { return String(v).slice(0, 24); }), months: (c.bestMonths || []).map(Number).filter(function (m) { return m >= 1 && m <= 12; }), cheap: (c.cheapMonths || []).map(Number).filter(function (m) { return m >= 1 && m <= 12; }), nights: +c.nights || 0, low: Math.round(num(c.low)), high: Math.round(num(c.high)), at: at.slice(0, 20) + String(100 + i),
       wiki: String(c.wiki || '').slice(0, 90), why: (Array.isArray(c.for) ? c.for : []).slice(0, 2).map(function (f) { return { name: String((f && f.name) || '').slice(0, 30), why: String((f && f.why) || '').slice(0, 160) }; }).filter(function (f) { return f.why; }),
@@ -160,9 +186,10 @@ function tdVote(v) {
   el.style.transform = v === 0 ? 'translateY(-420px)' : 'translateX(' + (v > 0 ? 420 : -420) + 'px) rotate(' + (v > 0 ? 20 : -20) + 'deg)'; el.style.opacity = '0';
   setTimeout(function () {
     if (v > 0 && th && th.v > 0) {
-      var tid = ('m' + id).slice(0, 40); if (!tripById(tid)) tripNew(c.dest, { id: tid, nights: c.nights, budget: c.high ? Math.round((c.low + c.high) / 2) : 0, months: c.months, wiki: c.wiki, src: 'match' });
+      var tid = ('m' + id).slice(0, 40); tripFromCard(c, 'match');
       toast('♥ It’s a match: you both want ' + c.dest + '. It’s on Someday.'); tripPush('♥ Trip match: you and ' + shMe().name + ' both want ' + c.dest + '.', tid);
     } else if (v >= 0 && th && th.v >= 0) toast(c.dest + ' goes on Maybe later: you’d both go, but it’s not a top pick.');
+    else if (v < 0 && th && th.v < 0) shTouch('tripdeck', { id: c.id, dest: c.dest, del: true });
     tdPaint();
   }, 220);
 }
@@ -184,9 +211,26 @@ ACT.tripEdit = function (d) {
 };
 ACT.tripEditGo = function (d) {
   var t = tripById(d.id); if (!t) return; var s = val('te_s'), e = val('te_e'); if (s && e && e < s) { toast('The end is before the start.'); return; }
-  t.title = val('te_title').trim().slice(0, 60) || t.dest; t.dest = val('te_dest').trim().slice(0, 80) || t.dest; t.from = val('te_from').trim().slice(0, 60); t.nights = Math.round(num(val('te_n'))) || (s && e ? daysBetween(s, e) : t.nights); t.start = s; t.end = e || (s ? addDays(s, Math.max(1, t.nights || 3)) : ''); t.budget = Math.round(num(val('te_b'))); t.bset = t.budget > 0; t.prepaid = Math.round(num(val('te_pre')));
-  tripSave(t); closeSheet(); rerender();
+  var was = { start: t.start, end: t.end, name: t.title || t.dest }, oldB = Math.round(+t.budget || 0), newB = Math.round(num(val('te_b')));
+  t.title = val('te_title').trim().slice(0, 60) || t.dest; t.dest = val('te_dest').trim().slice(0, 80) || t.dest; t.from = val('te_from').trim().slice(0, 60); t.nights = Math.round(num(val('te_n'))) || (s && e ? daysBetween(s, e) : t.nights); t.start = s; t.end = e || (s ? addDays(s, Math.max(1, t.nights || 3)) : ''); t.prepaid = Math.round(num(val('te_pre')));
+  /* the budget box is prefilled with a rough guess; only a number you changed counts as your budget */
+  if (newB !== oldB) { t.budget = newB; t.bset = newB > 0; }
+  tripCalSync(t, was); tripSave(t); closeSheet(); rerender();
+  var g = tripGoalOf(t); /* a trip fund keeps its own target: ask before changing it */
+  if (newB !== oldB && newB > 0 && g && Math.round(+g.target || 0) !== newB) sheet(sxHead('Change the trip fund too?') + '<p class="small" style="margin-top:0">Your trip fund’s target is <b>' + money(+g.target || 0) + '</b>. The budget is now <b>' + money(newB) + '</b>.</p><div class="acts"><button class="tp-btn tp-ghost" data-act="close">Keep ' + money(+g.target || 0) + '</button><button class="tp-btn" data-act="tripGoalFollow" data-id="' + t.id + '">Change to ' + money(newB) + '</button></div>');
 };
+ACT.tripGoalFollow = function (d) { var t = tripById(d.id), g = t && tripGoalOf(t); if (!g || !(+t.budget > 0)) { closeSheet(); return; } g.target = Math.round(+t.budget); shTouch('goals', g); closeSheet(); rerender(); toast('Trip fund target is now ' + money(g.target) + '.'); };
+/* The trip's two calendar entries ("Leave for", "Home from") are remembered on the trip (t.calIds), so a change of
+   dates or name moves them instead of adding a second pair. Entries you deleted yourself are not brought back. */
+function tripCalSync(t, was) {
+  if (!t.cal && !(t.calIds && t.calIds.length)) return; var nm = t.title || t.dest, live = shLive('plans'), ids = (t.calIds || []).slice(0, 2), w = was || {};
+  var find = function (i, title, date) { var p = ids[i] && live.filter(function (x) { return x.id === ids[i]; })[0]; if (p || ids[i]) return p || null; p = live.filter(function (x) { return x.title === title && x.date === date; })[0]; if (p) ids[i] = p.id; return p || null; };
+  var leave = find(0, 'Leave for ' + (w.name || nm), w.start || t.start), home = find(1, 'Home from ' + (w.name || nm), w.end || t.end);
+  var put = function (p, title, date) { if (!p) return; if (!date) { p.del = true; shTouch('plans', p); return; } if (p.title !== title || p.date !== date) { p.title = title; p.date = date; shTouch('plans', p); } };
+  put(leave, 'Leave for ' + nm, t.start); put(home, 'Home from ' + nm, t.end && t.end !== t.start ? t.end : '');
+  if (t.start && t.end && t.end !== t.start && !home && !ids[1] && leave) { var id = 'p' + uid(); shTouch('plans', { id: id, by: SH.cfg.me, addedAt: new Date().toISOString(), title: 'Home from ' + nm, date: t.end, time: '', who: '', rep: '', note: '' }); ids[1] = id; }
+  t.calIds = ids; if (!t.start) { t.cal = false; t.calIds = []; }
+}
 ACT.tripDel = function (d, el) { armDelete(el, function () { var t = tripById(d.id); if (!t) return; t.del = true; tripSave(t); TRIP = null; closeSheet(); rerender(); toast('Trip deleted.'); }); };
 
 /* ---------- the trip page ---------- */
@@ -215,14 +259,14 @@ function tripResearchHtml(t) {
     (r.entry ? '<div class="solid small" style="margin:6px 0">' + esc(r.entry) + '</div>' : '') +
     (r.cost && r.cost.total ? '<div class="kv"><span><b>About, for both of you</b></span><b>' + money(r.cost.total) + '</b></div>' + (r.cost.items || []).map(function (x) { return '<div class="kv small"><span>' + esc(x.label) + '</span><span>' + money(x.amount) + '</span></div>'; }).join('') + (r.cost.note ? '<p class="small muted">' + esc(r.cost.note) + '</p>' : '') : '') +
     (r.ideas && r.ideas.length ? '<label class="tp-label">Ideas for you two</label>' + ul(r.ideas) : '') + (r.travel && r.travel.length ? '<label class="tp-label">Getting there and around</label>' + ul(r.travel) : '') + (r.tips && r.tips.length ? '<label class="tp-label">Spend less</label>' + ul(r.tips) : '') + (r.whenToBook ? '<p class="small"><b>When to book:</b> ' + esc(r.whenToBook) + '</p>' : '') +
-    (t.sources && t.sources.length ? '<p class="small muted">Sources: ' + t.sources.map(function (s) { return '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.title) + '</a>'; }).join(', ') + '</p>' : '') + '<p class="small muted mb0">From a web search on ' + shortDate(t.resAt || today()) + '. Check prices before you book.</p></div>';
+    ((t.sources || []).some(function (s) { return s && /^https?:\/\//i.test(s.url || ''); }) ? '<p class="small muted">Sources: ' + t.sources.filter(function (s) { return s && /^https?:\/\//i.test(s.url || ''); }).map(function (s) { return '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.title) + '</a>'; }).join(', ') + '</p>' : '') + '<p class="small muted mb0">From a web search on ' + shortDate(t.resAt || today()) + '. Check prices before you book.</p></div>';
 }
 ACT.tripResearch = function (d) { var t = tripById(d.id); if (!t) return; aiGate(function () {
   var x = tripCouple(); x.trip = { dest: t.dest, from: t.from, start: t.start, end: t.end, nights: t.nights || null, budget: t.budget || null };
   aiRun('tres' + t.id, aiTask('tripresearch', x), function (j) {
     var r = j.data || {}, t2 = tripById(t.id); if (!t2) return; var mo = function (a) { return (a || []).map(Number).filter(function (m) { return m >= 1 && m <= 12; }); }, L = function (a, n) { return (Array.isArray(a) ? a : []).map(function (s) { return String(s).slice(0, 240); }).filter(Boolean).slice(0, n); };
     t2.res = { summary: String(r.summary || '').slice(0, 400), bestMonths: mo(r.bestMonths), cheapMonths: mo(r.cheapMonths), monthsNote: String(r.monthsNote || '').slice(0, 200), international: !!r.international, entry: String(r.entry || '').slice(0, 240), cost: { total: Math.max(0, Math.round(num(r.cost && r.cost.total))), items: ((r.cost && r.cost.items) || []).filter(function (i) { return i && i.label; }).slice(0, 8).map(function (i) { return { label: String(i.label).slice(0, 40), amount: Math.max(0, Math.round(num(i.amount))) }; }), note: String((r.cost && r.cost.note) || '').slice(0, 200) }, ideas: L(r.ideas, 7), travel: L(r.travel, 4), tips: L(r.tips, 3), whenToBook: String(r.whenToBook || '').slice(0, 200) };
-    t2.sources = (j.sources || []).slice(0, 5); t2.resAt = today(); tripSave(t2); rerender();
+    t2.sources = learnLinks(j.sources, 5); t2.resAt = today(); tripSave(t2); rerender();
   });
 }); };
 
@@ -241,7 +285,7 @@ function tripMoneyHtml(t) {
   var have = tripHave(g), pct = Math.min(100, have / tg * 100);
   h += '<div class="glass pad">' + (g ? '<div class="flex" style="justify-content:space-between"><b>Trip fund</b><span><b>' + money(have) + '</b> <span class="small muted">of ' + money(tg) + '</span></span></div><div class="trbar"><i style="width:' + pct.toFixed(1) + '%"></i></div><div class="flex mt"><button class="tp-btn tp-sm" data-act="shContrib" data-id="' + g.id + '">Add money</button></div>' :
     '<div class="flex" style="justify-content:space-between"><span>About <b>' + money(tg) + '</b> for both of you</span><button class="tp-btn tp-sm" data-act="tripFund" data-id="' + t.id + '">Start a trip fund</button></div>');
-  var r = tripReady(t), mo = t.res && t.res.bestMonths || t.months || [], ch = t.res && t.res.cheapMonths || [];
+  var r = tripReady(t), mo = tripMonths(t, 'best'), ch = tripMonths(t, 'cheap');
   if (r) {
     h += '<div class="trready"><b>When can we go?</b>';
     if (r.left <= 0) h += '<p class="small" style="margin:4px 0 0">The fund covers it. Book when the price is right.</p>';
@@ -275,7 +319,7 @@ function tripDatesHtml(t) {
 }
 function tripBusy() { return shAgenda(today(), addDays(today(), 400)).map(function (e) { return { d: e.d, t: e.x.title }; }); }
 ACT.tripFind = function (d) {
-  var t = tripById(d.id); if (!t) return; var mo = (t.res && t.res.cheapMonths && t.res.cheapMonths[0]) || (t.res && t.res.bestMonths && t.res.bestMonths[0]) || (t.months && t.months[0]) || 0, s = today(), y = parseD(s).getFullYear();
+  var t = tripById(d.id); if (!t) return; var mo = tripMonths(t, 'cheap')[0] || tripMonths(t, 'best')[0] || 0, s = today(), y = parseD(s).getFullYear();
   if (mo) { var cand = y + '-' + pad(mo) + '-01'; if (cand < s) cand = (y + 1) + '-' + pad(mo) + '-01'; s = cand; }
   sheet(sxHead('Find the best dates') + '<div class="fgrid">' + textField('tf_a', 'Earliest', s, '', 'date') + textField('tf_b', 'Latest', addDays(s, 60), '', 'date') + textField('tf_n', 'Nights', t.nights || 4, '') + textField('tf_from', 'Leaving from', t.from || tripFrom(), '') + '</div><div class="acts"><button class="tp-btn" data-act="tripFindGo" data-id="' + t.id + '">Search fares</button></div>');
 };
@@ -289,12 +333,12 @@ ACT.tripFindGo = function (d) {
     tripSave(t2); rerender(); if (!t2.opts.list.length) toast('No dates came back for that window. Try a wider one.');
   }); });
 };
-ACT.tripUseDates = function (d) { var t = tripById(d.id), o = t && t.opts && t.opts.list[+d.a]; if (!o) return; t.start = o.depart; t.end = o.ret; t.nights = daysBetween(o.depart, o.ret); if (o.fare) { t.fare = t.fare || {}; t.fare.log = (t.fare.log || []).concat([{ d: today(), p: o.fare }]).slice(-20); } delete t.opts; t.cal = false; tripSave(t); rerender(); toast('Dates set: ' + shortDate(o.depart) + ' to ' + shortDate(o.ret) + '.'); };
+ACT.tripUseDates = function (d) { var t = tripById(d.id), o = t && t.opts && t.opts.list[+d.a]; if (!o) return; var was = { start: t.start, end: t.end, name: t.title || t.dest }; t.start = o.depart; t.end = o.ret; t.nights = daysBetween(o.depart, o.ret); if (o.fare) { t.fare = t.fare || {}; t.fare.log = (t.fare.log || []).concat([{ d: today(), p: o.fare }]).slice(-20); } delete t.opts; tripCalSync(t, was); tripSave(t); rerender(); toast('Dates set: ' + shortDate(o.depart) + ' to ' + shortDate(o.ret) + '.'); };
 ACT.tripCal = function (d) {
-  var t = tripById(d.id); if (!t || !t.start) return; var now = new Date().toISOString(), nm = t.title || t.dest;
-  shTouch('plans', { id: 'p' + uid(), by: SH.cfg.me, addedAt: now, title: 'Leave for ' + nm, date: t.start, time: '', who: '', rep: '', note: 'Trip: Together › Trips' });
-  if (t.end && t.end !== t.start) shTouch('plans', { id: 'p' + uid(), by: SH.cfg.me, addedAt: now, title: 'Home from ' + nm, date: t.end, time: '', who: '', rep: '', note: '' });
-  t.cal = true; tripSave(t); rerender(); toast('Added to the calendar.');
+  var t = tripById(d.id); if (!t || !t.start) return; var now = new Date().toISOString(), nm = t.title || t.dest, a = 'p' + uid(), b = '';
+  shTouch('plans', { id: a, by: SH.cfg.me, addedAt: now, title: 'Leave for ' + nm, date: t.start, time: '', who: '', rep: '', note: 'Trip: Together › Trips' });
+  if (t.end && t.end !== t.start) { b = 'p' + uid(); shTouch('plans', { id: b, by: SH.cfg.me, addedAt: now, title: 'Home from ' + nm, date: t.end, time: '', who: '', rep: '', note: '' }); }
+  t.cal = true; t.calIds = [a, b]; tripSave(t); rerender(); toast('Added to the calendar.');
 };
 
 /* 5. price watch: flights and a place to stay, with targets */
@@ -326,7 +370,9 @@ function tripWatch(id, quiet) {
 function tripAutoWatch() {
   try { if (!tripsOn() || !CLOUD.on() || !S.profile.aiOk || S.profile.tripWatchDay === today()) return; } catch (e) { return; }
   var due = shLive('trips').filter(function (t) { return tripPhase(t) === 'soon' && t.from && (!t.watchAt || daysBetween(t.watchAt, today()) >= 7); })[0];
-  if (!due) return; S.profile.tripWatchDay = today(); save(true); tripWatch(due.id, true);
+  if (!due) return; S.profile.tripWatchDay = today(); save(true);
+  due.watchAt = today(); tripSave(due); /* claimed on the shared trip first, so the other phone skips it */
+  tripWatch(due.id, true);
 }
 setTimeout(tripAutoWatch, 9000);
 
@@ -338,7 +384,7 @@ function tripChecklistHtml(t) {
   return h + '<div class="glass">' + list.map(function (x) { var late = !x.done && x.due && x.due < today(); return '<div class="tp-row static chkrow' + (x.done ? ' done trdone' : '') + '">' + trChk('todoDone', x.id, '', x.done, x.text) + '<span class="tp-t"><b>' + esc(x.text) + '</b><span' + (late ? ' class="neg"' : '') + '>' + (x.due ? (late ? 'Was due ' : 'By ') + shortDate(x.due) : '') + (x.why ? ' · ' + esc(x.why) : '') + '</span></span></div>'; }).join('') + '</div>';
 }
 ACT.tripChecklist = function (d) { var t = tripById(d.id); if (!t) return; aiGate(function () {
-  aiRun('tcheck' + t.id, aiTask('tripcheck', { dest: t.dest, from: t.from, start: t.start, end: t.end, international: t.res ? t.res.international : null, entry: t.res ? t.res.entry : '', done: (t.bookings || []).map(function (b) { return b.kind + ': ' + b.title; }) }), function (j) {
+  aiRun('tcheck' + t.id, aiTask('tripcheck', { dest: t.dest, from: t.from, start: t.start, end: t.end, international: t.res ? t.res.international : null, entry: t.res ? t.res.entry : '', done: tripBooksOf(t).map(function (b) { return b.kind + ': ' + b.title; }) }), function (j) {
     var now = new Date().toISOString(), td = today(), n = 0;
     ((j.data || {}).items || []).slice(0, 10).forEach(function (x) { if (!x || !x.text) return; var due = /^\d{4}-\d\d-\d\d$/.test(x.due || '') ? (x.due < td ? td : x.due) : ''; shTouch('todo', { id: 'd' + uid(), text: String(x.text).slice(0, 100), why: String(x.why || '').slice(0, 120), who: '', due: due, done: false, daily: true, trip: t.id, by: SH.cfg.me, addedAt: now }); n++; });
     rerender(); toast(n ? n + ' to-dos added, each with a morning reminder. They’re in To-do too.' : 'No checklist came back. Try again.');
@@ -347,7 +393,7 @@ ACT.tripChecklist = function (d) { var t = tripById(d.id); if (!t) return; aiGat
 
 /* 7. confirmations: paste or screenshot, read into the calendar */
 function tripBookingsHtml(t) {
-  var b = t.bookings || [], h = trSect('Bookings', '<button data-act="tripConf" data-id="' + t.id + '">+ Add</button>');
+  var b = tripBooksOf(t), h = trSect('Bookings', '<button data-act="tripConf" data-id="' + t.id + '">+ Add</button>');
   if (!b.length) return h + '<div class="glass pad"><p class="small" style="margin-top:0">Paste a confirmation email or pick a screenshot. Tally pulls out the times, confirmation numbers and addresses, and puts them on your calendar.</p><button class="tp-btn tp-sm" data-act="tripConf" data-id="' + t.id + '">Add a confirmation</button></div>';
   return h + '<div class="glass">' + b.map(function (x) { return '<div class="tp-row static"><span class="tp-t"><b>' + esc(x.title) + '</b><span>' + esc([x.date ? dowDate(x.date) + (x.time ? ' ' + timeTxt(x.time) : '') : '', x.conf ? 'Conf. ' + x.conf : '', x.address, x.note].filter(Boolean).join(' · ')) + '</span></span></div>'; }).join('') + '</div>';
 }
@@ -372,9 +418,10 @@ ACT.tconfGo = function () {
   }); });
 };
 ACT.tconfAdd = function () {
-  var c = TCONF, t = c && tripById(c.id); if (!t || !c.items) return; var now = new Date().toISOString(), n = 0;
-  c.items.forEach(function (x, i) { if (!checked('tc_' + i)) return; n++; t.bookings = (t.bookings || []).concat([x]).slice(-30); shTouch('plans', { id: 'p' + uid(), by: SH.cfg.me, addedAt: now, title: x.title, date: x.date, time: x.time, who: '', rep: '', note: [x.conf ? 'Confirmation ' + x.conf : '', x.address, x.note].filter(Boolean).join(' · ').slice(0, 300) }); });
-  if (!n) { toast('Tick at least one.'); return; } tripSave(t); TCONF = null; closeSheet(); rerender(); toast('Added ' + n + ' to the trip and the calendar.');
+  var c = TCONF, t = c && tripById(c.id); if (!t || !c.items) return; var now = new Date().toISOString(), n = 0; tripMove(t);
+  var o0 = tripBooksOf(t).reduce(function (m, x) { return Math.max(m, +x.o || 0); }, -1) + 1;
+  c.items.forEach(function (x, i) { if (!checked('tc_' + i)) return; n++; shTouch('tripbook', { id: 'b' + uid(), trip: t.id, o: o0 + i, kind: x.kind, title: x.title, date: x.date, time: x.time, endDate: x.endDate, conf: x.conf, address: x.address, note: x.note }); shTouch('plans', { id: 'p' + uid(), by: SH.cfg.me, addedAt: now, title: x.title, date: x.date, time: x.time, who: '', rep: '', note: [x.conf ? 'Confirmation ' + x.conf : '', x.address, x.note].filter(Boolean).join(' · ').slice(0, 300) }); });
+  if (!n) { toast('Tick at least one.'); return; } TCONF = null; closeSheet(); rerender(); toast('Added ' + n + ' to the trip and the calendar.');
 };
 
 /* 8. which card to pay with: only your own cards, never a new one */
@@ -391,24 +438,26 @@ ACT.tripCard = function (d) { var t = tripById(d.id); if (!t) return; aiGate(fun
 
 /* 9. packing: a list on the trip, things to buy go to the shopping list */
 function tripPackHtml(t) {
-  var p = t.pack || [], key = 'tpack' + t.id, h = trSect('Packing', p.length ? '<button data-act="tripPack" data-id="' + t.id + '"' + (AIB[key] ? ' disabled' : '') + '>' + (AIB[key] ? 'Working…' : 'Redo') + '</button>' : '');
+  var p = tripPackOf(t), key = 'tpack' + t.id, h = trSect('Packing', p.length ? '<button data-act="tripPack" data-id="' + t.id + '"' + (AIB[key] ? ' disabled' : '') + '>' + (AIB[key] ? 'Working…' : 'Redo') + '</button>' : '');
   if (!p.length) return h + '<div class="glass pad"><p class="small" style="margin-top:0">A list made from the weather and what you’re doing. Things you’ll need to buy can go on the shopping list.</p>' + (t.start ? aiBusyBtn(key, 'Make a packing list', 'tripPack', { id: t.id }) : '<span class="small muted">Set dates first.</span>') + '</div>';
   var cats = {}, done = p.filter(function (x) { return x.done; }).length, buy = p.filter(function (x) { return x.buy && !x.done && !x.sent; }).length; p.forEach(function (x, i) { (cats[x.cat] = cats[x.cat] || []).push([x, i]); });
   return h + (t.weather ? '<p class="small muted" style="margin:0 2px 8px">' + esc(t.weather) + '</p>' : '') + '<div class="glass pad"><div class="flex" style="justify-content:space-between"><span class="small muted">' + done + ' of ' + p.length + ' packed</span>' + (buy ? '<button class="tp-btn tp-ghost tp-sm" data-act="tripPackBuy" data-id="' + t.id + '">Add ' + buy + ' to shopping</button>' : '') + '</div>' +
-    Object.keys(cats).map(function (k) { return '<label class="tp-label">' + esc(k) + '</label>' + cats[k].map(function (a) { var x = a[0]; return '<div class="trpack chkrow' + (x.done ? ' trdone' : '') + '">' + trChk('tripPackTick', t.id, a[1], x.done, x.name) + '<span>' + esc(x.name) + (x.buy ? ' <span class="small muted">· to buy' + (x.sent ? ', on the list' : '') + '</span>' : '') + '</span></div>'; }).join(''); }).join('') + '</div>';
+    Object.keys(cats).map(function (k) { return '<label class="tp-label">' + esc(k) + '</label>' + cats[k].map(function (a) { var x = a[0]; return '<div class="trpack chkrow' + (x.done ? ' trdone' : '') + '">' + trChk('tripPackTick', x.id, t.id, x.done, x.name) + '<span>' + esc(x.name) + (x.buy ? ' <span class="small muted">· to buy' + (x.sent ? ', on the list' : '') + '</span>' : '') + '</span></div>'; }).join(''); }).join('') + '</div>';
 }
 ACT.tripPack = function (d) { var t = tripById(d.id); if (!t) return; aiGate(function () {
-  var r = t.res || {}; aiRun('tpack' + t.id, aiTask('packing', { dest: t.dest, start: t.start, end: t.end, plans: (r.ideas || []).slice(0, 5), bookings: (t.bookings || []).map(function (b) { return b.title; }).slice(0, 6) }), function (j) {
+  var r = t.res || {}; aiRun('tpack' + t.id, aiTask('packing', { dest: t.dest, start: t.start, end: t.end, plans: (r.ideas || []).slice(0, 5), bookings: tripBooksOf(t).map(function (b) { return b.title; }).slice(0, 6) }), function (j) {
     var t2 = tripById(t.id); if (!t2) return; var cats = ['Clothes', 'Toiletries', 'Gear', 'Documents', 'Tech', 'Other'];
-    t2.pack = ((j.data || {}).items || []).filter(function (x) { return x && x.name; }).slice(0, 40).map(function (x) { return { name: String(x.name).slice(0, 50), cat: cats.indexOf(x.cat) >= 0 ? x.cat : 'Other', buy: !!x.buy, done: false }; });
+    var items = ((j.data || {}).items || []).filter(function (x) { return x && x.name; }).slice(0, 40); if (!items.length) { rerender(); toast('No packing list came back. Try again.'); return; }
+    tripMove(t2); tripRaw('trippack', t2.id).forEach(function (x) { if (!x.del) shTouch('trippack', { id: x.id, trip: t2.id, del: true }); }); /* a redo replaces the list */
+    items.forEach(function (x, i) { shTouch('trippack', { id: 'k' + uid(), trip: t2.id, o: i, name: String(x.name).slice(0, 50), cat: cats.indexOf(x.cat) >= 0 ? x.cat : 'Other', buy: !!x.buy, done: false }); });
     t2.weather = String((j.data || {}).weather || '').slice(0, 160); tripSave(t2); rerender();
   });
 }); };
-ACT.tripPackTick = function (d) { var t = tripById(d.id), x = t && t.pack && t.pack[+d.a]; if (!x) return; x.done = !x.done; tripSave(t); rerender(); };
+ACT.tripPackTick = function (d) { var t = tripById(d.a); if (!t) return; tripMove(t); var x = tripPackOf(t).filter(function (i) { return i.id === d.id; })[0]; if (!x) return; x.done = !x.done; shTouch('trippack', x); rerender(); };
 ACT.tripPackBuy = function (d) {
   var t = tripById(d.id); if (!t) return; var now = new Date().toISOString(), n = 0, have = shLive('shop');
-  (t.pack || []).forEach(function (x) { if (!x.buy || x.done || x.sent) return; var old = have.filter(function (i) { return i.name.toLowerCase() === x.name.toLowerCase(); })[0]; if (old) { old.got = false; old.addedAt = now; shTouch('shop', old); } else shTouch('shop', { id: 'i' + uid(), name: x.name, qty: '', got: false, n: 0, by: SH.cfg.me, addedAt: now, store: '', sec: guessSec(x.name) }); x.sent = true; n++; });
-  tripSave(t); rerender(); toast(n + ' added to the shopping list.');
+  tripMove(t); tripPackOf(t).forEach(function (x) { if (!x.buy || x.done || x.sent) return; var old = have.filter(function (i) { return i.name.toLowerCase() === x.name.toLowerCase(); })[0]; if (old) { old.got = false; old.addedAt = now; shTouch('shop', old); } else shTouch('shop', { id: 'i' + uid(), name: x.name, qty: '', got: false, n: 0, by: SH.cfg.me, addedAt: now, store: '', sec: guessSec(x.name) }); x.sent = true; shTouch('trippack', x); n++; });
+  rerender(); toast(n + ' added to the shopping list.');
 };
 
 /* 10. trip mode: while you're away */
@@ -439,8 +488,8 @@ function tripRecapHtml(t) {
   var spentAll = (+t.prepaid || 0) + rs.reduce(function (s, x) { return s + (x.who === me ? 0 : +x.spent || 0); }, 0) + sp.mine, both = rs.some(function (x) { return x.who !== me && x.spent != null; });
   var h = trSect('How it went') + '<div class="glass pad"><div class="kv"><span>Estimated</span><b>' + (est ? money(est) : '—') + '</b></div><div class="kv"><span>Actual' + (both ? '' : ' so far') + '</span><b>' + money(spentAll) + '</b></div>' +
     '<p class="small muted" style="margin:4px 0 8px">' + (+t.prepaid ? money(t.prepaid) + ' paid ahead, plus ' : '') + 'your ' + money(sp.mine) + ' on the trip' + (both ? ', plus ' + esc(shThem().name) + '’s.' : '. ' + esc(shThem().name) + '’s part shows once they open this recap.') + (est && both ? ' ' + (spentAll <= est ? money(est - spentAll) + ' under the estimate.' : money(spentAll - est) + ' over the estimate.') : '') + '</p>';
-  h += rs.map(function (x) { return '<div class="trrate"><b>' + esc(shPerson(x.who).name) + '</b> ' + '★★★★★'.slice(0, x.stars || 0) + '<span class="muted">' + '★★★★★'.slice(0, 5 - (x.stars || 0)) + '</span> · ' + esc({ yes: 'would go again', maybe: 'maybe again', no: 'once was enough' }[x.again] || '') + (x.note ? '<br><span class="small">' + esc(x.note) + '</span>' : '') + '</div>'; }).join('');
-  h += '<div class="flex mt"><button class="tp-btn tp-sm' + (mine ? ' tp-ghost' : '') + '" data-act="tripRate" data-id="' + t.id + '">' + (mine ? 'Change my rating' : 'Rate the trip') + '</button></div>';
+  h += rs.filter(function (x) { return x.stars > 0; }).map(function (x) { return '<div class="trrate"><b>' + esc(shPerson(x.who).name) + '</b> ' + '★★★★★'.slice(0, x.stars || 0) + '<span class="muted">' + '★★★★★'.slice(0, 5 - (x.stars || 0)) + '</span> · ' + esc({ yes: 'would go again', maybe: 'maybe again', no: 'once was enough' }[x.again] || '') + (x.note ? '<br><span class="small">' + esc(x.note) + '</span>' : '') + '</div>'; }).join('');
+  h += '<div class="flex mt"><button class="tp-btn tp-sm' + (mine && mine.stars ? ' tp-ghost' : '') + '" data-act="tripRate" data-id="' + t.id + '">' + (mine && mine.stars ? 'Change my rating' : 'Rate the trip') + '</button></div>';
   var songs = typeof shLive === 'function' ? shLive('songs') : [], sg = t.song && songs.filter(function (s) { return s.id === t.song; })[0];
   h += '<div class="trsong"><label class="tp-label" for="tr_song">The song from this trip</label>' + (sg ? '<button class="tp-row" data-act="songGo" data-id="' + sg.id + '"><span class="tp-tile">' + TP.svg('music') + '</span><span class="tp-t"><b>' + esc(sg.title) + '</b><span>Open the song</span></span></button>' : '') +
     (songs.length ? '<select class="tp-input" id="tr_song" data-id="' + t.id + '"><option value="">' + (sg ? 'Change…' : 'Pick a song…') + '</option>' + songs.map(function (s) { return '<option value="' + s.id + '">' + esc(s.title) + '</option>'; }).join('') + '</select>' : '<p class="small muted">Make a song in the music tab and you can pin it here.</p>') + '</div>';
@@ -523,3 +572,17 @@ tripPage = function (t) {
   if (!r.pics.length) return h;
   return h.replace('<div class="glass pad tp-rise trhead">', '<div class="trbanner tp-rise"><img src="' + esc(r.pics[0]) + '" alt="" referrerpolicy="no-referrer"><a class="trcredit" href="' + esc(r.url) + '" target="_blank" rel="noopener">Wikipedia</a></div><div class="glass pad tp-rise trhead">');
 };
+
+
+/* ---------- after the shared doc changes, and when Trips opens ----------
+   Makes the Someday trip for a match neither phone saw at swipe time, and shrinks deck cards nobody needs:
+   ones you both said Nope to, and deleted ones still carrying their text. A stub keeps the place name so it
+   isn't dealt again. Nothing that is still in use is ever shrunk. */
+function tripSlim() {
+  if (!tripsOn()) return 0; var n = 0, by = {}, me = shMe().id, th = shThem().id; shLive('tripswipe').forEach(function (s) { (by[s.card] = by[s.card] || {})[s.who] = s.v; });
+  ((SH.doc && SH.doc.tripdeck) || []).slice().forEach(function (c) { var v = by[c.id] || {}, fat = c.blurb != null || c.vibe || c.why || c.hl || c.months; if (c.del ? fat : (v[me] < 0 && v[th] < 0)) { shTouch('tripdeck', { id: c.id, dest: c.dest, del: true }); n++; } });
+  return n;
+}
+function tripAfterSync(extra) { try { var n = (extra || 0) + tripMatchSync() + tripSlim(); if (n && VIEW === 'together' && SHV === 'trips') rerender(); } catch (e) {} }
+var _pull60 = SH.pull;
+SH.pull = function () { var r = _pull60.apply(this, arguments); if (r && r.then) r.then(function () { setTimeout(tripAfterSync, 0); }); return r; };

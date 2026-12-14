@@ -1,1 +1,1 @@
-{"version": "2026.12.11.3", "note": "Buttons that start research now show they're working, even inside a pop-up, and ignore a second tap."}
+{"version": "2026.12.13.1", "note": "Fixes from the weekly review: card payment plans in notifications, trips and lessons that hold up when you both edit at once, missed trip matches, calendar entries that follow a trip's dates, and smaller clean-ups."}
