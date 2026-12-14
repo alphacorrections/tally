@@ -1127,7 +1127,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.13.1';
+var APP_VERSION = '2026.12.14.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -4694,6 +4694,7 @@ function pushSettings() {
     tog('todos', 'Morning to-dos', 'Each morning, your open to-dos from Together: yours and ones either of you can do, due ones first. A to-do set to “Remind every morning” comes even with this off.', false) +
     '<label class="tp-label" for="pu_todo">Send morning to-dos at</label><select class="tp-input" id="pu_todo" data-act="pushPref" data-a="todoHour" style="margin-bottom:10px">' + [5, 6, 7, 8, 9, 10, 11, 12].map(function (x) { return '<option value="' + x + '"' + (+(p.todoHour == null ? 8 : p.todoHour) === x ? ' selected' : '') + '>' + (x % 12 || 12) + (x < 12 ? ' AM' : ' PM') + '</option>'; }).join('') + '</select>' +
     tog('learn', 'Daily lesson', 'Each evening, the lesson that’s waiting in Together › Learning.', true) +
+    tog('bank', 'Bank updates', 'When your bank sends new transactions to Tally, so you check in once they’re there. Tally looks every few hours; at night it waits until 8 AM.', true) +
     tog('plans', 'Calendar reminders', 'For calendar entries set to “Remind us”: that morning (with the to-dos) and the evening before.', true) +
     '<label class="tp-label" for="pu_learn">Send the evening notes at</label><select class="tp-input" id="pu_learn" data-act="pushPref" data-a="learnHour" style="margin-bottom:10px">' + [12, 15, 16, 17, 18, 19, 20, 21, 22].map(function (x) { return '<option value="' + x + '"' + (+(p.learnHour == null ? 19 : p.learnHour) === x ? ' selected' : '') + '>' + (x % 12 || 12) + (x < 12 ? ' AM' : ' PM') + '</option>'; }).join('') + '</select>' +
     tog('badge', 'Number on the Tally icon', 'Counts what’s due today or tomorrow, a check-in that’s due, and warnings.', true) +

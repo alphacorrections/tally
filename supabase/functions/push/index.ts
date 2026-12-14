@@ -11,6 +11,8 @@
 import { cors, dayIn, db, json, userOf, tickOk } from "../_shared/util.ts";
 import { billEvents } from "../_shared/bills.ts";
 import { cardPayAmt } from "../_shared/cards.ts";
+import { pull } from "../_shared/simplefin.ts";
+import { bankNews, newTxns } from "../_shared/banknews.ts";
 import { lessonNote } from "../_shared/learn.ts";
 import { planNote } from "../_shared/plans.ts";
 
@@ -71,6 +73,33 @@ async function once(uid: string, key: string, n: Note): Promise<boolean> {
   if (!r.length) return false;
   await notify(uid, n);
   return true;
+}
+
+/* "Your bank updated": SimpleFIN refreshes from banks about once a day, and the app only asks it when it's opened.
+   So every 4 hours the server pulls on its own, compares with the last pull, and sends a note when there are new
+   posted transactions: that's when the numbers in Tally are worth checking. Between 9 PM and 8 AM the note waits
+   for the morning, and it's dropped if the app pulled in the meantime (you've already seen them). */
+// deno-lint-ignore no-explicit-any
+async function bankCheck(uid: string, hr: number): Promise<boolean> {
+  const sql = db(), rows = await sql`select cache, pulled_at, checked_at, news from public.bank_links where user_id = ${uid}`;
+  if (!rows.length) return false;
+  const row = rows[0], awake = hr >= 8 && hr < 21;
+  // deno-lint-ignore no-explicit-any
+  let list: any[] = (row.news && Array.isArray(row.news.list)) ? row.news.list : [];
+  if (list.length && row.pulled_at && row.checked_at && new Date(row.pulled_at).getTime() > new Date(row.checked_at).getTime() + 60_000) list = []; /* the app pulled since */
+  if (!row.checked_at || Date.now() - new Date(row.checked_at).getTime() >= 4 * 3600_000 - 5 * 60_000) {
+    await sql`update public.bank_links set checked_at = now() where user_id = ${uid}`;
+    try {
+      const r = await pull(uid, true);
+      if (r && r.ok && !r.cached) { const seen = new Set(list.map((t) => t.acct + "|" + t.id)); newTxns(row.cache, r).forEach((t) => { if (!seen.has(t.acct + "|" + t.id)) list.push(t); }); }
+    } catch (e) { console.error("bank check", uid, e); }
+    await sql`update public.bank_links set checked_at = now() where user_id = ${uid}`;
+  }
+  const news = bankNews(list.slice(-60));
+  if (!news || !awake) { await sql`update public.bank_links set news = ${list.length ? sql.json({ list: list.slice(-60) }) : null} where user_id = ${uid}`; return false; }
+  await sql`update public.bank_links set news = null where user_id = ${uid}`;
+  const key = "bank:" + list.map((t) => t.id).sort().join(",").slice(0, 180);
+  return await once(uid, key, { title: news.title, body: news.body, tag: "bank", url: "#" });
 }
 
 // ---- what is due, worked out from a person's saved Tally data ----
@@ -174,6 +203,7 @@ async function tick() {
           }
         }
       }
+      if (pref.bank !== false && await bankCheck(p.user_id, now.hr)) sent++;
       const rm = (s.profile && s.profile.remind) || {};
       if (pref.checkin !== false && rm.on !== false && now.wd === (rm.day == null ? 0 : +rm.day) && now.hr === (rm.hour == null ? 9 : +rm.hour)) {
         const wk = events(s, today, 7).filter((e) => e.kind !== "stmt");
