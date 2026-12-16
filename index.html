@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0B2A1E">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Tally">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1207,17 +1208,27 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 /* in a column, a section title with a figure on the right wraps the figure under it instead of squeezing */
 .duo-col .tp-sect{flex-wrap:wrap;row-gap:2px}
 .tp-sect>span:last-child:not(:first-child):not(.sp){white-space:nowrap}
-/* Home Screen app on the Duo: iOS draws its clock, battery and Wi-Fi as a pill in the top-right corner
-   (about 60 wide, 110-130 tall), over the page, open or closed, and reports no safe area for it. Keep out of it. */
-html.sa .tp-wrap>.top{padding-right:60px}
-html.sa .tp-wrap:not(.duo)>.top+*{margin-right:60px}
-html.sa .duo-col:last-child{padding-top:64px}
-html.sa .bellpop{right:72px;top:136px}
-html.sa .tp-sheet .tp-sx{border-top-right-radius:22px}
-html.sa .tp-sheet .tp-sx>.sxhead,html.sa .tp-sheet .tp-sx>:first-child{margin-right:56px}
-html.sa .updbar{max-width:min(520px,calc(100% - 150px))}
-html.sa .tgnav{margin-right:56px}
-html.sa .tp-wrap:not(.duo) .searchrow{max-width:calc(100% - 60px)}
+/* iPhone Duo home-screen app: iOS draws its clock, battery and Wi-Fi as a pill down the right edge
+   (folded: about 84 wide by 160 tall; sideways: about 60 by 112) over the page, and may report no inset for it.
+   app7.js sets --pill-w and --pill-h; they are 0 on every other phone and in Safari tabs. */
+html{--pill-w:0px;--pill-h:0px}
+.tp-wrap>.top{padding-right:max(0px,calc(var(--pill-w) - 12px))}
+.tp-wrap:not(.duo)>.top+*,.tgnav{margin-right:max(0px,calc(var(--pill-w) - 12px))}
+.tp-wrap:not(.duo) .searchrow{max-width:calc(100% - max(0px,calc(var(--pill-w) - 12px)))}
+.duo-col:last-child{padding-top:max(0px,calc(var(--pill-h) - 60px))}
+.bellpop{right:calc(12px + var(--pill-w))}
+html.pill .bellpop{top:calc(var(--pill-h) + 8px)}
+.tp-sheet .tp-sx>.sxhead,.tp-sheet .tp-sx>:first-child{margin-right:max(0px,calc(var(--pill-w) - 16px))}
+html.pill .updbar{max-width:min(520px,calc(100% - 2 * var(--pill-w) - 20px))}
+/* black-translucent status bar: the page runs under it on other iPhones, so pad the top and back the strip */
+.tp-wrap{padding-top:calc(18px + env(safe-area-inset-top,0px))}
+body::after{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--g1);z-index:58;pointer-events:none}
+@media (max-height:620px), (orientation:landscape) and (max-height:700px){ .tp-wrap{padding-top:calc(10px + env(safe-area-inset-top,0px))} }
+@media (orientation:landscape){ .tp-wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))} }
+/* folded Duo: the pill takes 84 of the 466, so the header wraps like a narrow phone (name on its own line) */
+html.pillfold .top.top6{flex-wrap:wrap;row-gap:8px}
+html.pillfold .top.top6 .who{flex:1 0 100%}
+html.pillfold .top.top6 .ibtn{width:44px;height:44px;border-radius:14px}
 
 </style>
 </head>
@@ -1228,7 +1239,7 @@ html.sa .tp-wrap:not(.duo) .searchrow{max-width:calc(100% - 60px)}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.16.3';
+var APP_VERSION = '2026.12.16.4';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -8202,8 +8213,16 @@ document.documentElement.dataset.band = duoBand();
 /* in case the first measurement was off: check again once the page has settled */
 addEventListener('load', function () { setTimeout(function () { if (duoColsFor() !== DUO.cols && !duoTyping()) duoLayout(); }, 300); });
 
-/* opened from the Home Screen: iOS draws its clock, battery and Wi-Fi over the top-right corner and reports no safe area for it */
-document.documentElement.classList.toggle('sa', navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+/* the Duo's clock pill. screen.* reads 466x678 on the Duo in every position. Folded and full screen (466 wide,
+   upright) the pill is about 84x160; in the home-screen app sideways it is about 60x112. 0 everywhere else. */
+function duoPill() {
+  var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678;
+  var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  var w = 0, h = 0, W = innerWidth, H = innerHeight;
+  if (duo && W === lo && H > W) { w = 84; h = 160; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 60; h = 132; }
+  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.classList.toggle('pill', w > 0); r.classList.toggle('pillfold', w === 84);
+}
+duoPill(); addEventListener('resize', duoPill);
 
 /* ---------- update check: version.json next to the page says what's live ---------- */
 var UPD = { last: 0, shown: '' };

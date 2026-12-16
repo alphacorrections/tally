@@ -101,5 +101,13 @@ document.documentElement.dataset.band = duoBand();
 /* in case the first measurement was off: check again once the page has settled */
 addEventListener('load', function () { setTimeout(function () { if (duoColsFor() !== DUO.cols && !duoTyping()) duoLayout(); }, 300); });
 
-/* opened from the Home Screen: iOS draws its clock, battery and Wi-Fi over the top-right corner and reports no safe area for it */
-document.documentElement.classList.toggle('sa', navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+/* the Duo's clock pill. screen.* reads 466x678 on the Duo in every position. Folded and full screen (466 wide,
+   upright) the pill is about 84x160; in the home-screen app sideways it is about 60x112. 0 everywhere else. */
+function duoPill() {
+  var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678;
+  var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  var w = 0, h = 0, W = innerWidth, H = innerHeight;
+  if (duo && W === lo && H > W) { w = 84; h = 160; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 60; h = 132; }
+  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.classList.toggle('pill', w > 0); r.classList.toggle('pillfold', w === 84);
+}
+duoPill(); addEventListener('resize', duoPill);
