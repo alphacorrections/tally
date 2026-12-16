@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.14.1';
+var APP_VERSION = '2026.12.16.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -655,7 +655,7 @@ function nextPayday(from) {
 }
 function paydaysBetween(from, to) {
   var out = [], d = nextPayday(from), guard = 0;
-  while (d && d <= to && guard++ < 60) { out.push(d); d = nextPayday(addDays(d, 1)); }
+  while (d && d <= to && guard++ < 2000) { out.push(d); d = nextPayday(addDays(d, 1)); } /* 60 used to cut weekly pay off after ~14 months */
   return out;
 }
 function cardBal(c) { for (var i = S.snaps.length - 1; i >= 0; i--) { var cb = S.snaps[i].cards; if (cb && cb[c.id] != null) return r2((+cb[c.id] || 0) + sumAmt(txnsAfter('c:' + c.id, S.snaps[i]))); } return r2((+c.bal || 0) + sumAmt(txnsAfter('c:' + c.id, null))); }

@@ -1,1 +1,1 @@
-New notification: Bank updates. Tally tells you when your bank sends new transactions, so you know when it's worth checking.
+Fix: the forecast stopped counting paychecks after 60 of them, so far-out months looked like a crash.
