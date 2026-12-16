@@ -46,7 +46,7 @@
 /* ---- page + moving color field ---- */
 *{box-sizing:border-box}
 html{background:var(--g1)}
-.tp-page{margin:0;min-height:100vh;font:16px/1.5 var(--tp-font);color:var(--tp-ink);-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow-x:hidden;
+.tp-page{margin:0;min-height:100vh;min-height:100dvh;font:16px/1.5 var(--tp-font);color:var(--tp-ink);-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow-x:hidden;
   background:linear-gradient(160deg,var(--g1) 0%,var(--g2) 48%,var(--g3) 100%) fixed;transition:background .6s}
 .bgfx{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
 .bgfx i{position:absolute;border-radius:50%;filter:blur(80px);opacity:var(--blobop);transition:background .6s}
@@ -142,7 +142,7 @@ h3{margin:0 0 4px;font-size:16.5px;letter-spacing:-.2px}
 .split{display:flex;gap:3px;height:12px}
 .split i{display:block;transform-origin:left;animation:grow 1s cubic-bezier(.2,.8,.2,1) both}
 .split i:first-child{border-radius:4px 0 0 4px} .split i:last-child{border-radius:0 4px 4px 0}
-.legend4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;font-size:11px;color:var(--tp-ink2);margin-top:10px}
+.legend4{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;font-size:11px;color:var(--tp-ink2);margin-top:10px}
 .legend4 b{display:block;font-size:14px;color:var(--tp-ink)}
 .legend4 i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
 @keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -212,7 +212,7 @@ input[type=range]{width:100%;accent-color:var(--hi);height:32px}
 
 /* ---- sheet ---- */
 .tp-sheet{position:fixed;inset:0;z-index:60;background:rgba(6,10,8,.45);display:flex;align-items:flex-end;justify-content:center;animation:tp-fade .2s both;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-.tp-sheet .tp-sx{background:linear-gradient(160deg,var(--g2),var(--g3));color:var(--tp-ink);width:100%;max-width:560px;border-radius:24px 24px 0 0;max-height:92vh;overflow:auto;
+.tp-sheet .tp-sx{background:linear-gradient(160deg,var(--g2),var(--g3));color:var(--tp-ink);width:100%;max-width:560px;border-radius:24px 24px 0 0;max-height:92vh;max-height:92dvh;overflow:auto;
   border:1px solid var(--tp-line);padding:20px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.3);animation:tp-slideup .32s cubic-bezier(.2,.8,.2,1) both}
 :root[data-theme="light"] .tp-sheet .tp-sx{background:linear-gradient(160deg,#FFFFFF,var(--g2))}
 .tp-sx h3{font-family:var(--tp-display);font-size:22px;margin-bottom:2px}
@@ -371,7 +371,7 @@ details.hist summary .small{margin-left:auto}
 .dotsrow{display:flex;justify-content:space-between;align-items:center;margin:-6px 0 14px;gap:10px}
 .dotsrow .small{color:var(--tp-ink2)}
 .dots button{position:relative}
-.dots button::after{content:"";position:absolute;inset:-9px}
+.dots button::after{content:"";position:absolute;inset:-10px}
 
 /* ===== v2.1 definition pass: crisper edges, accent touches, iOS field fixes ===== */
 :root,:root[data-theme="dark"]{ --tp-line:rgba(255,255,255,.28); --tp-line2:rgba(255,255,255,.14); --tp-input:rgba(0,0,0,.24); --edge:rgba(255,255,255,.38); --well:rgba(0,0,0,.22); }
@@ -862,7 +862,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 @keyframes bellring{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(-14deg)}20%,40%{transform:rotate(14deg)}}
 @media (prefers-reduced-motion:reduce){.ibtn.bell.has svg{animation:none}}
 #bellshade{position:fixed;inset:0;z-index:58;background:rgba(0,0,0,.28)}
-.bellpop{position:fixed;z-index:59;top:calc(env(safe-area-inset-top) + 74px);right:12px;width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);overflow-y:auto;border-radius:20px;background:var(--g2);border:1px solid var(--tp-line);box-shadow:0 18px 50px rgba(0,0,0,.45);padding:6px 0 4px;animation:tp-rise .18s ease-out}
+.bellpop{position:fixed;z-index:59;top:calc(env(safe-area-inset-top) + 74px);right:12px;width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);max-height:min(70dvh,560px);overflow-y:auto;border-radius:20px;background:var(--g2);border:1px solid var(--tp-line);box-shadow:0 18px 50px rgba(0,0,0,.45);padding:6px 0 4px;animation:tp-rise .18s ease-out}
 :root[data-theme="light"] .bellpop{background:#fff}
 .bellhead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px 6px}
 .bellhead b{font-family:var(--tp-display);font-size:16px}
@@ -1098,3 +1098,89 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .lsqa{margin:6px 0 10px;font-size:14.5px}.lsqa p{margin:3px 0 0;line-height:1.45}
 .lcrow{padding:8px 0;border-top:1px solid var(--tp-line);font-size:14.5px;line-height:1.45}
 .lcgrp .lcrow:first-of-type{border-top:0}
+
+/* ====================================================================
+   Foldable layout (iPhone Duo). Bands: <640 one column, 640-759 two panes (gap on the fold), 760+ extra columns.
+   The fold runs down the middle of the open screen, so nothing is centered there.
+   ==================================================================== */
+.duo-cols{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:14px;align-items:start}
+.duo-col{min-width:0;display:flex;flex-direction:column}
+.duo-col>*{min-width:0}
+@media (min-width:640px){
+  /* equal side padding, so the 14px gap between panes sits exactly on the fold */
+  .tp-wrap.duo{max-width:none;padding-left:14px;padding-right:14px}
+  /* bottom bar: six equal cells across the width, so the fold falls between Accounts and Cards */
+  .nav{max-width:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));justify-items:center;column-gap:14px}
+  .nav button:not(.plus){width:100%}
+  .nav .plus{margin-left:0}
+  /* Check in: right pane, clear of the fold */
+  .ckfab{right:22px}
+}
+@media (min-width:640px) and (max-width:759px){
+  /* sheets, toasts, the busy box, the update bar and the bell list open in the right pane */
+  .tp-sheet{justify-content:flex-end;align-items:flex-end}
+  .tp-sheet .tp-sx{width:calc(50% - 21px);max-width:none;margin-right:14px;border-radius:22px 22px 0 0}
+  .toast{left:calc(50% + 7px);right:14px;margin:0;max-width:none;width:auto}
+  .tp-busy{justify-content:flex-end;padding-right:14px}
+  .tp-busy .tp-bx{width:calc(50% - 21px);max-width:none;box-sizing:border-box}
+  .updbar{left:auto;right:14px;transform:none;width:calc(50% - 21px);max-width:none}
+  .bellpop{right:14px;width:calc(50% - 21px)}
+}
+@media (min-width:760px){
+  /* open sideways: the fold runs across the screen, so sheets become a panel on the right, full height */
+  .tp-wrap.duo{max-width:1180px}
+  .tp-sheet{justify-content:flex-end;align-items:stretch}
+  .tp-sheet .tp-sx{width:min(440px,46%);max-width:none;max-height:none;height:100%;border-radius:22px 0 0 22px;box-sizing:border-box}
+  .tp-busy{align-items:flex-end;padding-bottom:max(110px,18dvh)}
+}
+/* short screens and phones sideways: a slimmer header and hero, a lower bottom bar */
+@media (max-height:620px), (orientation:landscape) and (max-height:700px){
+  .tp-wrap{padding-top:10px}
+  .top{margin-bottom:8px}
+  .top .who span{font-size:12px}
+  .top .who b{font-size:20px;line-height:1.15}
+  .hero{padding:16px 16px}
+  .hero .big{font-size:48px;letter-spacing:-1.5px}
+  .nav{padding:4px 6px;border-radius:20px;bottom:calc(8px + env(safe-area-inset-bottom))}
+  .nav button{min-height:44px;flex-direction:row;gap:6px}
+  .nav button svg{width:19px;height:19px}
+  .nav .plus{width:44px;min-width:44px;height:44px;border-radius:14px}
+  .ckfab{bottom:calc(66px + env(safe-area-inset-bottom))}
+  .askbar{bottom:calc(66px + env(safe-area-inset-bottom))}
+  .tp-wrap{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+}
+/* sideways on the closed phone the labels don't fit next to the icons */
+@media (max-height:620px) and (max-width:639px), (orientation:landscape) and (max-height:700px) and (max-width:639px){
+  .nav button:not(.plus){flex-direction:column;gap:1px;font-size:10px}
+  .nav button svg{width:18px;height:18px}
+}
+/* very short (Safari sideways on the closed phone): nothing sticks; the bar sits at the end of the page */
+@media (max-height:440px){
+  .nav{position:static;transform:none;margin:0 14px 14px;width:auto;box-shadow:none}
+  .ckfab{position:static;margin:0 14px 10px auto;display:flex;width:fit-content}
+  .askbar{position:static}
+  .tgnav,.shtabs{position:static}
+  .tp-wrap{padding-bottom:16px}
+  #app{display:flex;flex-direction:column}
+  #app>.ckfab{order:2}#app>.nav{order:3}
+}
+/* header on the closed phone: name on one line, six 44px buttons on the next */
+@media (max-width:440px){
+  .top.top6{flex-wrap:wrap;row-gap:8px}
+  .top.top6 .who{flex:1 0 100%}
+  .top.top6 .ibtn{width:44px;height:44px;border-radius:14px}
+  .top.top6 .ibtn svg{width:20px;height:20px}
+}
+/* touch targets: at least 44px tall, without changing how things look */
+.seg button,.pillbtn,.tp-btn.tp-sm,.chip,.notebtn,.cellbtn,.tp-row .tp-t,.tgnav button{min-height:44px}
+.notebtn{min-width:44px}
+.seg button{min-width:44px}
+.chk,.linkbtn,.calbtn,.themedot{position:relative}
+.mstrip .m::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
+.chk::after,.linkbtn::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+.tp-sect button{padding-top:14.5px;padding-bottom:14.5px;margin-top:-14.5px;margin-bottom:-14.5px}
+/* compact buttons keep their look; their tap area reaches 44px */
+.pillbtn.sm,.seg.mini button{position:relative}
+.pillbtn.sm::after,.seg.mini button::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
+/* small stat tiles: three across, even in a pane */
+.tp-stats{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}

@@ -1,0 +1,95 @@
+/* ====================================================================
+   Foldable layout (iPhone Duo and other wide phones)
+   Bands by width, never screen.*: under 640 one column (closed, Split View), 640-759 two panes with the
+   gap on the fold (open), 760+ extra columns (open sideways). The page's blocks (a section heading and
+   what follows it, or a lone card) are dealt into columns in reading order, balanced by height.
+   Folding or unfolding fires 'resize': the same nodes are moved, never re-rendered, so typed text, scroll
+   position, an open sheet and the chart survive. Nothing moves while you're typing; it catches up on blur.
+   ==================================================================== */
+var DUO = { cols: 1, pending: false, t: 0 };
+/* the window's width. clientWidth, because during the first layout a mobile browser can briefly report a wider
+   innerWidth (it measures before the page has fit itself to the screen); after that they agree. */
+function duoW() { var c = document.documentElement.clientWidth; return c > 0 ? Math.min(c, innerWidth || c) : innerWidth; }
+function duoBand() { var w = duoW(); return w < 640 ? 0 : w < 760 ? 1 : 2; }
+function duoColsFor() { var b = duoBand(), w = duoW(); if (!b) return 1; if (b === 1) return 2; return (w - 28 - 28) / 3 >= 280 ? 3 : 2; }
+/* the setup wizard stays one column */
+function duoSkip() { return !S.profile.name; }
+function duoTyping() { var a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio'); }
+function duoCard(el) { return el.classList.contains('glass') || el.classList.contains('hero') || el.classList.contains('ccard') || el.tagName === 'SECTION' || el.tagName === 'DETAILS'; }
+function duoBlocks(main) {
+  /* Ask: question ideas in the left pane, the conversation and the box to type in together in the right */
+  if (VIEW === 'ask') {
+    var chat = main.querySelector(':scope > .chat'), bar = main.querySelector(':scope > .askbar'); if (!chat || !bar) return [];
+    var ideas = chat.querySelector(':scope > .glass');
+    if (!ideas && typeof ASK_IDEAS !== 'undefined' && !CHAT.busy) { ideas = document.createElement('div'); ideas.className = 'glass pad duo-made'; ideas.innerHTML = '<b>Try one</b><div class="chips" style="margin-top:10px">' + ASK_IDEAS.map(function (q) { return '<button class="chip" data-act="askChip" data-a="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div>'; main.insertBefore(ideas, chat); }
+    else if (ideas) main.insertBefore(ideas, chat);
+    var rest = [].slice.call(main.children).filter(function (el) { return el !== ideas && !el.classList.contains('top'); });
+    return ideas ? [[ideas], rest] : [];
+  }
+  var kids = [].slice.call(main.children), out = [], cur = null;
+  kids.forEach(function (el) {
+    if (el.classList.contains('top') || el.classList.contains('flowhead') || el.classList.contains('duo-cols')) return; /* headers stay full width */
+    if (el.classList.contains('tp-sect')) { cur = [el]; out.push(cur); return; }
+    /* a heading keeps the notes under it and its first card */
+    if (cur && cur[0].classList.contains('tp-sect') && !cur.some(function (x, i) { return i > 0 && duoCard(x); })) { cur.push(el); return; }
+    if (cur && el.classList.contains('glass') === false && el.tagName !== 'DIV' && el.tagName !== 'SECTION') { cur.push(el); return; } /* stray buttons stay with what's above */
+    cur = [el]; out.push(cur);
+  });
+  return out;
+}
+/* take the page back to one column, in the original order */
+function duoFlat(main) {
+  var wrap = main.querySelector(':scope > .duo-cols'); if (!wrap) return;
+  var els = [].slice.call(wrap.querySelectorAll(':scope > .duo-col > *')).sort(function (a, b) { return (+a.dataset.duoI || 0) - (+b.dataset.duoI || 0); });
+  els.forEach(function (el) { if (el.classList.contains('duo-made')) { el.remove(); return; } main.insertBefore(el, wrap); }); wrap.remove();
+  var chat = main.querySelector(':scope > .chat'), id = main.querySelector(':scope > .glass + .chat') && chat.previousElementSibling; if (chat && id && id.classList.contains('glass') && !chat.children.length) chat.appendChild(id); main.classList.remove('duo'); main.style.removeProperty('--cols');
+}
+function duoMark() {
+  var main = document.querySelector('#app > main.tp-wrap'); DUO.anc = null; if (!main || !window.scrollY) return;
+  [].slice.call(main.querySelectorAll('.duo-col > *, :scope > *')).some(function (el) { if (el.classList.contains('duo-cols')) return false; var r = el.getBoundingClientRect(); if (r.bottom > 8 && r.height) { DUO.anc = el; DUO.aTop = r.top; return true; } return false; });
+}
+addEventListener('scroll', function () { if (!DUO.rs) { clearTimeout(DUO.st); DUO.st = setTimeout(duoMark, 120); } }, { passive: true });
+function duoLayout() {
+  var main = document.querySelector('#app > main.tp-wrap'); if (!main) return;
+  var n = duoSkip() ? 1 : duoColsFor(); DUO.cols = n;
+  /* keep what you were looking at in place: the first block whose bottom is below the top of the screen */
+  /* use the spot saved before the screen changed size: by now the old layout has already reflowed */
+  var anchor = DUO.anc && DUO.anc.isConnected && main.contains(DUO.anc) ? DUO.anc : null, aTop = DUO.aTop || 0;
+  duoFlat(main);
+  document.documentElement.dataset.band = duoBand();
+  if (n < 2) { if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
+  var blocks = duoBlocks(main); if (blocks.length < 2) return;
+  n = Math.min(n, blocks.length); /* never an empty column */
+  var i = 0; [].slice.call(main.children).forEach(function (el) { el.dataset.duoI = i++; });
+  var wrap = document.createElement('div'); wrap.className = 'duo-cols'; main.classList.add('duo'); main.style.setProperty('--cols', n);
+  var cols = []; for (var c = 0; c < n; c++) { var col = document.createElement('div'); col.className = 'duo-col'; wrap.appendChild(col); cols.push(col); }
+  main.insertBefore(wrap, blocks[0][0]);
+  /* measure every block at the column width first, then deal them out in reading order */
+  blocks.forEach(function (b) { b.forEach(function (el) { cols[0].appendChild(el); }); });
+  var hs = blocks.map(function (b) { var t = b[0].getBoundingClientRect().top, l = b[b.length - 1], r = l.getBoundingClientRect(), mb = parseFloat(getComputedStyle(l).marginBottom) || 0; return Math.max(1, r.bottom + mb - t); });
+  var total = hs.reduce(function (a, x) { return a + x; }, 0), acc = 0, ci = 0;
+  blocks.forEach(function (b, k) {
+    var left = blocks.length - k; /* never leave a column empty while blocks remain */
+    if (ci < n - 1 && acc > 0 && (acc + hs[k] / 2 > total * (ci + 1) / n || left <= n - 1 - ci)) ci++;
+    b.forEach(function (el) { cols[ci].appendChild(el); }); acc += hs[k];
+  });
+  if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop);
+  duoMark();
+}
+/* after every render */
+var _afterRender70 = afterRender;
+afterRender = function () { var r = _afterRender70.apply(this, arguments); try { duoLayout(); } catch (e) { console.error(e); } return r; };
+/* fold or unfold: redraw only when the column count changes, never while typing */
+(function () {
+  var run = function () {
+    if (duoColsFor() === DUO.cols && document.documentElement.dataset.band == duoBand()) return;
+    if (duoTyping()) { DUO.pending = true; return; }
+    DUO.pending = false; duoLayout(); DUO.rs = false;
+    try { if (VIEW === 'home' && typeof fcvDraw === 'function' && document.getElementById('fcvsc')) fcvDraw(); } catch (e) {}
+  };
+  addEventListener('resize', function () { DUO.rs = true; clearTimeout(DUO.st); clearTimeout(DUO.t); DUO.t = setTimeout(function () { run(); DUO.rs = false; }, 250); });
+  document.addEventListener('focusout', function () { if (DUO.pending) setTimeout(function () { if (!duoTyping()) run(); }, 60); });
+})();
+document.documentElement.dataset.band = duoBand();
+/* in case the first measurement was off: check again once the page has settled */
+addEventListener('load', function () { setTimeout(function () { if (duoColsFor() !== DUO.cols && !duoTyping()) duoLayout(); }, 300); });

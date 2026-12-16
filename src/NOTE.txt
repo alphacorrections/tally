@@ -1,1 +1,1 @@
-Fix: the forecast stopped counting paychecks after 60 of them, so far-out months looked like a crash.
+Works on foldables: two panes on the open screen with the gap on the fold, three columns sideways, sheets and messages open in the right half, slimmer header on short screens, and bigger tap targets. Folding or unfolding keeps your place, open sheets and anything you are typing.
