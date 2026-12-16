@@ -1,1 +1,1 @@
-{"version": "2026.12.16.5", "note": "iPhone Duo folded: the header buttons sit in a column under the clock, the page uses the full width below it, and sheets stop under the clock. Unfold or turn the phone and the buttons go back in the header."}
+{"version": "2026.12.16.6", "note": "iPhone Duo folded: the Together tabs run down the strip under the clock and the bell is back in the header. After folding, unfolding or turning the phone, the bottom bar should stay at the bottom instead of drifting with the page."}

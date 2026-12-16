@@ -119,10 +119,22 @@ function duoRail() {
   var top = main.querySelector(':scope > .top'), rail = main.querySelector(':scope > .duorail');
   var fold = document.documentElement.classList.contains('pillfold');
   var clear = function () { [].forEach.call(main.querySelectorAll(':scope > .duo-short'), function (e) { e.classList.remove('duo-short'); }); };
-  if (!fold) { if (rail) { if (top) [].slice.call(rail.children).forEach(function (b) { top.appendChild(b); }); rail.remove(); } clear(); return; }
+  if (!fold) {
+    if (rail) {
+      [].slice.call(rail.children).forEach(function (b) {
+        if (b.classList.contains('tgnav')) main.insertBefore(b, DUO.tgNext && DUO.tgNext.parentNode === main ? DUO.tgNext : (top ? top.nextSibling : main.firstChild));
+        else if (top) top.appendChild(b);
+      });
+      rail.remove();
+    }
+    clear(); return;
+  }
   if (!top) { clear(); return; }
   var who = top.querySelector(':scope > .who'), after = false, btns = [];
-  [].slice.call(top.children).forEach(function (el) { if (el === who) { after = true; return; } if (after) btns.push(el); });
+  /* Together: the header keeps its one bell; the section tabs go down the strip instead, where there is room for all of them */
+  var tg = main.querySelector(':scope > .tgnav');
+  if (tg) { DUO.tgNext = tg.nextSibling; btns = [tg]; }
+  else [].slice.call(top.children).forEach(function (el) { if (el === who) { after = true; return; } if (after) btns.push(el); });
   if (!rail && !btns.length) { clear(); return; }
   if (!rail) { rail = document.createElement('div'); rail.className = 'duorail'; main.appendChild(rail); }
   btns.forEach(function (b) { rail.appendChild(b); });
@@ -133,3 +145,19 @@ function duoRail() {
   }
 }
 addEventListener('resize', function () { clearTimeout(DUO.rt); DUO.rt = setTimeout(duoRail, 120); });
+
+/* iOS (home-screen app) can keep the bottom bar and the page height from before a fold or turn, so the bar sits
+   mid-screen and scrolls with the page until something forces a re-layout. Record the real height and nudge it. */
+function duoVh() {
+  var r = document.documentElement; r.style.setProperty('--ih', innerHeight + 'px');
+  if (duoTyping()) return; /* the keyboard also resizes the view: leave the page alone while typing */
+  var y = window.scrollY; window.scrollTo(window.scrollX, y + 1); window.scrollTo(window.scrollX, y);
+  var n = document.querySelector('#app > .nav'); if (n) { n.style.willChange = 'transform'; void n.offsetHeight; n.style.willChange = ''; }
+}
+(function () {
+  var t = [], go = function () { t.forEach(clearTimeout); t = [60, 350, 900].map(function (ms) { return setTimeout(duoVh, ms); }); };
+  addEventListener('resize', go); addEventListener('orientationchange', go); addEventListener('pageshow', go);
+  if (window.visualViewport) visualViewport.addEventListener('resize', go);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) go(); });
+  duoVh();
+})();

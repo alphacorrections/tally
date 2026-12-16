@@ -1215,3 +1215,11 @@ html.pillfold .tp-wrap:not(.duo)>.top+*,html.pillfold .tgnav{margin-right:0}
 html.pillfold .tp-wrap .searchrow{max-width:none}
 html.pillfold .tp-sheet .tp-sx{max-height:calc(100dvh - 250px)}
 html.pillfold .bellpop{left:12px;right:96px;width:auto;top:253px}
+/* the page fills the real screen height even when iOS's dvh is stale after a fold or turn */
+.tp-page{min-height:max(100dvh,var(--ih,0px))}
+/* folded Together: the section tabs run down the strip under the clock, icon over label */
+.duorail .tgnav{flex-direction:column;width:76px;margin:0;padding:3px;gap:2px;border-radius:16px}
+.duorail .tgnav button{flex:none;width:100%;min-height:44px;padding:4px 0 3px;font-size:10px}
+.duorail .tgnav .tgsep{width:auto;height:1px;margin:2px 10px}
+.duorail .tgnav .tgic{height:20px}
+.duorail .tgnav svg{width:18px;height:18px}
