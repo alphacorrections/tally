@@ -28,7 +28,7 @@ function duoBlocks(main) {
   }
   var kids = [].slice.call(main.children), out = [], cur = null;
   kids.forEach(function (el) {
-    if (el.classList.contains('top') || el.classList.contains('flowhead') || el.classList.contains('duo-cols')) return; /* headers stay full width */
+    if (el.classList.contains('top') || el.classList.contains('flowhead') || el.classList.contains('tgnav') || el.classList.contains('duo-cols')) return; /* headers stay full width */
     if (el.classList.contains('tp-sect')) { cur = [el]; out.push(cur); return; }
     /* a heading keeps the notes under it and its first card */
     if (cur && cur[0].classList.contains('tp-sect') && !cur.some(function (x, i) { return i > 0 && duoCard(x); })) { cur.push(el); return; }
@@ -67,6 +67,13 @@ function duoLayout() {
   /* measure every block at the column width first, then deal them out in reading order */
   blocks.forEach(function (b) { b.forEach(function (el) { cols[0].appendChild(el); }); });
   var hs = blocks.map(function (b) { var t = b[0].getBoundingClientRect().top, l = b[b.length - 1], r = l.getBoundingClientRect(), mb = parseFloat(getComputedStyle(l).marginBottom) || 0; return Math.max(1, r.bottom + mb - t); });
+  /* a short form or note on its own (an Add box, a search bar) joins the block after it, while there are blocks to spare */
+  for (var k = 0; k < blocks.length - 1 && blocks.length > n; k++) {
+    if (hs[k] < 130 && !blocks[k][0].classList.contains('tp-sect')) { blocks[k + 1] = blocks[k].concat(blocks[k + 1]); hs[k + 1] += hs[k]; blocks.splice(k, 1); hs.splice(k, 1); k--; }
+  }
+  /* one long list beside short cards: two wide columns read better than three narrow ones */
+  var big = Math.max.apply(null, hs), sum = hs.reduce(function (a, x) { return a + x; }, 0);
+  if (n === 3 && big > 2 * (sum - big)) { n = 2; main.style.setProperty('--cols', 2); wrap.removeChild(cols.pop()); }
   var total = hs.reduce(function (a, x) { return a + x; }, 0), acc = 0, ci = 0;
   blocks.forEach(function (b, k) {
     var left = blocks.length - k; /* never leave a column empty while blocks remain */
@@ -93,3 +100,6 @@ afterRender = function () { var r = _afterRender70.apply(this, arguments); try {
 document.documentElement.dataset.band = duoBand();
 /* in case the first measurement was off: check again once the page has settled */
 addEventListener('load', function () { setTimeout(function () { if (duoColsFor() !== DUO.cols && !duoTyping()) duoLayout(); }, 300); });
+
+/* opened from the Home Screen: iOS draws its clock, battery and Wi-Fi over the top-right corner and reports no safe area for it */
+document.documentElement.classList.toggle('sa', navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches));

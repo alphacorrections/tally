@@ -1184,3 +1184,18 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .pillbtn.sm::after,.seg.mini button::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
 /* small stat tiles: three across, even in a pane */
 .tp-stats{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
+
+/* in a column, a section title with a figure on the right wraps the figure under it instead of squeezing */
+.duo-col .tp-sect{flex-wrap:wrap;row-gap:2px}
+.tp-sect>span:last-child:not(:first-child):not(.sp){white-space:nowrap}
+/* Home Screen app on the Duo: iOS draws its clock, battery and Wi-Fi as a pill in the top-right corner
+   (about 60 wide, 110-130 tall), over the page, open or closed, and reports no safe area for it. Keep out of it. */
+html.sa .tp-wrap>.top{padding-right:60px}
+html.sa .tp-wrap:not(.duo)>.top+*{margin-right:60px}
+html.sa .duo-col:last-child{padding-top:64px}
+html.sa .bellpop{right:72px;top:136px}
+html.sa .tp-sheet .tp-sx{border-top-right-radius:22px}
+html.sa .tp-sheet .tp-sx>.sxhead,html.sa .tp-sheet .tp-sx>:first-child{margin-right:56px}
+html.sa .updbar{max-width:min(520px,calc(100% - 150px))}
+html.sa .tgnav{margin-right:56px}
+html.sa .tp-wrap:not(.duo) .searchrow{max-width:calc(100% - 60px)}

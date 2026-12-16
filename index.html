@@ -1204,6 +1204,21 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 /* small stat tiles: three across, even in a pane */
 .tp-stats{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
 
+/* in a column, a section title with a figure on the right wraps the figure under it instead of squeezing */
+.duo-col .tp-sect{flex-wrap:wrap;row-gap:2px}
+.tp-sect>span:last-child:not(:first-child):not(.sp){white-space:nowrap}
+/* Home Screen app on the Duo: iOS draws its clock, battery and Wi-Fi as a pill in the top-right corner
+   (about 60 wide, 110-130 tall), over the page, open or closed, and reports no safe area for it. Keep out of it. */
+html.sa .tp-wrap>.top{padding-right:60px}
+html.sa .tp-wrap:not(.duo)>.top+*{margin-right:60px}
+html.sa .duo-col:last-child{padding-top:64px}
+html.sa .bellpop{right:72px;top:136px}
+html.sa .tp-sheet .tp-sx{border-top-right-radius:22px}
+html.sa .tp-sheet .tp-sx>.sxhead,html.sa .tp-sheet .tp-sx>:first-child{margin-right:56px}
+html.sa .updbar{max-width:min(520px,calc(100% - 150px))}
+html.sa .tgnav{margin-right:56px}
+html.sa .tp-wrap:not(.duo) .searchrow{max-width:calc(100% - 60px)}
+
 </style>
 </head>
 <body class="tp-page">
@@ -1213,7 +1228,7 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.16.2';
+var APP_VERSION = '2026.12.16.3';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -8114,7 +8129,7 @@ function duoBlocks(main) {
   }
   var kids = [].slice.call(main.children), out = [], cur = null;
   kids.forEach(function (el) {
-    if (el.classList.contains('top') || el.classList.contains('flowhead') || el.classList.contains('duo-cols')) return; /* headers stay full width */
+    if (el.classList.contains('top') || el.classList.contains('flowhead') || el.classList.contains('tgnav') || el.classList.contains('duo-cols')) return; /* headers stay full width */
     if (el.classList.contains('tp-sect')) { cur = [el]; out.push(cur); return; }
     /* a heading keeps the notes under it and its first card */
     if (cur && cur[0].classList.contains('tp-sect') && !cur.some(function (x, i) { return i > 0 && duoCard(x); })) { cur.push(el); return; }
@@ -8153,6 +8168,13 @@ function duoLayout() {
   /* measure every block at the column width first, then deal them out in reading order */
   blocks.forEach(function (b) { b.forEach(function (el) { cols[0].appendChild(el); }); });
   var hs = blocks.map(function (b) { var t = b[0].getBoundingClientRect().top, l = b[b.length - 1], r = l.getBoundingClientRect(), mb = parseFloat(getComputedStyle(l).marginBottom) || 0; return Math.max(1, r.bottom + mb - t); });
+  /* a short form or note on its own (an Add box, a search bar) joins the block after it, while there are blocks to spare */
+  for (var k = 0; k < blocks.length - 1 && blocks.length > n; k++) {
+    if (hs[k] < 130 && !blocks[k][0].classList.contains('tp-sect')) { blocks[k + 1] = blocks[k].concat(blocks[k + 1]); hs[k + 1] += hs[k]; blocks.splice(k, 1); hs.splice(k, 1); k--; }
+  }
+  /* one long list beside short cards: two wide columns read better than three narrow ones */
+  var big = Math.max.apply(null, hs), sum = hs.reduce(function (a, x) { return a + x; }, 0);
+  if (n === 3 && big > 2 * (sum - big)) { n = 2; main.style.setProperty('--cols', 2); wrap.removeChild(cols.pop()); }
   var total = hs.reduce(function (a, x) { return a + x; }, 0), acc = 0, ci = 0;
   blocks.forEach(function (b, k) {
     var left = blocks.length - k; /* never leave a column empty while blocks remain */
@@ -8179,6 +8201,9 @@ afterRender = function () { var r = _afterRender70.apply(this, arguments); try {
 document.documentElement.dataset.band = duoBand();
 /* in case the first measurement was off: check again once the page has settled */
 addEventListener('load', function () { setTimeout(function () { if (duoColsFor() !== DUO.cols && !duoTyping()) duoLayout(); }, 300); });
+
+/* opened from the Home Screen: iOS draws its clock, battery and Wi-Fi over the top-right corner and reports no safe area for it */
+document.documentElement.classList.toggle('sa', navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches));
 
 /* ---------- update check: version.json next to the page says what's live ---------- */
 var UPD = { last: 0, shown: '' };
