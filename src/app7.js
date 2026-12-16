@@ -28,7 +28,7 @@ function duoBlocks(main) {
   }
   var kids = [].slice.call(main.children), out = [], cur = null;
   kids.forEach(function (el) {
-    if (el.classList.contains('top') || el.classList.contains('flowhead') || el.classList.contains('tgnav') || el.classList.contains('duo-cols')) return; /* headers stay full width */
+    if (el.classList.contains('top') || el.classList.contains('flowhead') || el.classList.contains('tgnav') || el.classList.contains('duorail') || el.classList.contains('duo-cols')) return; /* headers stay full width */
     if (el.classList.contains('tp-sect')) { cur = [el]; out.push(cur); return; }
     /* a heading keeps the notes under it and its first card */
     if (cur && cur[0].classList.contains('tp-sect') && !cur.some(function (x, i) { return i > 0 && duoCard(x); })) { cur.push(el); return; }
@@ -85,13 +85,13 @@ function duoLayout() {
 }
 /* after every render */
 var _afterRender70 = afterRender;
-afterRender = function () { var r = _afterRender70.apply(this, arguments); try { duoLayout(); } catch (e) { console.error(e); } return r; };
+afterRender = function () { var r = _afterRender70.apply(this, arguments); try { duoLayout(); } catch (e) { console.error(e); } try { duoRail(); } catch (e) { console.error(e); } return r; };
 /* fold or unfold: redraw only when the column count changes, never while typing */
 (function () {
   var run = function () {
     if (duoColsFor() === DUO.cols && document.documentElement.dataset.band == duoBand()) return;
     if (duoTyping()) { DUO.pending = true; return; }
-    DUO.pending = false; duoLayout(); DUO.rs = false;
+    DUO.pending = false; duoPill(); duoRail(); duoLayout(); DUO.rs = false;
     try { if (VIEW === 'home' && typeof fcvDraw === 'function' && document.getElementById('fcvsc')) fcvDraw(); } catch (e) {}
   };
   addEventListener('resize', function () { DUO.rs = true; clearTimeout(DUO.st); clearTimeout(DUO.t); DUO.t = setTimeout(function () { run(); DUO.rs = false; }, 250); });
@@ -107,7 +107,29 @@ function duoPill() {
   var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678;
   var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   var w = 0, h = 0, W = innerWidth, H = innerHeight;
-  if (duo && W === lo && H > W) { w = 84; h = 160; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 60; h = 132; }
+  if (duo && W === lo && H > W) { w = 84; h = 245; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 60; h = 132; }
   var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.classList.toggle('pill', w > 0); r.classList.toggle('pillfold', w === 84);
 }
 duoPill(); addEventListener('resize', duoPill);
+/* folded: the header's right-hand buttons move into a column in the strip under the pill (top 245, 84 wide),
+   and only the blocks that sit beside that column stop 84 short; everything below runs the full width.
+   They go back into the header when the phone opens or turns. */
+function duoRail() {
+  var main = document.querySelector('#app > main.tp-wrap'); if (!main) return;
+  var top = main.querySelector(':scope > .top'), rail = main.querySelector(':scope > .duorail');
+  var fold = document.documentElement.classList.contains('pillfold');
+  var clear = function () { [].forEach.call(main.querySelectorAll(':scope > .duo-short'), function (e) { e.classList.remove('duo-short'); }); };
+  if (!fold) { if (rail) { if (top) [].slice.call(rail.children).forEach(function (b) { top.appendChild(b); }); rail.remove(); } clear(); return; }
+  if (!top) { clear(); return; }
+  var who = top.querySelector(':scope > .who'), after = false, btns = [];
+  [].slice.call(top.children).forEach(function (el) { if (el === who) { after = true; return; } if (after) btns.push(el); });
+  if (!rail && !btns.length) { clear(); return; }
+  if (!rail) { rail = document.createElement('div'); rail.className = 'duorail'; main.appendChild(rail); }
+  btns.forEach(function (b) { rail.appendChild(b); });
+  clear();
+  for (var pass = 0; pass < 2; pass++) {
+    var bottom = rail.offsetTop + rail.offsetHeight + 8;
+    [].forEach.call(main.children, function (el) { if (el === top || el === rail) return; if (el.offsetTop < bottom) el.classList.add('duo-short'); });
+  }
+}
+addEventListener('resize', function () { clearTimeout(DUO.rt); DUO.rt = setTimeout(duoRail, 120); });

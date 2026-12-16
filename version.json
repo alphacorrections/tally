@@ -1,1 +1,1 @@
-{"version": "2026.12.16.4", "note": "iPhone Duo folded: the header and icons stay clear of the clock and battery down the right edge, and the name gets its own line. The app now runs under the status bar on other iPhones, with the top padded to match."}
+{"version": "2026.12.16.5", "note": "iPhone Duo folded: the header buttons sit in a column under the clock, the page uses the full width below it, and sheets stop under the clock. Unfold or turn the phone and the buttons go back in the header."}

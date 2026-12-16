@@ -1225,10 +1225,16 @@ html.pill .updbar{max-width:min(520px,calc(100% - 2 * var(--pill-w) - 20px))}
 body::after{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--g1);z-index:58;pointer-events:none}
 @media (max-height:620px), (orientation:landscape) and (max-height:700px){ .tp-wrap{padding-top:calc(10px + env(safe-area-inset-top,0px))} }
 @media (orientation:landscape){ .tp-wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))} }
-/* folded Duo: the pill takes 84 of the 466, so the header wraps like a narrow phone (name on its own line) */
-html.pillfold .top.top6{flex-wrap:wrap;row-gap:8px}
-html.pillfold .top.top6 .who{flex:1 0 100%}
-html.pillfold .top.top6 .ibtn{width:44px;height:44px;border-radius:14px}
+/* folded Duo: the header keeps only the title; its buttons sit in a column under the pill (moved by app7.js) */
+html.pillfold .tp-wrap{position:relative}
+.duorail{position:absolute;top:245px;right:0;width:84px;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:5}
+.duorail .ibtn{width:48px;height:48px;border-radius:15px}
+.tp-wrap>.duo-short{margin-right:68px!important;max-width:calc(100% - 68px)!important;box-sizing:border-box}
+html.pillfold .ckfab{right:auto;left:16px}
+html.pillfold .tp-wrap:not(.duo)>.top+*,html.pillfold .tgnav{margin-right:0}
+html.pillfold .tp-wrap .searchrow{max-width:none}
+html.pillfold .tp-sheet .tp-sx{max-height:calc(100dvh - 250px)}
+html.pillfold .bellpop{left:12px;right:96px;width:auto;top:253px}
 
 </style>
 </head>
@@ -1239,7 +1245,7 @@ html.pillfold .top.top6 .ibtn{width:44px;height:44px;border-radius:14px}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.16.4';
+var APP_VERSION = '2026.12.16.5';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -8140,7 +8146,7 @@ function duoBlocks(main) {
   }
   var kids = [].slice.call(main.children), out = [], cur = null;
   kids.forEach(function (el) {
-    if (el.classList.contains('top') || el.classList.contains('flowhead') || el.classList.contains('tgnav') || el.classList.contains('duo-cols')) return; /* headers stay full width */
+    if (el.classList.contains('top') || el.classList.contains('flowhead') || el.classList.contains('tgnav') || el.classList.contains('duorail') || el.classList.contains('duo-cols')) return; /* headers stay full width */
     if (el.classList.contains('tp-sect')) { cur = [el]; out.push(cur); return; }
     /* a heading keeps the notes under it and its first card */
     if (cur && cur[0].classList.contains('tp-sect') && !cur.some(function (x, i) { return i > 0 && duoCard(x); })) { cur.push(el); return; }
@@ -8197,13 +8203,13 @@ function duoLayout() {
 }
 /* after every render */
 var _afterRender70 = afterRender;
-afterRender = function () { var r = _afterRender70.apply(this, arguments); try { duoLayout(); } catch (e) { console.error(e); } return r; };
+afterRender = function () { var r = _afterRender70.apply(this, arguments); try { duoLayout(); } catch (e) { console.error(e); } try { duoRail(); } catch (e) { console.error(e); } return r; };
 /* fold or unfold: redraw only when the column count changes, never while typing */
 (function () {
   var run = function () {
     if (duoColsFor() === DUO.cols && document.documentElement.dataset.band == duoBand()) return;
     if (duoTyping()) { DUO.pending = true; return; }
-    DUO.pending = false; duoLayout(); DUO.rs = false;
+    DUO.pending = false; duoPill(); duoRail(); duoLayout(); DUO.rs = false;
     try { if (VIEW === 'home' && typeof fcvDraw === 'function' && document.getElementById('fcvsc')) fcvDraw(); } catch (e) {}
   };
   addEventListener('resize', function () { DUO.rs = true; clearTimeout(DUO.st); clearTimeout(DUO.t); DUO.t = setTimeout(function () { run(); DUO.rs = false; }, 250); });
@@ -8219,10 +8225,32 @@ function duoPill() {
   var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678;
   var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   var w = 0, h = 0, W = innerWidth, H = innerHeight;
-  if (duo && W === lo && H > W) { w = 84; h = 160; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 60; h = 132; }
+  if (duo && W === lo && H > W) { w = 84; h = 245; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 60; h = 132; }
   var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.classList.toggle('pill', w > 0); r.classList.toggle('pillfold', w === 84);
 }
 duoPill(); addEventListener('resize', duoPill);
+/* folded: the header's right-hand buttons move into a column in the strip under the pill (top 245, 84 wide),
+   and only the blocks that sit beside that column stop 84 short; everything below runs the full width.
+   They go back into the header when the phone opens or turns. */
+function duoRail() {
+  var main = document.querySelector('#app > main.tp-wrap'); if (!main) return;
+  var top = main.querySelector(':scope > .top'), rail = main.querySelector(':scope > .duorail');
+  var fold = document.documentElement.classList.contains('pillfold');
+  var clear = function () { [].forEach.call(main.querySelectorAll(':scope > .duo-short'), function (e) { e.classList.remove('duo-short'); }); };
+  if (!fold) { if (rail) { if (top) [].slice.call(rail.children).forEach(function (b) { top.appendChild(b); }); rail.remove(); } clear(); return; }
+  if (!top) { clear(); return; }
+  var who = top.querySelector(':scope > .who'), after = false, btns = [];
+  [].slice.call(top.children).forEach(function (el) { if (el === who) { after = true; return; } if (after) btns.push(el); });
+  if (!rail && !btns.length) { clear(); return; }
+  if (!rail) { rail = document.createElement('div'); rail.className = 'duorail'; main.appendChild(rail); }
+  btns.forEach(function (b) { rail.appendChild(b); });
+  clear();
+  for (var pass = 0; pass < 2; pass++) {
+    var bottom = rail.offsetTop + rail.offsetHeight + 8;
+    [].forEach.call(main.children, function (el) { if (el === top || el === rail) return; if (el.offsetTop < bottom) el.classList.add('duo-short'); });
+  }
+}
+addEventListener('resize', function () { clearTimeout(DUO.rt); DUO.rt = setTimeout(duoRail, 120); });
 
 /* ---------- update check: version.json next to the page says what's live ---------- */
 var UPD = { last: 0, shown: '' };

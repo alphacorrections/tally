@@ -1205,7 +1205,13 @@ html.pill .updbar{max-width:min(520px,calc(100% - 2 * var(--pill-w) - 20px))}
 body::after{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--g1);z-index:58;pointer-events:none}
 @media (max-height:620px), (orientation:landscape) and (max-height:700px){ .tp-wrap{padding-top:calc(10px + env(safe-area-inset-top,0px))} }
 @media (orientation:landscape){ .tp-wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))} }
-/* folded Duo: the pill takes 84 of the 466, so the header wraps like a narrow phone (name on its own line) */
-html.pillfold .top.top6{flex-wrap:wrap;row-gap:8px}
-html.pillfold .top.top6 .who{flex:1 0 100%}
-html.pillfold .top.top6 .ibtn{width:44px;height:44px;border-radius:14px}
+/* folded Duo: the header keeps only the title; its buttons sit in a column under the pill (moved by app7.js) */
+html.pillfold .tp-wrap{position:relative}
+.duorail{position:absolute;top:245px;right:0;width:84px;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:5}
+.duorail .ibtn{width:48px;height:48px;border-radius:15px}
+.tp-wrap>.duo-short{margin-right:68px!important;max-width:calc(100% - 68px)!important;box-sizing:border-box}
+html.pillfold .ckfab{right:auto;left:16px}
+html.pillfold .tp-wrap:not(.duo)>.top+*,html.pillfold .tgnav{margin-right:0}
+html.pillfold .tp-wrap .searchrow{max-width:none}
+html.pillfold .tp-sheet .tp-sx{max-height:calc(100dvh - 250px)}
+html.pillfold .bellpop{left:12px;right:96px;width:auto;top:253px}
