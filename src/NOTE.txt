@@ -1,1 +1,1 @@
-The checking forecast now says when it gets worse after the first 30 days, and why, so it matches the calendar. The chart no longer says card payments past a point are left out: they are counted at the full balance until the statement is in.
+iPhone Duo folded: the bottom bar and Check in slide away while you scroll down and come back on a small scroll up. Together tabs are back in a full-width row above the content.

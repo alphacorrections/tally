@@ -152,9 +152,7 @@ function duoRail() {
   if (!top) { clear(); return; }
   var who = top.querySelector(':scope > .who'), after = false, btns = [];
   /* Together: the header keeps its one bell; the section tabs go down the strip instead, where there is room for all of them */
-  var tg = main.querySelector(':scope > .tgnav');
-  if (tg) { DUO.tgNext = tg.nextSibling; btns = [tg]; }
-  else [].slice.call(top.children).forEach(function (el) { if (el === who) { after = true; return; } if (after) btns.push(el); });
+  [].slice.call(top.children).forEach(function (el) { if (el === who) { after = true; return; } if (after) btns.push(el); });
   if (!rail && !btns.length) { clear(); return; }
   if (!rail) { rail = document.createElement('div'); rail.className = 'duorail'; main.appendChild(rail); }
   btns.forEach(function (b) { rail.appendChild(b); });
@@ -180,4 +178,19 @@ function duoVh() {
   if (window.visualViewport) visualViewport.addEventListener('resize', go);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) go(); });
   duoVh();
+})();
+
+/* folded (Duo skill 6b, same as the TPRC Hub): the bottom bar and the Check in button slide away while you scroll
+   down, and come back on a small scroll up, near the top, or on a redraw */
+(function () {
+  var lastY = 0, away = false, set = function (v) { if (v === away) return; away = v; document.documentElement.classList.toggle('bars-away', v); };
+  document.addEventListener('scroll', function (e) {
+    if (!document.documentElement.classList.contains('pillfold')) { set(false); return; }
+    var t = e.target, el = t === document ? document.scrollingElement : t, y = el ? el.scrollTop : 0;
+    if (t !== document) { lastY = y; return; } /* inner scroll boxes don't move the page bars */
+    if (y < 160) set(false); else if (y - lastY > 6) set(true); else if (lastY - y > 6) set(false);
+    if (Math.abs(y - lastY) > 6 || y < 160) lastY = y;
+  }, { capture: true, passive: true });
+  var _ar = afterRender; afterRender = function () { var r = _ar.apply(this, arguments); set(false); lastY = window.scrollY; return r; };
+  addEventListener('resize', function () { if (!document.documentElement.classList.contains('pillfold')) set(false); });
 })();

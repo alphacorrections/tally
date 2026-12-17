@@ -1237,3 +1237,6 @@ html.pill body::after{display:none}
 .ccard>.ccmain .face{padding-right:62px}
 /* two-up tile grids: a lone last tile takes the whole row instead of leaving half of it empty */
 .g2>:last-child:nth-child(odd){grid-column:1/-1}
+/* folded: bars slide away on scroll down (app7.js) */
+#app > .nav,#app > .ckfab{transition:transform .22s ease}
+html.bars-away #app > .nav,html.bars-away #app > .ckfab{transform:translateY(calc(100% + 40px))}
