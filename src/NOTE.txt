@@ -1,1 +1,1 @@
-iPhone Duo open: Home columns even out, Bills puts your bills left and month by month right, the Calendar fills the screen, and Ask keeps its question ideas in view. Card numbers fit their tiles, card text stays clear of the gear, and the dark band at the top is gone on the Duo.
+The checking forecast now says when it gets worse after the first 30 days, and why, so it matches the calendar. The chart no longer says card payments past a point are left out: they are counted at the full balance until the statement is in.

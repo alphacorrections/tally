@@ -2716,7 +2716,7 @@ function fcvDraw() {
     if (i && d.getDate() === 1) mlines += '<line class="fcv-m" x1="' + X(i).toFixed(1) + '" x2="' + X(i).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '"/><text class="fcv-ml" x="' + (X(i) + 3).toFixed(1) + '" y="' + (T - 8) + '">' + MONTHS[d.getMonth()] + (d.getMonth() === 0 ? ' ' + d.getFullYear() : '') + '</text>';
   });
   var unc = '', ui = FCV.unc ? daysBetween(days[0].d, FCV.unc) : -1;
-  if (ui > 0) unc = '<rect class="fcv-unc" x="' + X(ui).toFixed(1) + '" y="' + T + '" width="' + (Wd - X(ui)).toFixed(1) + '" height="' + (H - T - B) + '"/><text class="fcv-ul" x="' + (X(ui) + 4).toFixed(1) + '" y="' + (T + 13) + '">Card payments not counted from here</text>';
+  if (ui > 0) unc = '<rect class="fcv-unc" x="' + X(ui).toFixed(1) + '" y="' + T + '" width="' + (Wd - X(ui)).toFixed(1) + '" height="' + (H - T - B) + '"/><text class="fcv-ul" x="' + (X(ui) + 4).toFixed(1) + '" y="' + (T + 13) + '">Card payments from here are guesses</text>';
   var path = days.map(function (x, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(x.chk).toFixed(1); }).join('');
   var zero = lo < 0 ? '<line class="fcv-zero" x1="0" x2="' + Wd + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '"/>' : '';
   var cush = fl > 0 ? '<line class="fcv-zero" x1="0" x2="' + Wd + '" y1="' + Y(fl).toFixed(1) + '" y2="' + Y(fl).toFixed(1) + '"/>' : '';
@@ -2727,7 +2727,7 @@ function fcvDraw() {
   p.innerHTML = '<defs><clipPath id="fcvclip"><rect x="0" y="' + T + '" width="' + Wd + '" height="' + (H - T - B) + '"/></clipPath></defs><g class="grid">' + g + '</g>' + unc + mlines + '<g clip-path="url(#fcvclip)">' + zero + cush + '<path class="ln" d="' + path + '"/>' + lowDot + pk + '</g>' + xl;
   var y = sc.parentNode.querySelector('.fcv-y'); y.setAttribute('width', 42); y.setAttribute('height', H); y.setAttribute('viewBox', '0 0 42 ' + H); y.innerHTML = yl;
   var rd = document.getElementById('fcvread'), a = days[i0], b = days[i1], pd = FCV.pick != null ? days[FCV.pick] : null;
-  if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' aren’t counted, so this runs high.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Drag the chart any direction. Tap a day for what’s happening.</span>' : '') + (pd ? fcvDay(pd) : '') + ' <button class="linkbtn" data-act="fcvFit">Fit</button>';
+  if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' assume the full balance until their statements are in, so this may run low.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Drag the chart any direction. Tap a day for what’s happening.</span>' : '') + (pd ? fcvDay(pd) : '') + ' <button class="linkbtn" data-act="fcvFit">Fit</button>';
 }
 
 

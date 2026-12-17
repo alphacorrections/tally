@@ -1267,7 +1267,7 @@ html.pill body::after{display:none}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.16.7';
+var APP_VERSION = '2026.12.16.8';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -2586,6 +2586,15 @@ function runwayCard() {
   if (!lastSnap()) return '';
   var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Checking forecast</span><span class="sp"></span><button data-act="go" data-a="calendar">Calendar</button></div><div class="glass pad tp-rise" style="--i:3">';
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest in the next 30 days: <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
+  /* the headline only looks 30 days out; if it gets worse within 90 days, say when and why, so it matches the calendar */
+  try {
+    var f90 = forecast(90), deep = null; f90.days.forEach(function (x, i) { if (i > 30 && x.chk < low.y - 100 && (!deep || x.chk < deep.chk)) deep = x; });
+    if (deep) {
+      var drop = null; f90.days.forEach(function (x, i) { if (i < 1 || x.d > deep.d) return; var dd = x.chk - f90.days[i - 1].chk; if (i > 30 && (!drop || dd < drop.dd)) drop = { x: x, dd: dd }; });
+      var big = drop && (drop.x.ev || []).filter(function (e) { return e.type === 'due' || e.type === 'bill'; }).sort(function (p, q) { return (+q.amt || 0) - (+p.amt || 0); })[0];
+      h += '<div class="small" style="margin:0 0 6px">Later: <b>' + money(deep.chk) + '</b> on ' + esc(dowDate(deep.d)) + (big ? ', mostly the ' + esc(big.title.replace(' payment due', ' payment')) + ' of ' + money(big.amt) + ' on ' + esc(shortDate(drop.x.d)) + (big.type === 'due' && big.est ? ' (the full balance: that statement isn’t in yet, and the card has no set payment)' : '') : '') + '.</div>';
+    }
+  } catch (e) {}
   var notIn = r2(spendCash() - billCash()); /* cash, Venmo, Cash App tracked by hand: real money, but bills don't come out of it */
   if (notIn > 0) h += '<div class="small muted" style="margin:0 0 6px">Starts from ' + money(billCash()) + ' in ' + esc(billAccts().map(function (a) { return a.name; }).join(' + ')) + '. Not counting ' + money(notIn) + ' in ' + esc(S.accounts.filter(function (a) { return !a.closed && a.kind === 'spend' && billAccts().indexOf(a) < 0 && acctBal(a.id); }).map(function (a) { return a.name; }).join(', ')) + '.</div>';
   var late = billsUnposted(); /* past due, not in your bank yet: counted as going out today */
@@ -6888,7 +6897,7 @@ function fcvDraw() {
     if (i && d.getDate() === 1) mlines += '<line class="fcv-m" x1="' + X(i).toFixed(1) + '" x2="' + X(i).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '"/><text class="fcv-ml" x="' + (X(i) + 3).toFixed(1) + '" y="' + (T - 8) + '">' + MONTHS[d.getMonth()] + (d.getMonth() === 0 ? ' ' + d.getFullYear() : '') + '</text>';
   });
   var unc = '', ui = FCV.unc ? daysBetween(days[0].d, FCV.unc) : -1;
-  if (ui > 0) unc = '<rect class="fcv-unc" x="' + X(ui).toFixed(1) + '" y="' + T + '" width="' + (Wd - X(ui)).toFixed(1) + '" height="' + (H - T - B) + '"/><text class="fcv-ul" x="' + (X(ui) + 4).toFixed(1) + '" y="' + (T + 13) + '">Card payments not counted from here</text>';
+  if (ui > 0) unc = '<rect class="fcv-unc" x="' + X(ui).toFixed(1) + '" y="' + T + '" width="' + (Wd - X(ui)).toFixed(1) + '" height="' + (H - T - B) + '"/><text class="fcv-ul" x="' + (X(ui) + 4).toFixed(1) + '" y="' + (T + 13) + '">Card payments from here are guesses</text>';
   var path = days.map(function (x, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(x.chk).toFixed(1); }).join('');
   var zero = lo < 0 ? '<line class="fcv-zero" x1="0" x2="' + Wd + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '"/>' : '';
   var cush = fl > 0 ? '<line class="fcv-zero" x1="0" x2="' + Wd + '" y1="' + Y(fl).toFixed(1) + '" y2="' + Y(fl).toFixed(1) + '"/>' : '';
@@ -6899,7 +6908,7 @@ function fcvDraw() {
   p.innerHTML = '<defs><clipPath id="fcvclip"><rect x="0" y="' + T + '" width="' + Wd + '" height="' + (H - T - B) + '"/></clipPath></defs><g class="grid">' + g + '</g>' + unc + mlines + '<g clip-path="url(#fcvclip)">' + zero + cush + '<path class="ln" d="' + path + '"/>' + lowDot + pk + '</g>' + xl;
   var y = sc.parentNode.querySelector('.fcv-y'); y.setAttribute('width', 42); y.setAttribute('height', H); y.setAttribute('viewBox', '0 0 42 ' + H); y.innerHTML = yl;
   var rd = document.getElementById('fcvread'), a = days[i0], b = days[i1], pd = FCV.pick != null ? days[FCV.pick] : null;
-  if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' aren’t counted, so this runs high.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Drag the chart any direction. Tap a day for what’s happening.</span>' : '') + (pd ? fcvDay(pd) : '') + ' <button class="linkbtn" data-act="fcvFit">Fit</button>';
+  if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' assume the full balance until their statements are in, so this may run low.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Drag the chart any direction. Tap a day for what’s happening.</span>' : '') + (pd ? fcvDay(pd) : '') + ' <button class="linkbtn" data-act="fcvFit">Fit</button>';
 }
 
 
