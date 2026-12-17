@@ -1260,6 +1260,24 @@ html.pill body::after{display:none}
 /* folded: bars slide away on scroll down (app7.js) */
 #app > .nav,#app > .ckfab{transition:transform .22s ease}
 html.bars-away #app > .nav,html.bars-away #app > .ckfab{transform:translateY(calc(100% + 40px))}
+/* Duo home-screen app, open: the page starts at the very top, beside the clock pill (Kevin, Dec 17), not below
+   the ~82 top inset iOS reports. The header row keeps clear of the pill on its right. */
+html.pill .tp-wrap{padding-top:14px}
+/* open sideways: everything runs down the right edge under the clock, the header icons first, then the
+   section tabs (icon only) and +. The bottom bar goes away, the page gets the full height. */
+html.pillside .tp-wrap{padding-right:86px!important}
+html.pillside .tp-wrap>.top{padding-right:0}
+html.pillside .duorail{position:fixed;top:116px;right:6px;width:60px;gap:4px;z-index:41}
+html.pillside .duorail .ibtn{width:40px;height:40px;border-radius:13px}
+html.pillside #app>.nav{left:auto;right:6px;transform:none;bottom:12px;width:60px;max-width:none;padding:4px;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:18px}
+html.pillside #app>.nav button{font-size:0;min-width:0;width:44px;min-height:40px;height:40px;padding:0;border-radius:13px}
+html.pillside #app>.nav button.on::after{display:none}
+html.pillside #app>.nav .plus{width:44px;min-width:44px;height:44px;border-radius:14px}
+html.pillside #app>.ckfab{right:82px}
+html.pillside .bellpop{right:76px;top:116px}
+html.pillside .tp-sheet .tp-sx{margin-right:72px}
+html.pill:not(.pillside) .tp-wrap>.top{padding-right:var(--pill-w)}
+html.pill:not(.pillside) .calnav{margin-right:calc(var(--pill-w) - 14px)}
 
 </style>
 </head>
@@ -1270,7 +1288,7 @@ html.bars-away #app > .nav,html.bars-away #app > .ckfab{transform:translateY(cal
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.17.1';
+var APP_VERSION = '2026.12.17.2';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -8280,7 +8298,7 @@ function duoPill() {
   var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   var w = 0, h = 0, W = innerWidth, H = innerHeight;
   if (duo && W === lo && H > W) { w = 84; h = 245; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 126; h = 84; } /* open upright: a wide, short pill (Kevin's screenshots, Dec 16) */
-  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.classList.toggle('pill', w > 0); r.classList.toggle('pillfold', w === 84);
+  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.classList.toggle('pill', w > 0); r.classList.toggle('pillfold', w === 84); r.classList.toggle('pillside', duo && sa && W > H && W >= 760);
 }
 duoPill(); addEventListener('resize', duoPill);
 /* folded: the header's right-hand buttons move into a column in the strip under the pill (top 245, 84 wide),
@@ -8289,7 +8307,7 @@ duoPill(); addEventListener('resize', duoPill);
 function duoRail() {
   var main = document.querySelector('#app > main.tp-wrap'); if (!main) return;
   var top = main.querySelector(':scope > .top'), rail = main.querySelector(':scope > .duorail');
-  var fold = document.documentElement.classList.contains('pillfold');
+  var fold = document.documentElement.classList.contains('pillfold') || document.documentElement.classList.contains('pillside');
   var clear = function () { [].forEach.call(main.querySelectorAll(':scope > .duo-short'), function (e) { e.classList.remove('duo-short'); }); };
   if (!fold) {
     if (rail) {

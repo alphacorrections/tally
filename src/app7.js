@@ -128,7 +128,7 @@ function duoPill() {
   var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   var w = 0, h = 0, W = innerWidth, H = innerHeight;
   if (duo && W === lo && H > W) { w = 84; h = 245; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 126; h = 84; } /* open upright: a wide, short pill (Kevin's screenshots, Dec 16) */
-  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.classList.toggle('pill', w > 0); r.classList.toggle('pillfold', w === 84);
+  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.classList.toggle('pill', w > 0); r.classList.toggle('pillfold', w === 84); r.classList.toggle('pillside', duo && sa && W > H && W >= 760);
 }
 duoPill(); addEventListener('resize', duoPill);
 /* folded: the header's right-hand buttons move into a column in the strip under the pill (top 245, 84 wide),
@@ -137,7 +137,7 @@ duoPill(); addEventListener('resize', duoPill);
 function duoRail() {
   var main = document.querySelector('#app > main.tp-wrap'); if (!main) return;
   var top = main.querySelector(':scope > .top'), rail = main.querySelector(':scope > .duorail');
-  var fold = document.documentElement.classList.contains('pillfold');
+  var fold = document.documentElement.classList.contains('pillfold') || document.documentElement.classList.contains('pillside');
   var clear = function () { [].forEach.call(main.querySelectorAll(':scope > .duo-short'), function (e) { e.classList.remove('duo-short'); }); };
   if (!fold) {
     if (rail) {
