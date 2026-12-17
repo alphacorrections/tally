@@ -1215,7 +1215,6 @@ html{--pill-w:0px;--pill-h:0px}
 .tp-wrap>.top{padding-right:max(0px,calc(var(--pill-w) - 12px))}
 .tp-wrap:not(.duo)>.top+*,.tgnav{margin-right:max(0px,calc(var(--pill-w) - 12px))}
 .tp-wrap:not(.duo) .searchrow{max-width:calc(100% - max(0px,calc(var(--pill-w) - 12px)))}
-.duo-col:last-child{padding-top:max(0px,calc(var(--pill-h) - 60px))}
 .bellpop{right:calc(12px + var(--pill-w))}
 html.pill .bellpop{top:calc(var(--pill-h) + 8px)}
 .tp-sheet .tp-sx>.sxhead,.tp-sheet .tp-sx>:first-child{margin-right:max(0px,calc(var(--pill-w) - 16px))}
@@ -1243,6 +1242,21 @@ html.pillfold .bellpop{left:12px;right:96px;width:auto;top:253px}
 .duorail .tgnav .tgsep{width:auto;height:1px;margin:2px 10px}
 .duorail .tgnav .tgic{height:20px}
 .duorail .tgnav svg{width:18px;height:18px}
+/* Ask on the open screen: the question ideas stay in view in the left pane while the chat scrolls on the right;
+   sideways, the chat gets two thirds */
+.tp-wrap.duo-ask .duo-cols{align-items:start}
+.tp-wrap.duo-ask .duo-col:first-child{position:sticky;top:calc(14px + env(safe-area-inset-top,0px))}
+html[data-band="2"] .tp-wrap.duo-ask .duo-cols{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+@media (max-height:440px){ .tp-wrap.duo-ask .duo-col:first-child{position:static} }
+/* the Duo's status bar is a pill, not a bar: no backing strip across the top there */
+html.pill body::after{display:none}
+/* stat tiles: the number shrinks to fit its tile instead of spilling out ($12,890 in a narrow pane) */
+.tp-stat{container-type:inline-size}
+.tp-stat b{font-size:clamp(15px,24cqi,22px);white-space:nowrap}
+/* card faces: the name, badge and "use for" line stop short of the gear button instead of running under it */
+.ccard>.ccmain .face{padding-right:62px}
+/* two-up tile grids: a lone last tile takes the whole row instead of leaving half of it empty */
+.g2>:last-child:nth-child(odd){grid-column:1/-1}
 
 </style>
 </head>
@@ -1253,7 +1267,7 @@ html.pillfold .bellpop{left:12px;right:96px;width:auto;top:253px}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.16.6';
+var APP_VERSION = '2026.12.16.7';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -8147,10 +8161,17 @@ function duoBlocks(main) {
   if (VIEW === 'ask') {
     var chat = main.querySelector(':scope > .chat'), bar = main.querySelector(':scope > .askbar'); if (!chat || !bar) return [];
     var ideas = chat.querySelector(':scope > .glass');
-    if (!ideas && typeof ASK_IDEAS !== 'undefined' && !CHAT.busy) { ideas = document.createElement('div'); ideas.className = 'glass pad duo-made'; ideas.innerHTML = '<b>Try one</b><div class="chips" style="margin-top:10px">' + ASK_IDEAS.map(function (q) { return '<button class="chip" data-act="askChip" data-a="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div>'; main.insertBefore(ideas, chat); }
+    if (!ideas && typeof ASK_IDEAS !== 'undefined') { ideas = document.createElement('div'); ideas.className = 'glass pad duo-made'; ideas.innerHTML = '<b>Try one</b><div class="chips" style="margin-top:10px">' + ASK_IDEAS.map(function (q) { return '<button class="chip" data-act="askChip" data-a="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div>'; main.insertBefore(ideas, chat); }
     else if (ideas) main.insertBefore(ideas, chat);
     var rest = [].slice.call(main.children).filter(function (el) { return el !== ideas && !el.classList.contains('top'); });
     return ideas ? [[ideas], rest] : [];
+  }
+  /* Bills: the total and your bills on the left, month by month and one-time on the right, in every open view */
+  if (VIEW === 'bills' && !duoBlocks.inner) {
+    duoBlocks.inner = 1; var gen = duoBlocks(main); duoBlocks.inner = 0;
+    var L = [], R = [];
+    gen.forEach(function (b, k) { var t = b[0].classList.contains('tp-sect') ? b[0].textContent.toLowerCase() : ''; if (k === 0 || /your bills|small recurring/.test(t)) L = L.concat(b); else R = R.concat(b); });
+    return L.length && R.length ? [L, R] : gen;
   }
   var kids = [].slice.call(main.children), out = [], cur = null;
   kids.forEach(function (el) {
@@ -8188,6 +8209,7 @@ function duoLayout() {
   n = Math.min(n, blocks.length); /* never an empty column */
   var i = 0; [].slice.call(main.children).forEach(function (el) { el.dataset.duoI = i++; });
   var wrap = document.createElement('div'); wrap.className = 'duo-cols'; main.classList.add('duo'); main.style.setProperty('--cols', n);
+  main.classList.toggle('duo-ask', VIEW === 'ask');
   var cols = []; for (var c = 0; c < n; c++) { var col = document.createElement('div'); col.className = 'duo-col'; wrap.appendChild(col); cols.push(col); }
   main.insertBefore(wrap, blocks[0][0]);
   /* measure every block at the column width first, then deal them out in reading order */
@@ -8200,12 +8222,24 @@ function duoLayout() {
   /* one long list beside short cards: two wide columns read better than three narrow ones */
   var big = Math.max.apply(null, hs), sum = hs.reduce(function (a, x) { return a + x; }, 0);
   if (n === 3 && big > 2 * (sum - big)) { n = 2; main.style.setProperty('--cols', 2); wrap.removeChild(cols.pop()); }
-  var total = hs.reduce(function (a, x) { return a + x; }, 0), acc = 0, ci = 0;
-  blocks.forEach(function (b, k) {
-    var left = blocks.length - k; /* never leave a column empty while blocks remain */
-    if (ci < n - 1 && acc > 0 && (acc + hs[k] / 2 > total * (ci + 1) / n || left <= n - 1 - ci)) ci++;
-    b.forEach(function (el) { cols[ci].appendChild(el); }); acc += hs[k];
-  });
+  /* a tiny block beside one big one (Calendar's month switcher) would leave a near-empty column: keep one column */
+  if (blocks.length === 2 && Math.min(hs[0], hs[1]) < 0.15 * Math.max(hs[0], hs[1])) { duoFlat(main); if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
+  /* two ways to fill the columns, keep whichever ends more even:
+     in reading order (each column takes its share, then the next), or each block to the shortest column so far */
+  var plan = function (shortest) {
+    var colH = cols.map(function () { return 0; }), at = [], acc = 0, ci = 0, total = hs.reduce(function (a, x) { return a + x; }, 0);
+    hs.forEach(function (h, k) {
+      if (shortest) ci = k < n ? k : colH.indexOf(Math.min.apply(null, colH));
+      else if (ci < n - 1 && acc > 0 && (acc + h / 2 > total * (ci + 1) / n || blocks.length - k <= n - 1 - ci)) ci++;
+      at.push(ci); colH[ci] += h + 14; acc += h;
+    });
+    return { at: at, tall: Math.max.apply(null, colH) };
+  };
+  var p1 = plan(false), p2 = plan(true), best = p2.tall < p1.tall - 40 ? p2 : p1;
+  blocks.forEach(function (b, k) { b.forEach(function (el) { cols[best.at[k]].appendChild(el); }); });
+  /* the right column moves down only as far as it needs to clear the iPhone clock pill, and only if it starts beside it */
+  var ph = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pill-h')) || 0, lc = cols[cols.length - 1];
+  lc.style.paddingTop = ph ? Math.max(0, Math.round(ph + 8 - (lc.getBoundingClientRect().top + window.scrollY))) + 'px' : '';
   if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop);
   duoMark();
 }
@@ -8233,7 +8267,7 @@ function duoPill() {
   var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678;
   var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   var w = 0, h = 0, W = innerWidth, H = innerHeight;
-  if (duo && W === lo && H > W) { w = 84; h = 245; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 60; h = 132; }
+  if (duo && W === lo && H > W) { w = 84; h = 245; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 126; h = 84; } /* open upright: a wide, short pill (Kevin's screenshots, Dec 16) */
   var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.classList.toggle('pill', w > 0); r.classList.toggle('pillfold', w === 84);
 }
 duoPill(); addEventListener('resize', duoPill);
