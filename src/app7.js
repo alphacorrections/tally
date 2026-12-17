@@ -194,3 +194,18 @@ function duoVh() {
   var _ar = afterRender; afterRender = function () { var r = _ar.apply(this, arguments); set(false); lastY = window.scrollY; return r; };
   addEventListener('resize', function () { if (!document.documentElement.classList.contains('pillfold')) set(false); });
 })();
+
+/* open sideways: iOS may keep the top ~82 px for itself (the dark band with the clock), so the page starts lower
+   than the screen. Start the right-edge column just under the clock pill in page terms, and size its buttons
+   so the header icons and the tabs below them never overlap, whatever height iOS gives the page. */
+function duoSide() {
+  var r = document.documentElement; if (!r.classList.contains('pillside')) return;
+  var H = innerHeight, off = Math.max(0, 669 - H), top = Math.max(10, 116 - off);
+  var n = document.querySelectorAll('.duorail > *').length, m = document.querySelectorAll('#app > .nav > button').length;
+  var gap = 4, room = H - top - 12 - 16 - 8 - gap * (n + m); /* 16 between the two groups, 8 for the bar's padding */
+  var b = Math.max(32, Math.min(44, Math.floor(room / Math.max(1, n + m))));
+  if (b < 36) gap = 2;
+  r.style.setProperty('--rt', top + 'px'); r.style.setProperty('--rb', b + 'px'); r.style.setProperty('--rg', gap + 'px');
+}
+var _afterRender90 = afterRender; afterRender = function () { var x = _afterRender90.apply(this, arguments); try { duoSide(); } catch (e) {} return x; };
+addEventListener('resize', function () { setTimeout(duoSide, 150); });

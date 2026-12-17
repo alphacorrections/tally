@@ -1267,14 +1267,14 @@ html.pill .tp-wrap{padding-top:14px}
    section tabs (icon only) and +. The bottom bar goes away, the page gets the full height. */
 html.pillside .tp-wrap{padding-right:86px!important}
 html.pillside .tp-wrap>.top{padding-right:0}
-html.pillside .duorail{position:fixed;top:116px;right:6px;width:60px;gap:4px;z-index:41}
-html.pillside .duorail .ibtn{width:40px;height:40px;border-radius:13px}
-html.pillside #app>.nav{left:auto;right:6px;transform:none;bottom:12px;width:60px;max-width:none;padding:4px;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:18px}
-html.pillside #app>.nav button{font-size:0;min-width:0;width:44px;min-height:40px;height:40px;padding:0;border-radius:13px}
+html.pillside .duorail{position:fixed;top:var(--rt,116px);right:6px;width:60px;gap:var(--rg,4px);z-index:41}
+html.pillside .duorail .ibtn{width:var(--rb,40px);height:var(--rb,40px);border-radius:13px}
+html.pillside #app>.nav{left:auto;right:6px;transform:none;bottom:12px;width:60px;max-width:none;padding:4px;display:flex;flex-direction:column;align-items:center;gap:var(--rg,4px);border-radius:18px}
+html.pillside #app>.nav button{flex:none!important;font-size:0;min-width:0;width:44px;min-height:0;height:var(--rb,40px);padding:0;border-radius:13px}
 html.pillside #app>.nav button.on::after{display:none}
-html.pillside #app>.nav .plus{width:44px;min-width:44px;height:44px;border-radius:14px}
+html.pillside #app>.nav .plus{width:44px;min-width:44px;height:var(--rb,40px);border-radius:14px}
 html.pillside #app>.ckfab{right:82px}
-html.pillside .bellpop{right:76px;top:116px}
+html.pillside .bellpop{right:76px;top:var(--rt,116px)}
 html.pillside .tp-sheet .tp-sx{margin-right:72px}
 html.pill:not(.pillside) .tp-wrap>.top{padding-right:var(--pill-w)}
 html.pill:not(.pillside) .calnav{margin-right:calc(var(--pill-w) - 14px)}
@@ -1288,7 +1288,7 @@ html.pill:not(.pillside) .calnav{margin-right:calc(var(--pill-w) - 14px)}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.17.2';
+var APP_VERSION = '2026.12.17.3';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -8364,6 +8364,21 @@ function duoVh() {
   var _ar = afterRender; afterRender = function () { var r = _ar.apply(this, arguments); set(false); lastY = window.scrollY; return r; };
   addEventListener('resize', function () { if (!document.documentElement.classList.contains('pillfold')) set(false); });
 })();
+
+/* open sideways: iOS may keep the top ~82 px for itself (the dark band with the clock), so the page starts lower
+   than the screen. Start the right-edge column just under the clock pill in page terms, and size its buttons
+   so the header icons and the tabs below them never overlap, whatever height iOS gives the page. */
+function duoSide() {
+  var r = document.documentElement; if (!r.classList.contains('pillside')) return;
+  var H = innerHeight, off = Math.max(0, 669 - H), top = Math.max(10, 116 - off);
+  var n = document.querySelectorAll('.duorail > *').length, m = document.querySelectorAll('#app > .nav > button').length;
+  var gap = 4, room = H - top - 12 - 16 - 8 - gap * (n + m); /* 16 between the two groups, 8 for the bar's padding */
+  var b = Math.max(32, Math.min(44, Math.floor(room / Math.max(1, n + m))));
+  if (b < 36) gap = 2;
+  r.style.setProperty('--rt', top + 'px'); r.style.setProperty('--rb', b + 'px'); r.style.setProperty('--rg', gap + 'px');
+}
+var _afterRender90 = afterRender; afterRender = function () { var x = _afterRender90.apply(this, arguments); try { duoSide(); } catch (e) {} return x; };
+addEventListener('resize', function () { setTimeout(duoSide, 150); });
 
 /* ---------- update check: version.json next to the page says what's live ---------- */
 var UPD = { last: 0, shown: '' };

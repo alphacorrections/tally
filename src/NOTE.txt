@@ -1,1 +1,1 @@
-iPhone Duo open sideways: header icons and section tabs run down the right edge under the clock, and the page gets the full height. Open upright: the page starts at the very top, beside the clock.
+iPhone Duo open sideways: the right-edge buttons no longer overlap. The icons start just under the clock and the tabs sit below them, sized to fit the height iOS gives the page.
