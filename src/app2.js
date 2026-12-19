@@ -456,7 +456,7 @@ function setupCard() {
 }
 function runwayCard() {
   if (!lastSnap()) return '';
-  var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Checking forecast</span><span class="sp"></span><button data-act="go" data-a="calendar">Calendar</button></div><div class="glass pad tp-rise" style="--i:3">';
+  var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Checking forecast</span><span class="sp"></span><button data-act="fcFull" style="margin-right:14px">Full screen</button><button data-act="go" data-a="calendar">Calendar</button></div><div class="glass pad tp-rise" style="--i:3">';
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest in the next 30 days: <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
   /* the headline only looks 30 days out; if it gets worse within 90 days, say when and why, so it matches the calendar */
   try {

@@ -1270,3 +1270,39 @@ html.lyr-open body{overflow:hidden}
 .lyrbar .sp{flex:1}
 /* folded: the first lines wrap around the clock pill instead of running under it */
 html.pillfold .lyrtext::before{content:"";float:right;width:62px;height:180px}
+/* forecast full screen */
+.fcfull{position:fixed;inset:0;z-index:300;background:var(--g1);color:var(--tp-ink);display:flex;flex-direction:column;height:100dvh}
+.fcf-bar{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 8px}
+html.pill .fcf-bar{padding-top:12px}
+.fcf-bar b{font-size:17px}.fcf-bar .sp{flex:1}.fcf-bar .ibtn{width:44px;height:44px;flex:none}
+.fcf-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 14px calc(24px + env(safe-area-inset-bottom,0px))}
+.fcf-main{display:flex;flex-direction:column}
+.fcf-rg{display:flex;gap:4px;margin:0 0 10px}
+.fcf-rg button{flex:1;min-height:44px}
+.fcf-st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.fcf-st>div{background:var(--tp-card2);border-radius:14px;padding:10px 12px;container-type:inline-size}
+.fcf-st small{display:block;font-size:12px;color:var(--tp-ink2)}
+.fcf-st b{display:block;font-size:clamp(15px,16cqi,22px);white-space:nowrap;margin:2px 0}
+.fcf-tg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--tp-ink2);margin:2px 0 6px;align-items:center}
+.fcf-tg i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.fcf-tg label{display:flex;align-items:center;gap:4px;min-height:44px}
+.fcf-tg input{width:20px;height:20px;margin:0}
+.fcf-ch{width:100%;height:min(46dvh,340px);display:block;touch-action:none;cursor:crosshair}
+.fcf-ch text{fill:var(--tp-ink2);font-size:11px;font-family:var(--tp-font)}
+.fcf-ch .gl{stroke:var(--tp-line);stroke-width:1}.fcf-ch .z{stroke:var(--tp-ink2);stroke-dasharray:4 4;stroke-width:1}.fcf-ch .pk{stroke:var(--tp-ink2);stroke-width:1}
+.fcf-rd{background:var(--tp-card2);border-radius:14px;padding:10px 12px;margin:8px 0 4px;min-height:44px}
+.fcfull .neg{color:#F09595}.fcfull .pos{color:var(--hi)}
+.fcf-rw{display:grid;grid-template-columns:54px 1fr auto;gap:10px;padding:11px 14px;border-top:1px solid var(--tp-line);font-size:14px;align-items:center}
+.fcf-rw:first-child{border-top:0}.fcf-rw .d{color:var(--tp-ink2);font-size:13px}.fcf-rw .a{text-align:right;white-space:nowrap}.fcf-rw .a .muted{font-size:12px}
+/* open: chart left, list right, each scrolling on its own; the gap sits on the fold when upright */
+@media (min-width:640px){
+  .fcf-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;overflow:hidden;padding-bottom:12px}
+  .fcf-main,.fcf-ls{overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}
+  .fcf-ls .tp-sect{margin-top:0}
+  .fcf-ch{height:min(52dvh,420px)}
+}
+@media (min-width:760px) and (orientation:landscape){ .fcf-body{grid-template-columns:minmax(0,3fr) minmax(0,2fr)} .fcf-ch{flex:1;height:auto;min-height:220px} .fcf-main{min-height:0} }
+/* Duo: keep the bar clear of the clock pill; folded, the top part stays left of it */
+html.pill .fcf-bar{padding-right:calc(14px + var(--pill-w))}
+html.pillfold .fcf-main{padding-right:70px}
+html.pillfold .fcf-ch{margin-right:-70px;width:calc(100% + 70px)}
