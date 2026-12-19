@@ -529,7 +529,10 @@ var BANK = {
   },
   refresh: function (force) {
     var self = this; if (!self.on() || self.busy) return Promise.resolve();
-    if (!force && self.data && self.data.at && Date.now() - Date.parse(self.data.at) < 6 * 3600000) return Promise.resolve();
+    /* the server keeps its own 2-hour cache and limits real bank pulls, so asking it is cheap: check on every open
+       or return to the app (at most every 5 minutes), so balances, the forecast and the calendar follow the bank */
+    if (!force && self.lastAsk && Date.now() - self.lastAsk < 5 * 60000) return Promise.resolve();
+    self.lastAsk = Date.now();
     self.busy = true; self.err = '';
     return self.call('get', { force: !!force }).then(function (j) {
       self.busy = false;
@@ -555,7 +558,10 @@ var BANK = {
     S.accounts.forEach(function (x) { if (x.closed) delete sn.bal[x.id]; });
     if (changed) { sn.at = new Date().toISOString(); sn.cc = r2(Object.keys(sn.cards || {}).reduce(function (t, k) { var c = byId(S.cards, k); return t + (c && !c.off ? +sn.cards[k] || 0 : 0); }, 0)); }
     var added = this.importTxns();
-    S = normalize(S); if (JSON.stringify(S) !== before) save(true); if (VIEW !== 'checkin') rerender();
+    S = normalize(S); var moved = JSON.stringify(S) !== before; if (moved) save(true);
+    /* redraw so balances, the forecast and the calendar show the new numbers, but never under someone's typing */
+    var ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+    if (VIEW !== 'checkin' && moved && !typing && !document.querySelector('.tp-sheet')) rerender();
     if (added) toast(added + ' new purchase' + (added > 1 ? 's' : '') + ' from your bank');
   },
   importTxns: function (d0, since0) {

@@ -1300,7 +1300,7 @@ html.pillfold .lyrtext::before{content:"";float:right;width:62px;height:180px}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.18.1';
+var APP_VERSION = '2026.12.19.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -4062,7 +4062,10 @@ var BANK = {
   },
   refresh: function (force) {
     var self = this; if (!self.on() || self.busy) return Promise.resolve();
-    if (!force && self.data && self.data.at && Date.now() - Date.parse(self.data.at) < 6 * 3600000) return Promise.resolve();
+    /* the server keeps its own 2-hour cache and limits real bank pulls, so asking it is cheap: check on every open
+       or return to the app (at most every 5 minutes), so balances, the forecast and the calendar follow the bank */
+    if (!force && self.lastAsk && Date.now() - self.lastAsk < 5 * 60000) return Promise.resolve();
+    self.lastAsk = Date.now();
     self.busy = true; self.err = '';
     return self.call('get', { force: !!force }).then(function (j) {
       self.busy = false;
@@ -4088,7 +4091,10 @@ var BANK = {
     S.accounts.forEach(function (x) { if (x.closed) delete sn.bal[x.id]; });
     if (changed) { sn.at = new Date().toISOString(); sn.cc = r2(Object.keys(sn.cards || {}).reduce(function (t, k) { var c = byId(S.cards, k); return t + (c && !c.off ? +sn.cards[k] || 0 : 0); }, 0)); }
     var added = this.importTxns();
-    S = normalize(S); if (JSON.stringify(S) !== before) save(true); if (VIEW !== 'checkin') rerender();
+    S = normalize(S); var moved = JSON.stringify(S) !== before; if (moved) save(true);
+    /* redraw so balances, the forecast and the calendar show the new numbers, but never under someone's typing */
+    var ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+    if (VIEW !== 'checkin' && moved && !typing && !document.querySelector('.tp-sheet')) rerender();
     if (added) toast(added + ' new purchase' + (added > 1 ? 's' : '') + ' from your bank');
   },
   importTxns: function (d0, since0) {
@@ -8436,6 +8442,8 @@ window._lastPull = Date.now();
 Sync.start();
 shBoot();
 setTimeout(function () { if (BANK.on()) BANK.refresh(false); }, 1500);
+/* coming back to the app (from another app, a notification, or the phone waking) checks the bank too */
+document.addEventListener('visibilitychange', function () { if (!document.hidden && BANK.on()) setTimeout(function () { BANK.refresh(false); }, 800); });
 
 </script>
 </body>

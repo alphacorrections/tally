@@ -21,3 +21,5 @@ window._lastPull = Date.now();
 Sync.start();
 shBoot();
 setTimeout(function () { if (BANK.on()) BANK.refresh(false); }, 1500);
+/* coming back to the app (from another app, a notification, or the phone waking) checks the bank too */
+document.addEventListener('visibilitychange', function () { if (!document.hidden && BANK.on()) setTimeout(function () { BANK.refresh(false); }, 800); });
