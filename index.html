@@ -1278,6 +1278,18 @@ html.pillside .bellpop{right:76px;top:var(--rt,116px)}
 html.pillside .tp-sheet .tp-sx{margin-right:72px}
 html.pill:not(.pillside) .tp-wrap>.top{padding-right:var(--pill-w)}
 html.pill:not(.pillside) .calnav{margin-right:calc(var(--pill-w) - 14px)}
+/* lyrics full screen */
+.lyrview{position:fixed;inset:0;z-index:300;background:var(--g1);color:var(--tp-ink);display:flex;flex-direction:column;height:100dvh}
+.lyrbar{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid var(--tp-line)}
+html.pill .lyrbar{padding-top:12px;padding-right:calc(14px + var(--pill-w))}
+.lyrbar b{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lyrbar .ibtn{width:44px;height:44px;flex:none}
+.lyrbar .lyrsz{font:700 15px var(--tp-font)}
+.lyrtext{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 22px calc(40px + env(safe-area-inset-bottom,0px));white-space:pre-wrap;line-height:1.5;font-weight:500;max-width:760px;width:100%;margin:0 auto;box-sizing:border-box}
+html.lyr-open body{overflow:hidden}
+.lyrbar .sp{flex:1}
+/* folded: the first lines wrap around the clock pill instead of running under it */
+html.pillfold .lyrtext::before{content:"";float:right;width:62px;height:180px}
 
 </style>
 </head>
@@ -1288,7 +1300,7 @@ html.pill:not(.pillside) .calnav{margin-right:calc(var(--pill-w) - 14px)}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.17.3';
+var APP_VERSION = '2026.12.18.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -6137,7 +6149,7 @@ function songPage(s) {
       (url ? '<audio controls playsinline preload="auto" data-path="' + esc(f.path) + '" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + '<div class="takeacts">' + (recOK() ? '<button class="tp-btn tp-ghost tp-sm overbtn" data-act="takeOver" data-id="' + esc(f.id) + '"><i class="recdot"></i>Sing over this</button>' : '') + (songAudioOK() ? '<button class="tp-btn tp-ghost tp-sm" data-act="takeTrim" data-id="' + esc(f.id) + '">Trim</button>' : '') + '<button class="tp-btn tp-ghost tp-sm' + (SHARE[f.id] ? ' on' : '') + '" data-act="takeShare" data-id="' + esc(f.id) + '">' + (SHARE[f.id] ? 'Send' : 'Share') + '</button></div></div>';
   }).join('');
   h += '</div>';
-  h += '<div class="tp-sect"><span>Lyrics</span><span class="sp"></span><span class="small muted" id="sg_lsaved">' + (s.lyricsBy ? 'Last edit: ' + esc(s.lyricsBy === SH.cfg.me ? 'you' : shPerson(s.lyricsBy).name) + ', ' + esc(agoTxt(s.lyricsAt)) : '') + '</span></div><div class="glass pad"><textarea class="tp-input lyrics" id="sg_lyrics" rows="12" placeholder="Verse 1…" aria-label="Lyrics">' + esc(s.lyrics || '') + '</textarea></div>';
+  h += '<div class="tp-sect"><span>Lyrics</span><span class="sp"></span><span class="small muted" id="sg_lsaved">' + (s.lyricsBy ? 'Last edit: ' + esc(s.lyricsBy === SH.cfg.me ? 'you' : shPerson(s.lyricsBy).name) + ', ' + esc(agoTxt(s.lyricsAt)) : '') + '</span><button class="linkbtn" data-act="songLyrRead" style="margin-left:12px">Full screen</button></div><div class="glass pad"><textarea class="tp-input lyrics" id="sg_lyrics" rows="12" placeholder="Verse 1…" aria-label="Lyrics">' + esc(s.lyrics || '') + '</textarea></div>';
   h += '<div class="tp-sect"><span>Song notes</span></div><div class="glass pad">' + (notes.length ? '<div class="notes" style="max-height:none">' + notes.map(function (n) { var mine = n.by === SH.cfg.me; return '<div class="nt' + (mine ? ' me' : '') + '"><div class="nth"><b>' + esc(mine ? 'You' : shPerson(n.by).name) + '</b><span>' + esc(agoTxt(n.at)) + '</span>' + (mine ? '<button data-act="songNoteDel" data-id="' + n.id + '" aria-label="Delete this note">' + TP.svg('close', 2.2) + '</button>' : '') + '</div><div class="ntt">' + esc(n.text) + '</div></div>'; }).join('') + '</div>' : '<p class="small muted" style="margin-top:0">Ideas, structure, what to change in the next take.</p>') +
     '<textarea class="tp-input" id="sg_note" rows="2" placeholder="Add a note" aria-label="Add a note"></textarea><div class="acts"><button class="tp-btn tp-sm" data-act="songNoteAdd">Add note</button></div></div>';
   h += '<button class="tp-btn tp-ghost tp-block mt" data-act="songDel" data-label="Delete this song">Delete this song</button>';
@@ -7219,6 +7231,27 @@ ACT.takeSides = function (d, el) {
       closeSheet(); toast('Saving a copy that plays in both ears. The original stays.'); songUploadFiles(sid, [up]);
     });
   }).catch(function (e) { say('Sound in one ear? Fix it'); el.disabled = false; toast(e.message || 'Couldn’t fix that take'); });
+};
+
+/* lyrics full screen: big, easy-to-read text over everything, screen kept awake while it's open */
+var LYRV = null;
+ACT.songLyrRead = function () {
+  try { songLyricsSave(); } catch (e) {}
+  var s = songById(SONG), ta = document.getElementById('sg_lyrics'), txt = ta ? ta.value : (s && s.lyrics) || '';
+  if (LYRV) LYRV.close();
+  var size = +localStorage.getItem('tally.lyrsize') || 26, el = document.createElement('div');
+  el.className = 'lyrview'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Lyrics');
+  el.innerHTML = '<div class="lyrbar"><button class="ibtn" data-x="close" aria-label="Close">' + TP.svg('close', 2.2) + '</button><b>' + esc((s && s.title) || 'Lyrics') + '</b><span class="sp"></span>' +
+    '<button class="ibtn lyrsz" data-x="dn" aria-label="Smaller text">A−</button><button class="ibtn lyrsz" data-x="up" aria-label="Bigger text">A+</button></div>' +
+    '<div class="lyrtext">' + (txt.trim() ? esc(txt) : '<span class="muted">No lyrics yet.</span>') + '</div>';
+  var body = el.querySelector('.lyrtext'), lock = null, set = function () { body.style.fontSize = size + 'px'; };
+  set(); document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { lock = l; }).catch(function () {}); } catch (e) {}
+  var key = function (e) { if (e.key === 'Escape') LYRV.close(); };
+  el.addEventListener('click', function (e) { var b = e.target.closest('[data-x]'); if (!b) return; var x = b.getAttribute('data-x');
+    if (x === 'close') LYRV.close(); else { size = Math.max(16, Math.min(56, size + (x === 'up' ? 3 : -3))); localStorage.setItem('tally.lyrsize', size); set(); } });
+  document.addEventListener('keydown', key);
+  LYRV = { close: function () { el.remove(); document.documentElement.classList.remove('lyr-open'); document.removeEventListener('keydown', key); try { if (lock) lock.release(); } catch (e) {} LYRV = null; } };
 };
 
 /* ====================================================================

@@ -1258,3 +1258,15 @@ html.pillside .bellpop{right:76px;top:var(--rt,116px)}
 html.pillside .tp-sheet .tp-sx{margin-right:72px}
 html.pill:not(.pillside) .tp-wrap>.top{padding-right:var(--pill-w)}
 html.pill:not(.pillside) .calnav{margin-right:calc(var(--pill-w) - 14px)}
+/* lyrics full screen */
+.lyrview{position:fixed;inset:0;z-index:300;background:var(--g1);color:var(--tp-ink);display:flex;flex-direction:column;height:100dvh}
+.lyrbar{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid var(--tp-line)}
+html.pill .lyrbar{padding-top:12px;padding-right:calc(14px + var(--pill-w))}
+.lyrbar b{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lyrbar .ibtn{width:44px;height:44px;flex:none}
+.lyrbar .lyrsz{font:700 15px var(--tp-font)}
+.lyrtext{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 22px calc(40px + env(safe-area-inset-bottom,0px));white-space:pre-wrap;line-height:1.5;font-weight:500;max-width:760px;width:100%;margin:0 auto;box-sizing:border-box}
+html.lyr-open body{overflow:hidden}
+.lyrbar .sp{flex:1}
+/* folded: the first lines wrap around the clock pill instead of running under it */
+html.pillfold .lyrtext::before{content:"";float:right;width:62px;height:180px}
