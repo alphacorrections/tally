@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.20.3';
+var APP_VERSION = '2026.12.20.4';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -691,16 +691,27 @@ function pendingStmts(c, before) {
 /* "learned card spending" (forecast full screen only): while FCL is set, each statement that hasn't closed yet
    also gets the card's usual new spending for the part of that statement period after today, times FCL.m */
 var FCL = null;
-function cardMonthlySpend(c) {
+function cardSpendWindow() {
   var td = today(), bf = typeof bankFrom === 'function' ? bankFrom() : null, from = addDays(td, -90);
-  if (bf && bf > from) from = bf; var n = Math.max(1, daysBetween(from, td));
-  if (n < 20) return 0; /* too little history to learn from */
-  return r2(Math.max(0, sumAmt(chargesSince(c, from))) * 30.4 / n);
+  if (bf && bf > from) from = bf; return { from: from, n: Math.max(1, daysBetween(from, td)) };
+}
+/* a card's usual new spending a month; cat (optional) scales each category, e.g. { 'Eating out': 0.5 } */
+function cardMonthlySpend(c, cat) {
+  var w = cardSpendWindow(); if (w.n < 20) return 0; /* too little history to learn from */
+  var t = 0; chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other', fx = cat && cat[k] != null ? +cat[k] : 1; t += (+x.amt || 0) * fx; });
+  return r2(Math.max(0, t) * 30.4 / w.n);
+}
+/* usual monthly card spending by category, across your cards */
+function cardSpendByCat() {
+  var w = cardSpendWindow(), out = {}; if (w.n < 20) return out;
+  S.cards.forEach(function (c) { if (c.off) return; chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other'; out[k] = (out[k] || 0) + (+x.amt || 0); }); });
+  Object.keys(out).forEach(function (k) { out[k] = r2(Math.max(0, out[k]) * 30.4 / w.n); });
+  return out;
 }
 function cardDueInfo(e) {
   var c = S.cards.filter(function (x) { return x.id === e.card; })[0]; if (!c) return { amt: 0, est: true };
   var td = today(), left = cardBal(c), res = { amt: 0, est: true, why: 'none' };
-  var rate = FCL && FCL.m ? (FCL.r[c.id] != null ? FCL.r[c.id] : (FCL.r[c.id] = cardMonthlySpend(c))) * FCL.m : 0;
+  var rate = FCL && FCL.m ? (FCL.r[c.id] != null ? FCL.r[c.id] : (FCL.r[c.id] = cardMonthlySpend(c, FCL.cat))) * FCL.m : 0;
   eventsBetween(td, e.date).filter(function (x) { return x.type === 'due' && x.card === c.id; }).forEach(function (x) {
     var r;
     if (rate) { var cl = cardLastClose(c, addDays(x.date, -1)); if (cl && cl >= td) { var pc = cardLastClose(c, addDays(cl, -1)), st = pc && pc > td ? pc : td; left = r2(left + rate * Math.max(0, daysBetween(st, cl)) / 30.4); } }

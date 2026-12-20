@@ -1337,6 +1337,12 @@ html.pill .fcf-bar{padding-top:12px;padding-right:calc(14px + var(--pill-w))}
 }
 /* folded Duo: the top part stays left of the clock pill */
 html.pillfold .fcf-chart{padding-right:70px}
+.fcf-plan{background:var(--tp-card2);border-radius:14px;padding:10px 12px;margin:0 0 10px}
+.fcf-pct{display:flex;align-items:center;gap:10px;min-height:44px}.fcf-pct input{flex:1}.fcf-pct b{min-width:44px;text-align:right}
+.fcf-cat{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:6px 0;border-top:1px solid var(--tp-line);align-items:center}
+.fcf-cat .n{font-size:14px}.fcf-cat .v{font-size:13px;color:var(--tp-ink2);text-align:right}
+.fcf-cat .seg{grid-column:1/-1;display:flex}.fcf-cat .seg button{flex:1;min-height:40px;font-size:13px}
+.fcf-lim{background:var(--tp-card2);border-radius:14px;padding:10px 12px;margin:0 0 10px;line-height:1.45}
 
 </style>
 </head>
@@ -1347,7 +1353,7 @@ html.pillfold .fcf-chart{padding-right:70px}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.20.3';
+var APP_VERSION = '2026.12.20.4';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -2038,16 +2044,27 @@ function pendingStmts(c, before) {
 /* "learned card spending" (forecast full screen only): while FCL is set, each statement that hasn't closed yet
    also gets the card's usual new spending for the part of that statement period after today, times FCL.m */
 var FCL = null;
-function cardMonthlySpend(c) {
+function cardSpendWindow() {
   var td = today(), bf = typeof bankFrom === 'function' ? bankFrom() : null, from = addDays(td, -90);
-  if (bf && bf > from) from = bf; var n = Math.max(1, daysBetween(from, td));
-  if (n < 20) return 0; /* too little history to learn from */
-  return r2(Math.max(0, sumAmt(chargesSince(c, from))) * 30.4 / n);
+  if (bf && bf > from) from = bf; return { from: from, n: Math.max(1, daysBetween(from, td)) };
+}
+/* a card's usual new spending a month; cat (optional) scales each category, e.g. { 'Eating out': 0.5 } */
+function cardMonthlySpend(c, cat) {
+  var w = cardSpendWindow(); if (w.n < 20) return 0; /* too little history to learn from */
+  var t = 0; chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other', fx = cat && cat[k] != null ? +cat[k] : 1; t += (+x.amt || 0) * fx; });
+  return r2(Math.max(0, t) * 30.4 / w.n);
+}
+/* usual monthly card spending by category, across your cards */
+function cardSpendByCat() {
+  var w = cardSpendWindow(), out = {}; if (w.n < 20) return out;
+  S.cards.forEach(function (c) { if (c.off) return; chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other'; out[k] = (out[k] || 0) + (+x.amt || 0); }); });
+  Object.keys(out).forEach(function (k) { out[k] = r2(Math.max(0, out[k]) * 30.4 / w.n); });
+  return out;
 }
 function cardDueInfo(e) {
   var c = S.cards.filter(function (x) { return x.id === e.card; })[0]; if (!c) return { amt: 0, est: true };
   var td = today(), left = cardBal(c), res = { amt: 0, est: true, why: 'none' };
-  var rate = FCL && FCL.m ? (FCL.r[c.id] != null ? FCL.r[c.id] : (FCL.r[c.id] = cardMonthlySpend(c))) * FCL.m : 0;
+  var rate = FCL && FCL.m ? (FCL.r[c.id] != null ? FCL.r[c.id] : (FCL.r[c.id] = cardMonthlySpend(c, FCL.cat))) * FCL.m : 0;
   eventsBetween(td, e.date).filter(function (x) { return x.type === 'due' && x.card === c.id; }).forEach(function (x) {
     var r;
     if (rate) { var cl = cardLastClose(c, addDays(x.date, -1)); if (cl && cl >= td) { var pc = cardLastClose(c, addDays(cl, -1)), st = pc && pc > td ? pc : td; left = r2(left + rate * Math.max(0, daysBetween(st, cl)) / 30.4); } }
@@ -7337,14 +7354,20 @@ var FCF = null;
 ACT.fcFull = function () {
   if (FCF) FCF.close();
   var N = 730, showSav = localStorage.getItem('tally.fcsav') === '1', pick = null, f = null, unc = null, f0 = null;
-  var cm = localStorage.getItem('tally.fccard'), mult = cm == null ? 0 : +cm || 0; /* new card spending: 0 none, 1 usual, 0.85 a bit less */
+  /* new card spending plan: mode none / usual / custom; custom has an overall % and per-category cuts */
+  var P = (function () { try { return JSON.parse(localStorage.getItem('tally.fcplan')) || null; } catch (e) { return null; } })() || { mode: 'none', pct: 1, cat: {} };
+  if (!P.cat) P.cat = {}; if (!(P.pct >= 0)) P.pct = 1;
+  var mult = 0, catF = null, lim = null;
+  function plan() { mult = P.mode === 'none' ? 0 : P.mode === 'usual' ? 1 : P.pct; catF = P.mode === 'custom' ? P.cat : null; localStorage.setItem('tally.fcplan', JSON.stringify(P)); }
+  plan();
   var yr = today().slice(0, 4), sd = function (d) { return shortDate(d) + (d.slice(0, 4) !== yr ? ', ' + d.slice(0, 4) : ''); };
   var el = document.createElement('div'); el.className = 'fcfull'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Checking forecast');
   el.innerHTML = '<div class="fcf-bar"><button class="ibtn" data-x="close" aria-label="Close">' + TP.svg('close', 2.2) + '</button><b>Checking forecast</b><span class="sp"></span><button class="ibtn" data-x="cal" aria-label="Calendar">' + TP.svg('calendar') + '</button></div>' +
     '<div class="fcf-body">' +
     '<div class="fcf-chart"><div class="fcf-win small" id="fcf_win"></div><div class="fcf-plot"><svg class="fcf-y" id="fcf_y" aria-hidden="true"></svg><div class="fcf-sc" id="fcf_sc"><svg class="fcf-ch" id="fcf_ch" aria-hidden="true"></svg></div></div>' +
     '<div class="fcf-tg"><span><i style="background:var(--tp-ink)"></i>Checking</span><label><input type="checkbox" id="fcf_sv"> <i style="background:var(--hi)"></i>Savings</label><span><i style="background:#F09595"></i>Card payments</span><span id="fcf_l0" hidden><i class="dash"></i>No new card spending</span></div></div>' +
-    '<div class="fcf-side"><div class="fcf-cm"><span class="small muted">New card spending</span><div class="seg" role="tablist" aria-label="New card spending">' + [[0, 'None'], [1, 'Usual'], [0.85, '15% less']].map(function (o) { return '<button role="tab" data-x="m" data-m="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
+    '<div class="fcf-side"><div class="fcf-cm"><span class="small muted">New card spending</span><div class="seg" role="tablist" aria-label="New card spending">' + [['none', 'None'], ['usual', 'Usual'], ['custom', 'Plan it']].map(function (o) { return '<button role="tab" data-x="m" data-m="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
+    '<div class="fcf-plan" id="fcf_plan"></div><div class="fcf-lim small" id="fcf_lim" hidden></div>' +
     '<div class="fcf-st"><div><small>Lowest</small><b id="fcf_lo"></b><small id="fcf_lod"></small></div><div><small>Days below $0</small><b id="fcf_bz"></b><small id="fcf_bzs"></small></div><div><small>At the end</small><b id="fcf_en"></b><small id="fcf_end"></small></div></div>' +
     '<p class="small muted" id="fcf_unc" hidden></p><div class="fcf-rd small" id="fcf_rd" aria-live="polite">Tap the chart to see a day.</div></div>' +
     '<div class="fcf-ls"><div class="tp-sect"><span>Day by day</span><span class="sp"></span><span class="small muted" id="fcf_lsn"></span></div><div class="glass" id="fcf_ls"></div></div></div>';
@@ -7353,7 +7376,7 @@ ACT.fcFull = function () {
   var px = 4, H = 240, T = 10, B = 22, AX = 46, a = 0, b = 90, raf = 0;
   function calc() {
     f0 = forecast(N);
-    if (mult) { FCL = { m: mult, r: {} }; try { f = forecast(N); } finally { FCL = null; } unc = null; }
+    if (mult) { FCL = { m: mult, r: {}, cat: catF }; try { f = forecast(N); } finally { FCL = null; } unc = null; }
     else { f = f0; f0 = null; unc = fcUncFrom(f); }
   }
   /* about three months on screen, whatever the width */
@@ -7392,10 +7415,10 @@ ACT.fcFull = function () {
     var un = $('fcf_unc'); un.hidden = !(unc && e.d > unc);
     if (!un.hidden) un.textContent = 'After ' + sd(unc) + ', card payments only cover what’s on your cards today. New card spending isn’t counted, so this runs high. Try “Usual” above.';
     if (mult) {
-      var tot = 0; S.cards.forEach(function (c) { if (!c.off) tot += cardMonthlySpend(c); }); tot = r2(tot * mult);
+      var tot = 0, usual = 0; S.cards.forEach(function (c) { if (!c.off) { tot += cardMonthlySpend(c, catF); usual += cardMonthlySpend(c); } }); tot = r2(tot * mult);
       var e0 = f0.days[Math.min(b, f0.days.length - 1)].chk;
-      un.hidden = false; un.textContent = 'Card payments include ' + (mult === 1 ? 'your usual' : '15% less than your usual') + ' new card spending, about ' + money(tot) + ' a month across your cards (from the last 90 days of purchases).' + (e0 !== e.chk ? ' That’s ' + money(Math.abs(r2(e0 - e.chk))) + ' less in checking by ' + sd(e.d) + ' than with no new card spending.' : '');
-      var grow = S.cards.filter(function (c) { return !c.off && +c.fixedPay > 0 && cardMonthlySpend(c) * mult > +c.fixedPay + 1; }).map(function (c) { return c.name + ' (about ' + money(cardMonthlySpend(c) * mult) + ' a month vs your ' + money(+c.fixedPay) + ' payment)'; });
+      un.hidden = false; un.textContent = 'Card payments include ' + (P.mode === 'usual' ? 'your usual new card spending' : 'your planned new card spending') + ', about ' + money(tot) + ' a month across your cards' + (P.mode === 'custom' && usual ? ' (' + Math.round(tot / usual * 100) + '% of your usual ' + money(usual) + ', from the last 90 days of purchases).' : ' (from the last 90 days of purchases).') + (e0 !== e.chk ? ' That’s ' + money(Math.abs(r2(e0 - e.chk))) + ' less in checking by ' + sd(e.d) + ' than with no new card spending.' : '');
+      var grow = S.cards.filter(function (c) { return !c.off && +c.fixedPay > 0 && cardMonthlySpend(c, catF) * mult > +c.fixedPay + 1; }).map(function (c) { return c.name + ' (about ' + money(cardMonthlySpend(c, catF) * mult) + ' a month vs your ' + money(+c.fixedPay) + ' payment)'; });
       if (grow.length) un.textContent += ' ' + (grow.length > 1 ? 'These cards’ balances keep growing' : 'This card’s balance keeps growing') + ', because the set payment is less than the spending: ' + grow.join(', ') + '.';
     }
     $('fcf_l0').hidden = !mult;
@@ -7420,11 +7443,44 @@ ACT.fcFull = function () {
     if (!down || Math.abs(e.clientX - down.x) > 8 || Math.abs(sc.scrollLeft - down.s) > 4) { down = null; return; } down = null;
     var r = ch.getBoundingClientRect(); pick = Math.max(0, Math.min(N, Math.round((e.clientX - r.left - 6) / px))); draw(); read();
   });
-  function all() { calc(); size(); redraw(); requestAnimationFrame(function () { var h0 = H; size(); if (H !== h0) redraw(); });
-    [].forEach.call(el.querySelectorAll('.fcf-cm button'), function (q) { var on = +q.getAttribute('data-m') === mult; q.classList.toggle('on', on); q.setAttribute('aria-selected', on); }); }
+  /* the plan panel: overall %, then each spending category with keep / -25% / -50% / cut */
+  var CATM = cardSpendByCat();
+  function planUi() {
+    var box = $('fcf_plan'); if (P.mode !== 'custom') { box.innerHTML = ''; box.hidden = true; return; } box.hidden = false;
+    var cats = Object.keys(CATM).filter(function (k) { return CATM[k] >= 5; }).sort(function (p, q) { return CATM[q] - CATM[p]; }).slice(0, 7);
+    var allc = Object.keys(CATM), planned = r2(allc.reduce(function (t, k) { return t + CATM[k] * (P.cat[k] != null ? P.cat[k] : 1); }, 0) * P.pct), usual = r2(allc.reduce(function (t, k) { return t + CATM[k]; }, 0));
+    box.innerHTML = '<label class="fcf-pct"><span>Overall</span><input type="range" id="fcf_pct" min="0" max="150" step="5" value="' + Math.round(P.pct * 100) + '"><b id="fcf_pctv">' + Math.round(P.pct * 100) + '%</b></label>' +
+      (cats.length ? '<div class="small muted" style="margin:6px 0 4px">Where your card spending usually goes, a month · tap to trim</div>' + cats.map(function (k) { var fx = P.cat[k] != null ? P.cat[k] : 1;
+        return '<div class="fcf-cat"><span class="n">' + esc(k) + '</span><span class="v">' + money(CATM[k]) + (fx !== 1 ? ' → ' + money(CATM[k] * fx) : '') + '</span><div class="seg mini">' + [[1, 'Keep'], [0.75, '−25%'], [0.5, '−50%'], [0, 'Cut']].map(function (o) { return '<button data-x="c" data-k="' + esc(k) + '" data-f="' + o[0] + '" class="' + (fx === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div></div>'; }).join('') +
+        '<div class="small" style="margin-top:6px">Planned: <b>' + money(planned) + '</b> a month vs your usual ' + money(usual) + '</div>' : '<p class="small muted">Not enough card purchases yet to split by category.</p>');
+    var sl = $('fcf_pct'); sl.addEventListener('input', function () { $('fcf_pctv').textContent = sl.value + '%'; });
+    sl.addEventListener('change', function () { P.pct = +sl.value / 100; plan(); calc(); redraw(); planUi(); limit(); });
+  }
+  /* the most new card spending (as a share of what's planned per category) that keeps checking at or above
+     your floor for the next six months */
+  function limit() {
+    var box = $('fcf_lim'); if (P.mode === 'none') { box.hidden = true; return; }
+    var fl = floorOf('spend') || 0, days = 183, end = addDays(today(), days), cat = P.mode === 'custom' ? P.cat : null;
+    var low = function (m) { var g; FCL = { m: m, r: {}, cat: cat }; try { g = forecast(days); } finally { FCL = null; } return g.days.reduce(function (p, q) { return q.chk < p.chk ? q : p; }); };
+    var base = 0; S.cards.forEach(function (c) { if (!c.off) base += cardMonthlySpend(c, cat); });
+    var l0 = low(0), floorTxt = fl ? 'your ' + money(fl) + ' floor' : '$0';
+    if (l0.chk < fl) { lim = null; box.hidden = false; box.innerHTML = 'Even with no new card spending, checking dips to <b>' + money(l0.chk) + '</b> on ' + esc(sd(l0.d)) + '. That’s from bills and card balances you already have, not new spending: look at that day in the list.'; return; }
+    if (low(2).chk >= fl) { lim = null; box.hidden = false; box.innerHTML = 'You stay above ' + floorTxt + ' through ' + esc(sd(end)) + ' even at twice your usual card spending.'; return; }
+    var lo = 0, hi = 2; for (var i = 0; i < 12; i++) { var m = (lo + hi) / 2; if (low(m).chk >= fl) lo = m; else hi = m; }
+    lim = Math.floor(lo * 20) / 20; /* round down to 5% */
+    var amt = r2(base * lim), now = mult ? r2(base * (P.mode === 'custom' ? P.pct : 1)) : 0;
+    box.hidden = false;
+    box.innerHTML = 'To stay above ' + floorTxt + ' through ' + esc(sd(end)) + ', keep new card spending under about <b>' + money(amt) + ' a month</b>' + (P.mode === 'custom' ? ' with your category trims' : '') + ' (' + Math.round(lim * 100) + '% of ' + (P.mode === 'custom' ? 'that mix' : 'your usual') + ').' +
+      (now && now > amt ? ' You’re planning about ' + money(now) + ', ' + money(r2(now - amt)) + ' over.' : now ? (amt - now >= 25 ? ' Your plan fits, with about ' + money(r2(amt - now)) + ' a month to spare.' : ' Your plan sits right at that limit.') : '') +
+      (P.mode !== 'custom' || Math.abs(P.pct - lim) > 0.001 ? ' <button class="linkbtn" data-x="uselim">Use ' + Math.round(lim * 100) + '%</button>' : '');
+  }
+  function all() { calc(); size(); redraw(); planUi(); limit(); requestAnimationFrame(function () { var h0 = H; size(); if (H !== h0) redraw(); });
+    [].forEach.call(el.querySelectorAll('.fcf-cm button'), function (q) { var on = q.getAttribute('data-m') === P.mode; q.classList.toggle('on', on); q.setAttribute('aria-selected', on); }); }
   el.addEventListener('click', function (e) { var q = e.target.closest('[data-x]'); if (!q) return; var x = q.getAttribute('data-x');
     if (x === 'close') FCF.close(); else if (x === 'cal') { FCF.close(); ACT.go({ a: 'calendar' }); }
-    else if (x === 'm') { mult = +q.getAttribute('data-m'); localStorage.setItem('tally.fccard', mult); all(); if (pick != null) read(); } });
+    else if (x === 'm') { P.mode = q.getAttribute('data-m'); plan(); all(); if (pick != null) read(); }
+    else if (x === 'c') { P.cat[q.getAttribute('data-k')] = +q.getAttribute('data-f'); plan(); calc(); redraw(); planUi(); limit(); }
+    else if (x === 'uselim' && lim != null) { if (P.mode !== 'custom') P.cat = {}; P.pct = lim; P.mode = 'custom'; plan(); all(); } });
   sv.addEventListener('change', function () { localStorage.setItem('tally.fcsav', sv.checked ? '1' : '0'); draw(); if (pick != null) read(); });
   var rs = function () { clearTimeout(FCF && FCF.t); if (FCF) FCF.t = setTimeout(function () { var day = a; size(); sc.scrollLeft = day * px; redraw(); }, 120); }, key = function (e) { if (e.key === 'Escape') FCF.close(); };
   addEventListener('resize', rs); document.addEventListener('keydown', key);
