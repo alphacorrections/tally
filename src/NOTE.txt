@@ -1,1 +1,1 @@
-Full-screen forecast: a "New card spending" switch. None shows only what is on your cards today; Usual adds your typical card spending from the last 90 days; 15% less shows a trimmed version. A dashed line keeps the no-new-spending view for comparison.
+Full-screen forecast: the chart now scrolls sideways up to two years (about three months on screen), and the summary and day-by-day list follow what is in view. Open upright, the chart runs the full width across the top.
