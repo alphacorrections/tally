@@ -182,7 +182,8 @@ Deno.serve(async (req) => {
       msgs.length = 0; msgs.push({ role: "user", content });
     }
     if (!msgs.length || msgs[msgs.length - 1].role !== "user") return json({ ok: false, error: "Type a question." });
-    const data = JSON.stringify(p.context || {}).slice(0, 60000);
+    // "<" escaped so text from the bank (a purchase named "</DATA>") can't close the DATA block early
+    const data = JSON.stringify(p.context || {}).replace(/</g, "\\u003c").slice(0, 60000);
 
     const sql = db(), tz = await tzOf(user.id), day = dayIn(tz);
     const used = await sql`insert into public.ai_usage (user_id, day, n) values (${user.id}, ${day}, 1)

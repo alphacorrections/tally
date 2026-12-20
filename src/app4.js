@@ -2636,22 +2636,29 @@ aiContext = function () {
    Same forecast() as everything else. The scale fits the stretch on screen. Past the first card payment Tally
    can't know yet (its statement hasn't closed), the chart is shaded: card payments aren't counted from there. */
 var FCV = { n: 120, max: 730, scroll: 0, key: '', f: null, unc: null, pick: null };
+/* the first day a card payment is a guess (its statement hasn't closed and the card has no set payment), or null */
+function fcUncFrom(f) {
+  var td = today(), unc = null;
+  f.days.forEach(function (x) { if (unc) return; x.ev.forEach(function (e) {
+    if (unc || e.type !== 'due') return; var c = byId(S.cards, e.card); if (!c || +c.fixedPay) return;
+    var cl = cardLastClose(c, addDays(x.d, -1)); if (!cl || cl >= td) unc = x.d;
+  }); });
+  return unc;
+}
 function fcvPx() { return window.innerWidth < 560 ? 10 : 12; }
 function fcvData() {
   var key = (S.updatedAt || '') + '|' + today() + '|' + FCV.n;
   if (FCV.key !== key) {
-    FCV.f = forecast(FCV.n); FCV.key = key; FCV.unc = null;
-    var td = today();
-    FCV.f.days.forEach(function (x) { if (FCV.unc) return; x.ev.forEach(function (e) {
-      if (FCV.unc || e.type !== 'due') return; var c = byId(S.cards, e.card); if (!c || +c.fixedPay) return;
-      var cl = cardLastClose(c, addDays(x.d, -1)); if (!cl || cl >= td) FCV.unc = x.d;
-    }); });
+    FCV.f = forecast(FCV.n); FCV.key = key; FCV.unc = fcUncFrom(FCV.f);
   }
   return FCV.f;
 }
 /* what happens on a picked day, from the same forecast */
 function fcvDay(x) {
-  var bits = (x.ev || []).filter(function (e) { return e.type !== 'stmt' && (e.type === 'due' ? +cardDueAmt(e) : +e.amt); }).map(function (e) { var a = e.type === 'due' ? cardDueAmt(e) : e.amt; return esc(e.title.replace(' payment due', ' payment')) + ' ' + (e.type === 'inc' || e.type === 'pay' ? '+' : '−') + money(a); });
+  /* card payments in day.ev are copies with no date: use their stored amount; bills paid by card or already paid don't leave checking */
+  var amt = function (e) { return e.type === 'due' ? +(e.date ? cardDueAmt(e) : e.amt) || 0 : +e.amt || 0; };
+  var bits = (x.ev || []).filter(function (e) { return e.type !== 'stmt' && amt(e) && !(e.type === 'bill' && (billOnCard(e) || billPaidAhead(e))); })
+    .map(function (e) { return esc(e.title.replace(' payment due', ' payment')) + (e.type === 'bill' && billFromSave(e) ? ' (from savings)' : '') + ' ' + (e.type === 'inc' || e.type === 'pay' ? '+' : '−') + money(amt(e)); });
   return bits.length ? '<br><span class="muted">' + bits.join(' · ') + '</span>' : '';
 }
 function fcvHtml() {
@@ -2727,7 +2734,7 @@ function fcvDraw() {
   p.innerHTML = '<defs><clipPath id="fcvclip"><rect x="0" y="' + T + '" width="' + Wd + '" height="' + (H - T - B) + '"/></clipPath></defs><g class="grid">' + g + '</g>' + unc + mlines + '<g clip-path="url(#fcvclip)">' + zero + cush + '<path class="ln" d="' + path + '"/>' + lowDot + pk + '</g>' + xl;
   var y = sc.parentNode.querySelector('.fcv-y'); y.setAttribute('width', 42); y.setAttribute('height', H); y.setAttribute('viewBox', '0 0 42 ' + H); y.innerHTML = yl;
   var rd = document.getElementById('fcvread'), a = days[i0], b = days[i1], pd = FCV.pick != null ? days[FCV.pick] : null;
-  if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' assume the full balance until their statements are in, so this may run low.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Drag the chart any direction. Tap a day for what’s happening.</span>' : '') + (pd ? fcvDay(pd) : '') + ' <button class="linkbtn" data-act="fcvFit">Fit</button>';
+  if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' only cover what’s on your cards today. New card spending isn’t counted, so this runs high.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Drag the chart any direction. Tap a day for what’s happening.</span>' : '') + (pd ? fcvDay(pd) : '') + ' <button class="linkbtn" data-act="fcvFit">Fit</button>';
 }
 
 
@@ -3044,28 +3051,31 @@ ACT.songLyrRead = function () {
 var FCF = null;
 ACT.fcFull = function () {
   if (FCF) FCF.close();
-  var n = +localStorage.getItem('tally.fcrange') || 90, showSav = localStorage.getItem('tally.fcsav') === '1', pick = null, f = null;
+  var n = +localStorage.getItem('tally.fcrange') || 90, showSav = localStorage.getItem('tally.fcsav') === '1', pick = null, f = null, unc = null;
+  /* dates in another year than today get the year */
+  var yr = today().slice(0, 4), sd = function (d) { return shortDate(d) + (d.slice(0, 4) !== yr ? ', ' + d.slice(0, 4) : ''); };
   var el = document.createElement('div'); el.className = 'fcfull'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Checking forecast');
   var R = [[30, '1M'], [90, '3M'], [180, '6M'], [365, '1Y'], [730, '2Y']];
   el.innerHTML = '<div class="fcf-bar"><button class="ibtn" data-x="close" aria-label="Close">' + TP.svg('close', 2.2) + '</button><b>Checking forecast</b><span class="sp"></span><button class="ibtn" data-x="cal" aria-label="Calendar">' + TP.svg('calendar') + '</button></div>' +
-    '<div class="fcf-body"><div class="fcf-main"><div class="fcf-rg seg" role="tablist">' + R.map(function (r) { return '<button data-x="r" data-n="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div>' +
-    '<div class="fcf-st"><div><small>Lowest</small><b id="fcf_lo"></b><small id="fcf_lod"></small></div><div><small>Days below $0</small><b id="fcf_bz"></b><small id="fcf_bzs"></small></div><div><small>Ends at</small><b id="fcf_en"></b><small id="fcf_end"></small></div></div>' +
+    '<div class="fcf-body"><div class="fcf-main"><div class="fcf-rg seg" role="tablist" aria-label="Range">' + R.map(function (r) { return '<button role="tab" data-x="r" data-n="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="fcf-st"><div><small>Lowest</small><b id="fcf_lo"></b><small id="fcf_lod"></small></div><div><small>Days below $0</small><b id="fcf_bz"></b><small id="fcf_bzs"></small></div><div><small>Ends at</small><b id="fcf_en"></b><small id="fcf_end"></small></div></div><p class="small muted" id="fcf_unc" hidden></p>' +
     '<div class="fcf-tg"><span><i style="background:var(--tp-ink)"></i>Checking</span><label><input type="checkbox" id="fcf_sv"> <i style="background:var(--hi)"></i>Savings</label><span><i style="background:#F09595"></i>Card payments</span></div>' +
     '<svg class="fcf-ch" id="fcf_ch" aria-hidden="true"></svg><div class="fcf-rd small" id="fcf_rd" aria-live="polite">Tap or drag the chart to see a day.</div></div>' +
     '<div class="fcf-ls"><div class="tp-sect"><span>Day by day</span></div><div class="glass" id="fcf_ls"></div></div></div>';
   document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
   var $ = function (id) { return document.getElementById(id); }, sv = $('fcf_sv'); sv.checked = showSav;
   var ch = $('fcf_ch'), geo = null;
-  function calc() { f = forecast(n); }
+  function calc() { f = forecast(n); unc = fcUncFrom(f); }
   function stats() {
     var d = f.days, lo = d.reduce(function (a, b) { return b.chk < a.chk ? b : a; }), bz = d.filter(function (x) { return x.chk < 0; }), e = d[d.length - 1];
-    $('fcf_lo').textContent = money(lo.chk); $('fcf_lo').className = lo.chk < 0 ? 'neg' : ''; $('fcf_lod').textContent = shortDate(lo.d);
-    $('fcf_bz').textContent = bz.length; $('fcf_bzs').textContent = bz.length ? 'from ' + shortDate(bz[0].d) : 'stays positive';
-    $('fcf_en').textContent = money(e.chk); $('fcf_en').className = e.chk < 0 ? 'neg' : ''; $('fcf_end').textContent = shortDate(e.d);
+    $('fcf_lo').textContent = money(lo.chk); $('fcf_lo').className = lo.chk < 0 ? 'neg' : ''; $('fcf_lod').textContent = sd(lo.d);
+    $('fcf_bz').textContent = bz.length; $('fcf_bzs').textContent = bz.length ? 'from ' + sd(bz[0].d) : 'stays positive';
+    $('fcf_en').textContent = money(e.chk); $('fcf_en').className = e.chk < 0 ? 'neg' : ''; $('fcf_end').textContent = sd(e.d);
+    var un = $('fcf_unc'); un.hidden = !(unc && e.d > unc); if (!un.hidden) un.textContent = 'After ' + sd(unc) + ', card payments only cover what’s on your cards today. New card spending isn’t counted, so this runs high.';
     var byDay = {}; d.forEach(function (x) { byDay[x.d] = x; });
     var rows = f.steps.filter(function (s) { return s.amt || s.paid; }).map(function (s) {
       var x = byDay[s.d] || {}, a = +s.amt || 0;
-      return '<div class="fcf-rw"><span class="d">' + esc(shortDate(s.d)) + '</span><span class="t">' + esc(s.label) + (s.save ? ' <span class="muted">(savings)</span>' : '') + (s.paid ? ' <span class="muted">(paid ahead)</span>' : '') + '</span><span class="a"><span class="' + (a > 0 ? 'pos' : '') + '">' + (s.paid ? '–' : (a > 0 ? '+' : '') + money(a)) + '</span><br><span class="muted ' + (x.chk < 0 ? 'neg' : '') + '">' + money(x.chk) + '</span></span></div>';
+      return '<div class="fcf-rw"><span class="d">' + esc(sd(s.d)) + '</span><span class="t">' + esc(s.label) + (s.save ? ' <span class="muted">(savings)</span>' : '') + (s.paid ? ' <span class="muted">(paid ahead)</span>' : '') + '</span><span class="a"><span class="' + (a > 0 ? 'pos' : '') + '">' + (s.paid ? '–' : (a > 0 ? '+' : '') + money(a)) + '</span><br><span class="muted ' + (x.chk < 0 ? 'neg' : '') + '">' + money(x.chk) + '</span></span></div>';
     });
     $('fcf_ls').innerHTML = rows.length ? rows.join('') + '<p class="small muted" style="padding:8px 14px 12px;margin:0">Each row: the change, then checking at the end of that day.</p>' : '<div class="empty">Nothing scheduled in this range.</div>';
   }
@@ -3077,13 +3087,15 @@ ACT.fcFull = function () {
     var X = function (i) { return L + (W - L - Rr) * i / N; }, Y = function (v) { return T + (H - T - B) * (mx - v) / (mx - mn); };
     var step = Math.pow(10, Math.floor(Math.log10((mx - mn) / 3))); step *= (mx - mn) / step > 8 ? 5 : (mx - mn) / step > 4 ? 2 : 1;
     var h = '<rect x="' + L + '" y="' + Y(0) + '" width="' + (W - L - Rr) + '" height="' + Math.max(0, Y(mn) - Y(0)) + '" fill="#F09595" opacity=".09"/>';
+    var ui = unc ? d.map(function (x) { return x.d; }).indexOf(unc) : -1; /* from here card payments are guesses */
+    if (ui > 0) h += '<rect x="' + X(ui).toFixed(1) + '" y="' + T + '" width="' + (W - Rr - X(ui)).toFixed(1) + '" height="' + (H - T - B) + '" fill="var(--tp-ink2)" opacity=".12"/>';
     for (var g = Math.ceil(mn / step) * step; g <= mx; g += step) h += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + Y(g) + '" y2="' + Y(g) + '" class="' + (g === 0 ? 'z' : 'gl') + '"/><text x="' + (L - 6) + '" y="' + (Y(g) + 4) + '" text-anchor="end">' + (Math.abs(g) >= 1000 ? (g < 0 ? '−$' : '$') + Math.abs(g / 1000) + 'K' : money(g)) + '</text>';
     d.forEach(function (x, i) { if ((x.ev || []).some(function (e) { return e.type === 'due' && +(e.amt != null ? e.amt : cardDueAmt(e)); })) h += '<line x1="' + X(i) + '" x2="' + X(i) + '" y1="' + (H - B) + '" y2="' + (H - B - 7) + '" stroke="#F09595" stroke-width="2"/>'; });
     var pl = function (k) { return d.map(function (x, i) { return X(i).toFixed(1) + ',' + Y(x[k]).toFixed(1); }).join(' '); };
     if (show) h += '<polyline points="' + pl('sav') + '" fill="none" stroke="var(--hi)" stroke-width="2" stroke-linejoin="round"/>';
     h += '<polyline points="' + pl('chk') + '" fill="none" stroke="var(--tp-ink)" stroke-width="2.2" stroke-linejoin="round"/>';
     var lo = 0; d.forEach(function (x, i) { if (x.chk < d[lo].chk) lo = i; }); h += '<circle cx="' + X(lo) + '" cy="' + Y(d[lo].chk) + '" r="4.5" fill="#F09595" stroke="var(--g1)" stroke-width="2"/>';
-    [0, Math.round(N / 2), N].forEach(function (i) { h += '<text x="' + X(i) + '" y="' + (H - 5) + '" text-anchor="' + (i === 0 ? 'start' : i === N ? 'end' : 'middle') + '">' + (i === 0 ? 'Today' : esc(shortDate(d[i].d))) + '</text>'; });
+    [0, Math.round(N / 2), N].forEach(function (i) { h += '<text x="' + X(i) + '" y="' + (H - 5) + '" text-anchor="' + (i === 0 ? 'start' : i === N ? 'end' : 'middle') + '">' + (i === 0 ? 'Today' : esc(sd(d[i].d))) + '</text>'; });
     if (pick != null && d[pick]) h += '<line x1="' + X(pick) + '" x2="' + X(pick) + '" y1="' + T + '" y2="' + (H - B) + '" class="pk"/><circle cx="' + X(pick) + '" cy="' + Y(d[pick].chk) + '" r="4.5" fill="var(--tp-ink)"/>' + (show ? '<circle cx="' + X(pick) + '" cy="' + Y(d[pick].sav) + '" r="4" fill="var(--hi)"/>' : '');
     ch.innerHTML = h; geo = { L: L, W: W, R: Rr, N: N, sw: r.width };
   }

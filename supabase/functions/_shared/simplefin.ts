@@ -41,7 +41,10 @@ export async function pull(uid: string, force: boolean): Promise<any> {
       // deno-lint-ignore no-explicit-any
       hold: (a.holdings || []).filter((h: any) => h && h.symbol).slice(0, 60).map((h: any) => ({ sym: String(h.symbol).slice(0, 12), name: String(h.description || "").slice(0, 40) })),
       // deno-lint-ignore no-explicit-any
-      txns: (a.transactions || []).filter((t: any) => !t.pending).slice(-120).map((t: any) => ({
+      txns: (a.transactions || []).filter((t: any) => !t.pending)
+        // SimpleFIN doesn't promise oldest-first: sort so the newest 120 are the ones kept
+        .sort((p: any, q: any) => (+(p.transacted_at || p.posted) || 0) - (+(q.transacted_at || q.posted) || 0))
+        .slice(-120).map((t: any) => ({
         id: t.id, date: day(t.transacted_at || t.posted), amt: +t.amount, desc: String(t.description || "").slice(0, 70),
       })),
     })),

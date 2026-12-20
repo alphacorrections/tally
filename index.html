@@ -1326,6 +1326,7 @@ html.pill .fcf-bar{padding-top:12px}
 html.pill .fcf-bar{padding-right:calc(14px + var(--pill-w))}
 html.pillfold .fcf-main{padding-right:70px}
 html.pillfold .fcf-ch{margin-right:-70px;width:calc(100% + 70px)}
+#fcf_unc{margin:0 0 6px}
 
 </style>
 </head>
@@ -1336,7 +1337,7 @@ html.pillfold .fcf-ch{margin-right:-70px;width:calc(100% + 70px)}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.19.2';
+var APP_VERSION = '2026.12.20.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -1719,7 +1720,7 @@ var Sync = {
   start: function () {
     var self = this; if (!self.on()) { self.set('off'); return Promise.resolve(); }
     self.set('busy');
-    return self.pull().then(function (j) {
+    var p = self.pull().then(function (j) {
       if (CLOUD.on()) self.pulled = true; self.pullErr = '';
       var remote = j.state;
       if (!remote || !remote.updatedAt) { if (S.profile.name) return self.push(); self.set('ok'); return; }
@@ -1730,6 +1731,9 @@ var Sync = {
       self.blocked = true; self.set('bad', 'Two versions: pick one');
       if (window.askConflict) askConflict(remote);
     }).catch(function (e) { self.pullErr = e.message || 'Offline'; self.set('bad', e.message || 'Offline'); });
+    /* the pull in flight, so bank data waits for it (see BANK.refresh) */
+    self._pulling = p; p.then(function () { if (self._pulling === p) self._pulling = null; });
+    return p;
   },
   adopt: function (remote) {
     this.blocked = false;
@@ -2190,9 +2194,9 @@ function forecast(days) {
   }
   return { days: out, steps: steps, low: low, daily: r2(daily), dsrc: fd.src, ddays: fd.days, weekly: weekly, auto: auto, start0: start0 };
 }
-function runway(days) {
-  var f = forecast(days || 30);
-  return { pts: f.days.map(function (x) { return { d: x.d, y: x.chk }; }), days: f.days, start0: f.start0, low: f.low, steps: f.steps.filter(function (s) { return s.d <= addDays(today(), days || 30); }), daily: f.daily, dsrc: f.dsrc, ddays: f.ddays, floor: floorOf('spend') };
+function runway(days, f0) {
+  var n = days || 30, f = f0 || forecast(n), dd = f.days.slice(0, n + 1); /* a longer ready-made forecast is trimmed to the first n days */
+  return { pts: dd.map(function (x) { return { d: x.d, y: x.chk }; }), days: dd, start0: f.start0, low: f.low, steps: f.steps.filter(function (s) { return s.d <= addDays(today(), days || 30); }), daily: f.daily, dsrc: f.dsrc, ddays: f.ddays, floor: floorOf('spend') };
 }
 
 /* Tally v2 — pages, flows, actions, boot */
@@ -2653,15 +2657,16 @@ function setupCard() {
 }
 function runwayCard() {
   if (!lastSnap()) return '';
-  var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Checking forecast</span><span class="sp"></span><button data-act="fcFull" style="margin-right:14px">Full screen</button><button data-act="go" data-a="calendar">Calendar</button></div><div class="glass pad tp-rise" style="--i:3">';
+  var f90 = forecast(90), r = runway(30, f90), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Checking forecast</span><span class="sp"></span><button data-act="fcFull" style="margin-right:14px">Full screen</button><button data-act="go" data-a="calendar">Calendar</button></div><div class="glass pad tp-rise" style="--i:3">';
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest in the next 30 days: <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
   /* the headline only looks 30 days out; if it gets worse within 90 days, say when and why, so it matches the calendar */
   try {
-    var f90 = forecast(90), deep = null; f90.days.forEach(function (x, i) { if (i > 30 && x.chk < low.y - 100 && (!deep || x.chk < deep.chk)) deep = x; });
+    var deep = null; f90.days.forEach(function (x, i) { if (i > 30 && x.chk < low.y - 100 && (!deep || x.chk < deep.chk)) deep = x; });
     if (deep) {
       var drop = null; f90.days.forEach(function (x, i) { if (i < 1 || x.d > deep.d) return; var dd = x.chk - f90.days[i - 1].chk; if (i > 30 && (!drop || dd < drop.dd)) drop = { x: x, dd: dd }; });
-      var big = drop && (drop.x.ev || []).filter(function (e) { return e.type === 'due' || e.type === 'bill'; }).sort(function (p, q) { return (+q.amt || 0) - (+p.amt || 0); })[0];
-      h += '<div class="small" style="margin:0 0 6px">Later: <b>' + money(deep.chk) + '</b> on ' + esc(dowDate(deep.d)) + (big ? ', mostly the ' + esc(big.title.replace(' payment due', ' payment')) + ' of ' + money(big.amt) + ' on ' + esc(shortDate(drop.x.d)) + (big.type === 'due' && big.est ? ' (the full balance: that statement isn’t in yet, and the card has no set payment)' : '') : '') + '.</div>';
+      var big = drop && (drop.x.ev || []).filter(function (e) { return (e.type === 'due' || e.type === 'bill') && +e.amt > 0 && !(e.type === 'bill' && (billOnCard(e) || billFromSave(e) || billPaidAhead(e))); }).sort(function (p, q) { return (+q.amt || 0) - (+p.amt || 0); })[0];
+      if (big && +big.amt < -drop.dd / 2) big = null; /* only name it if it's most of that day's drop */
+      h += '<div class="small" style="margin:0 0 6px">Later: <b>' + money(deep.chk) + '</b> on ' + esc(dowDate(deep.d)) + (big ? ', mostly the ' + esc(big.title.replace(' payment due', ' payment')) + ' of ' + money(big.amt) + ' on ' + esc(shortDate(drop.x.d)) + (big.type === 'due' && big.est && !(byId(S.cards, big.card) || {}).fixedPay ? ' (the full balance: that statement isn’t in yet, and the card has no set payment)' : '') : '') + '.</div>';
     }
   } catch (e) {}
   var notIn = r2(spendCash() - billCash()); /* cash, Venmo, Cash App tracked by hand: real money, but bills don't come out of it */
@@ -4107,7 +4112,9 @@ var BANK = {
       self.busy = false;
       if (!j.ok) { self.err = j.error || 'Bank refresh failed'; return; }
       if (!j.connected) { self.err = CLOUD.on() ? 'Your bank isn’t connected to your account yet.' : 'Not connected in your Sheet script.'; return; }
-      self.data = j; lsSet(LS_BANK, j); self.apply();
+      self.data = j; lsSet(LS_BANK, j);
+      /* wait for the account pull first, so bank numbers never land on a copy that's about to be replaced */
+      return (Sync._pulling || Promise.resolve()).then(function () { if (Sync.blocked || (CLOUD.on() && !Sync.pulled)) return; self.apply(); });
     }).catch(function (e) { self.busy = false; self.err = e.message || 'Offline'; });
   },
   map: function () { return (S.profile.bank && S.profile.bank.map) || {}; },
@@ -4202,7 +4209,7 @@ function bankSettings() {
   if (berr.length) h += '<div class="tp-err">SimpleFIN: ' + esc(berr.join('; ')) + '</div>';
   if (d && d.accounts) h += '<label class="tp-label">Match each bank account to Tally</label>' + d.accounts.map(function (a) { var cur = mp[a.id] != null ? mp[a.id] : ''; return '<div class="bkrow"><span><b>' + esc(a.name) + '</b><span class="small muted">' + esc(a.conn) + ' · ' + money(a.bal, 1) + '</span></span><select class="tp-input" data-bkmap="' + esc(a.id) + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>'; }).join('') + '<button class="tp-btn tp-sm mt" data-act="bankMapSave">Save matches</button>';
   if (CLOUD.on()) h += '<div class="tp-row static" style="padding-left:0;padding-right:0"><span class="tp-t"><b>Older history</b><span>' + (b.histFrom ? 'Purchases go back to ' + shortDate(b.histFrom) + ' (' + parseD(b.histFrom).getFullYear() + '). That’s as far as your banks share.' : 'Bring in up to a year of past purchases, as far back as each bank shares. Run it once.') + '</span></span><button class="tp-btn tp-ghost tp-sm" data-act="bankHistory">' + (b.histFrom ? 'Run again' : 'Bring it in') + '</button></div>';
-  h += '<p class="small muted">Refreshes when you open Tally (every 6 hours at most) and when you check in. Purchases come into Spending with a category guess you can change. Card payments and transfers are skipped.</p><button class="tp-btn tp-ghost tp-sm" data-act="bankOff" data-label="Disconnect bank">Disconnect bank</button></div>';
+  h += '<p class="small muted">Checks your bank each time you open or come back to Tally, and when you check in. Banks usually send new transactions about once a day. Purchases come into Spending with a category guess you can change. Card payments and transfers are skipped.</p><button class="tp-btn tp-ghost tp-sm" data-act="bankOff" data-label="Disconnect bank">Disconnect bank</button></div>';
   return h;
 }
 function bankConnected(j) {
@@ -6892,22 +6899,29 @@ aiContext = function () {
    Same forecast() as everything else. The scale fits the stretch on screen. Past the first card payment Tally
    can't know yet (its statement hasn't closed), the chart is shaded: card payments aren't counted from there. */
 var FCV = { n: 120, max: 730, scroll: 0, key: '', f: null, unc: null, pick: null };
+/* the first day a card payment is a guess (its statement hasn't closed and the card has no set payment), or null */
+function fcUncFrom(f) {
+  var td = today(), unc = null;
+  f.days.forEach(function (x) { if (unc) return; x.ev.forEach(function (e) {
+    if (unc || e.type !== 'due') return; var c = byId(S.cards, e.card); if (!c || +c.fixedPay) return;
+    var cl = cardLastClose(c, addDays(x.d, -1)); if (!cl || cl >= td) unc = x.d;
+  }); });
+  return unc;
+}
 function fcvPx() { return window.innerWidth < 560 ? 10 : 12; }
 function fcvData() {
   var key = (S.updatedAt || '') + '|' + today() + '|' + FCV.n;
   if (FCV.key !== key) {
-    FCV.f = forecast(FCV.n); FCV.key = key; FCV.unc = null;
-    var td = today();
-    FCV.f.days.forEach(function (x) { if (FCV.unc) return; x.ev.forEach(function (e) {
-      if (FCV.unc || e.type !== 'due') return; var c = byId(S.cards, e.card); if (!c || +c.fixedPay) return;
-      var cl = cardLastClose(c, addDays(x.d, -1)); if (!cl || cl >= td) FCV.unc = x.d;
-    }); });
+    FCV.f = forecast(FCV.n); FCV.key = key; FCV.unc = fcUncFrom(FCV.f);
   }
   return FCV.f;
 }
 /* what happens on a picked day, from the same forecast */
 function fcvDay(x) {
-  var bits = (x.ev || []).filter(function (e) { return e.type !== 'stmt' && (e.type === 'due' ? +cardDueAmt(e) : +e.amt); }).map(function (e) { var a = e.type === 'due' ? cardDueAmt(e) : e.amt; return esc(e.title.replace(' payment due', ' payment')) + ' ' + (e.type === 'inc' || e.type === 'pay' ? '+' : '−') + money(a); });
+  /* card payments in day.ev are copies with no date: use their stored amount; bills paid by card or already paid don't leave checking */
+  var amt = function (e) { return e.type === 'due' ? +(e.date ? cardDueAmt(e) : e.amt) || 0 : +e.amt || 0; };
+  var bits = (x.ev || []).filter(function (e) { return e.type !== 'stmt' && amt(e) && !(e.type === 'bill' && (billOnCard(e) || billPaidAhead(e))); })
+    .map(function (e) { return esc(e.title.replace(' payment due', ' payment')) + (e.type === 'bill' && billFromSave(e) ? ' (from savings)' : '') + ' ' + (e.type === 'inc' || e.type === 'pay' ? '+' : '−') + money(amt(e)); });
   return bits.length ? '<br><span class="muted">' + bits.join(' · ') + '</span>' : '';
 }
 function fcvHtml() {
@@ -6983,7 +6997,7 @@ function fcvDraw() {
   p.innerHTML = '<defs><clipPath id="fcvclip"><rect x="0" y="' + T + '" width="' + Wd + '" height="' + (H - T - B) + '"/></clipPath></defs><g class="grid">' + g + '</g>' + unc + mlines + '<g clip-path="url(#fcvclip)">' + zero + cush + '<path class="ln" d="' + path + '"/>' + lowDot + pk + '</g>' + xl;
   var y = sc.parentNode.querySelector('.fcv-y'); y.setAttribute('width', 42); y.setAttribute('height', H); y.setAttribute('viewBox', '0 0 42 ' + H); y.innerHTML = yl;
   var rd = document.getElementById('fcvread'), a = days[i0], b = days[i1], pd = FCV.pick != null ? days[FCV.pick] : null;
-  if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' assume the full balance until their statements are in, so this may run low.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Drag the chart any direction. Tap a day for what’s happening.</span>' : '') + (pd ? fcvDay(pd) : '') + ' <button class="linkbtn" data-act="fcvFit">Fit</button>';
+  if (rd) rd.innerHTML = (pd ? '<b>' + esc(dowDate(pd.d)) + ':</b> ' + money(pd.chk) + ' · ' : '') + esc(shortDate(a.d)) + '–' + esc(shortDate(b.d)) + ': low <b>' + money(vl.chk) + '</b> on ' + esc(shortDate(vl.d)) + ', ends at ' + money(b.chk) + (FCV.unc && b.d > FCV.unc ? ' <span class="muted">· Card payments after ' + esc(shortDate(FCV.unc)) + ' only cover what’s on your cards today. New card spending isn’t counted, so this runs high.</span>' : '') + (i0 === 0 && !pd ? ' <span class="muted">· Drag the chart any direction. Tap a day for what’s happening.</span>' : '') + (pd ? fcvDay(pd) : '') + ' <button class="linkbtn" data-act="fcvFit">Fit</button>';
 }
 
 
@@ -7300,28 +7314,31 @@ ACT.songLyrRead = function () {
 var FCF = null;
 ACT.fcFull = function () {
   if (FCF) FCF.close();
-  var n = +localStorage.getItem('tally.fcrange') || 90, showSav = localStorage.getItem('tally.fcsav') === '1', pick = null, f = null;
+  var n = +localStorage.getItem('tally.fcrange') || 90, showSav = localStorage.getItem('tally.fcsav') === '1', pick = null, f = null, unc = null;
+  /* dates in another year than today get the year */
+  var yr = today().slice(0, 4), sd = function (d) { return shortDate(d) + (d.slice(0, 4) !== yr ? ', ' + d.slice(0, 4) : ''); };
   var el = document.createElement('div'); el.className = 'fcfull'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Checking forecast');
   var R = [[30, '1M'], [90, '3M'], [180, '6M'], [365, '1Y'], [730, '2Y']];
   el.innerHTML = '<div class="fcf-bar"><button class="ibtn" data-x="close" aria-label="Close">' + TP.svg('close', 2.2) + '</button><b>Checking forecast</b><span class="sp"></span><button class="ibtn" data-x="cal" aria-label="Calendar">' + TP.svg('calendar') + '</button></div>' +
-    '<div class="fcf-body"><div class="fcf-main"><div class="fcf-rg seg" role="tablist">' + R.map(function (r) { return '<button data-x="r" data-n="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div>' +
-    '<div class="fcf-st"><div><small>Lowest</small><b id="fcf_lo"></b><small id="fcf_lod"></small></div><div><small>Days below $0</small><b id="fcf_bz"></b><small id="fcf_bzs"></small></div><div><small>Ends at</small><b id="fcf_en"></b><small id="fcf_end"></small></div></div>' +
+    '<div class="fcf-body"><div class="fcf-main"><div class="fcf-rg seg" role="tablist" aria-label="Range">' + R.map(function (r) { return '<button role="tab" data-x="r" data-n="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="fcf-st"><div><small>Lowest</small><b id="fcf_lo"></b><small id="fcf_lod"></small></div><div><small>Days below $0</small><b id="fcf_bz"></b><small id="fcf_bzs"></small></div><div><small>Ends at</small><b id="fcf_en"></b><small id="fcf_end"></small></div></div><p class="small muted" id="fcf_unc" hidden></p>' +
     '<div class="fcf-tg"><span><i style="background:var(--tp-ink)"></i>Checking</span><label><input type="checkbox" id="fcf_sv"> <i style="background:var(--hi)"></i>Savings</label><span><i style="background:#F09595"></i>Card payments</span></div>' +
     '<svg class="fcf-ch" id="fcf_ch" aria-hidden="true"></svg><div class="fcf-rd small" id="fcf_rd" aria-live="polite">Tap or drag the chart to see a day.</div></div>' +
     '<div class="fcf-ls"><div class="tp-sect"><span>Day by day</span></div><div class="glass" id="fcf_ls"></div></div></div>';
   document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
   var $ = function (id) { return document.getElementById(id); }, sv = $('fcf_sv'); sv.checked = showSav;
   var ch = $('fcf_ch'), geo = null;
-  function calc() { f = forecast(n); }
+  function calc() { f = forecast(n); unc = fcUncFrom(f); }
   function stats() {
     var d = f.days, lo = d.reduce(function (a, b) { return b.chk < a.chk ? b : a; }), bz = d.filter(function (x) { return x.chk < 0; }), e = d[d.length - 1];
-    $('fcf_lo').textContent = money(lo.chk); $('fcf_lo').className = lo.chk < 0 ? 'neg' : ''; $('fcf_lod').textContent = shortDate(lo.d);
-    $('fcf_bz').textContent = bz.length; $('fcf_bzs').textContent = bz.length ? 'from ' + shortDate(bz[0].d) : 'stays positive';
-    $('fcf_en').textContent = money(e.chk); $('fcf_en').className = e.chk < 0 ? 'neg' : ''; $('fcf_end').textContent = shortDate(e.d);
+    $('fcf_lo').textContent = money(lo.chk); $('fcf_lo').className = lo.chk < 0 ? 'neg' : ''; $('fcf_lod').textContent = sd(lo.d);
+    $('fcf_bz').textContent = bz.length; $('fcf_bzs').textContent = bz.length ? 'from ' + sd(bz[0].d) : 'stays positive';
+    $('fcf_en').textContent = money(e.chk); $('fcf_en').className = e.chk < 0 ? 'neg' : ''; $('fcf_end').textContent = sd(e.d);
+    var un = $('fcf_unc'); un.hidden = !(unc && e.d > unc); if (!un.hidden) un.textContent = 'After ' + sd(unc) + ', card payments only cover what’s on your cards today. New card spending isn’t counted, so this runs high.';
     var byDay = {}; d.forEach(function (x) { byDay[x.d] = x; });
     var rows = f.steps.filter(function (s) { return s.amt || s.paid; }).map(function (s) {
       var x = byDay[s.d] || {}, a = +s.amt || 0;
-      return '<div class="fcf-rw"><span class="d">' + esc(shortDate(s.d)) + '</span><span class="t">' + esc(s.label) + (s.save ? ' <span class="muted">(savings)</span>' : '') + (s.paid ? ' <span class="muted">(paid ahead)</span>' : '') + '</span><span class="a"><span class="' + (a > 0 ? 'pos' : '') + '">' + (s.paid ? '–' : (a > 0 ? '+' : '') + money(a)) + '</span><br><span class="muted ' + (x.chk < 0 ? 'neg' : '') + '">' + money(x.chk) + '</span></span></div>';
+      return '<div class="fcf-rw"><span class="d">' + esc(sd(s.d)) + '</span><span class="t">' + esc(s.label) + (s.save ? ' <span class="muted">(savings)</span>' : '') + (s.paid ? ' <span class="muted">(paid ahead)</span>' : '') + '</span><span class="a"><span class="' + (a > 0 ? 'pos' : '') + '">' + (s.paid ? '–' : (a > 0 ? '+' : '') + money(a)) + '</span><br><span class="muted ' + (x.chk < 0 ? 'neg' : '') + '">' + money(x.chk) + '</span></span></div>';
     });
     $('fcf_ls').innerHTML = rows.length ? rows.join('') + '<p class="small muted" style="padding:8px 14px 12px;margin:0">Each row: the change, then checking at the end of that day.</p>' : '<div class="empty">Nothing scheduled in this range.</div>';
   }
@@ -7333,13 +7350,15 @@ ACT.fcFull = function () {
     var X = function (i) { return L + (W - L - Rr) * i / N; }, Y = function (v) { return T + (H - T - B) * (mx - v) / (mx - mn); };
     var step = Math.pow(10, Math.floor(Math.log10((mx - mn) / 3))); step *= (mx - mn) / step > 8 ? 5 : (mx - mn) / step > 4 ? 2 : 1;
     var h = '<rect x="' + L + '" y="' + Y(0) + '" width="' + (W - L - Rr) + '" height="' + Math.max(0, Y(mn) - Y(0)) + '" fill="#F09595" opacity=".09"/>';
+    var ui = unc ? d.map(function (x) { return x.d; }).indexOf(unc) : -1; /* from here card payments are guesses */
+    if (ui > 0) h += '<rect x="' + X(ui).toFixed(1) + '" y="' + T + '" width="' + (W - Rr - X(ui)).toFixed(1) + '" height="' + (H - T - B) + '" fill="var(--tp-ink2)" opacity=".12"/>';
     for (var g = Math.ceil(mn / step) * step; g <= mx; g += step) h += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + Y(g) + '" y2="' + Y(g) + '" class="' + (g === 0 ? 'z' : 'gl') + '"/><text x="' + (L - 6) + '" y="' + (Y(g) + 4) + '" text-anchor="end">' + (Math.abs(g) >= 1000 ? (g < 0 ? '−$' : '$') + Math.abs(g / 1000) + 'K' : money(g)) + '</text>';
     d.forEach(function (x, i) { if ((x.ev || []).some(function (e) { return e.type === 'due' && +(e.amt != null ? e.amt : cardDueAmt(e)); })) h += '<line x1="' + X(i) + '" x2="' + X(i) + '" y1="' + (H - B) + '" y2="' + (H - B - 7) + '" stroke="#F09595" stroke-width="2"/>'; });
     var pl = function (k) { return d.map(function (x, i) { return X(i).toFixed(1) + ',' + Y(x[k]).toFixed(1); }).join(' '); };
     if (show) h += '<polyline points="' + pl('sav') + '" fill="none" stroke="var(--hi)" stroke-width="2" stroke-linejoin="round"/>';
     h += '<polyline points="' + pl('chk') + '" fill="none" stroke="var(--tp-ink)" stroke-width="2.2" stroke-linejoin="round"/>';
     var lo = 0; d.forEach(function (x, i) { if (x.chk < d[lo].chk) lo = i; }); h += '<circle cx="' + X(lo) + '" cy="' + Y(d[lo].chk) + '" r="4.5" fill="#F09595" stroke="var(--g1)" stroke-width="2"/>';
-    [0, Math.round(N / 2), N].forEach(function (i) { h += '<text x="' + X(i) + '" y="' + (H - 5) + '" text-anchor="' + (i === 0 ? 'start' : i === N ? 'end' : 'middle') + '">' + (i === 0 ? 'Today' : esc(shortDate(d[i].d))) + '</text>'; });
+    [0, Math.round(N / 2), N].forEach(function (i) { h += '<text x="' + X(i) + '" y="' + (H - 5) + '" text-anchor="' + (i === 0 ? 'start' : i === N ? 'end' : 'middle') + '">' + (i === 0 ? 'Today' : esc(sd(d[i].d))) + '</text>'; });
     if (pick != null && d[pick]) h += '<line x1="' + X(pick) + '" x2="' + X(pick) + '" y1="' + T + '" y2="' + (H - B) + '" class="pk"/><circle cx="' + X(pick) + '" cy="' + Y(d[pick].chk) + '" r="4.5" fill="var(--tp-ink)"/>' + (show ? '<circle cx="' + X(pick) + '" cy="' + Y(d[pick].sav) + '" r="4" fill="var(--hi)"/>' : '');
     ch.innerHTML = h; geo = { L: L, W: W, R: Rr, N: N, sw: r.width };
   }

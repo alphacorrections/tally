@@ -538,7 +538,9 @@ var BANK = {
       self.busy = false;
       if (!j.ok) { self.err = j.error || 'Bank refresh failed'; return; }
       if (!j.connected) { self.err = CLOUD.on() ? 'Your bank isn’t connected to your account yet.' : 'Not connected in your Sheet script.'; return; }
-      self.data = j; lsSet(LS_BANK, j); self.apply();
+      self.data = j; lsSet(LS_BANK, j);
+      /* wait for the account pull first, so bank numbers never land on a copy that's about to be replaced */
+      return (Sync._pulling || Promise.resolve()).then(function () { if (Sync.blocked || (CLOUD.on() && !Sync.pulled)) return; self.apply(); });
     }).catch(function (e) { self.busy = false; self.err = e.message || 'Offline'; });
   },
   map: function () { return (S.profile.bank && S.profile.bank.map) || {}; },
@@ -633,7 +635,7 @@ function bankSettings() {
   if (berr.length) h += '<div class="tp-err">SimpleFIN: ' + esc(berr.join('; ')) + '</div>';
   if (d && d.accounts) h += '<label class="tp-label">Match each bank account to Tally</label>' + d.accounts.map(function (a) { var cur = mp[a.id] != null ? mp[a.id] : ''; return '<div class="bkrow"><span><b>' + esc(a.name) + '</b><span class="small muted">' + esc(a.conn) + ' · ' + money(a.bal, 1) + '</span></span><select class="tp-input" data-bkmap="' + esc(a.id) + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>'; }).join('') + '<button class="tp-btn tp-sm mt" data-act="bankMapSave">Save matches</button>';
   if (CLOUD.on()) h += '<div class="tp-row static" style="padding-left:0;padding-right:0"><span class="tp-t"><b>Older history</b><span>' + (b.histFrom ? 'Purchases go back to ' + shortDate(b.histFrom) + ' (' + parseD(b.histFrom).getFullYear() + '). That’s as far as your banks share.' : 'Bring in up to a year of past purchases, as far back as each bank shares. Run it once.') + '</span></span><button class="tp-btn tp-ghost tp-sm" data-act="bankHistory">' + (b.histFrom ? 'Run again' : 'Bring it in') + '</button></div>';
-  h += '<p class="small muted">Refreshes when you open Tally (every 6 hours at most) and when you check in. Purchases come into Spending with a category guess you can change. Card payments and transfers are skipped.</p><button class="tp-btn tp-ghost tp-sm" data-act="bankOff" data-label="Disconnect bank">Disconnect bank</button></div>';
+  h += '<p class="small muted">Checks your bank each time you open or come back to Tally, and when you check in. Banks usually send new transactions about once a day. Purchases come into Spending with a category guess you can change. Card payments and transfers are skipped.</p><button class="tp-btn tp-ghost tp-sm" data-act="bankOff" data-label="Disconnect bank">Disconnect bank</button></div>';
   return h;
 }
 function bankConnected(j) {

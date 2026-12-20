@@ -456,15 +456,16 @@ function setupCard() {
 }
 function runwayCard() {
   if (!lastSnap()) return '';
-  var r = runway(30), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Checking forecast</span><span class="sp"></span><button data-act="fcFull" style="margin-right:14px">Full screen</button><button data-act="go" data-a="calendar">Calendar</button></div><div class="glass pad tp-rise" style="--i:3">';
+  var f90 = forecast(90), r = runway(30, f90), low = r.low, fl = r.floor, below = low.y < fl, h = '<div class="tp-sect"><span>Checking forecast</span><span class="sp"></span><button data-act="fcFull" style="margin-right:14px">Full screen</button><button data-act="go" data-a="calendar">Calendar</button></div><div class="glass pad tp-rise" style="--i:3">';
   h += '<div style="font-size:14.5px;margin-bottom:6px">' + (below ? 'Dips to <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + (fl ? ', under your ' + money(fl) + ' cushion' : '') + '.' : 'Lowest in the next 30 days: <b>' + money(low.y) + '</b> on ' + dowDate(low.d) + '. You stay ' + (fl ? 'above your cushion' : 'positive') + '.') + '</div>';
   /* the headline only looks 30 days out; if it gets worse within 90 days, say when and why, so it matches the calendar */
   try {
-    var f90 = forecast(90), deep = null; f90.days.forEach(function (x, i) { if (i > 30 && x.chk < low.y - 100 && (!deep || x.chk < deep.chk)) deep = x; });
+    var deep = null; f90.days.forEach(function (x, i) { if (i > 30 && x.chk < low.y - 100 && (!deep || x.chk < deep.chk)) deep = x; });
     if (deep) {
       var drop = null; f90.days.forEach(function (x, i) { if (i < 1 || x.d > deep.d) return; var dd = x.chk - f90.days[i - 1].chk; if (i > 30 && (!drop || dd < drop.dd)) drop = { x: x, dd: dd }; });
-      var big = drop && (drop.x.ev || []).filter(function (e) { return e.type === 'due' || e.type === 'bill'; }).sort(function (p, q) { return (+q.amt || 0) - (+p.amt || 0); })[0];
-      h += '<div class="small" style="margin:0 0 6px">Later: <b>' + money(deep.chk) + '</b> on ' + esc(dowDate(deep.d)) + (big ? ', mostly the ' + esc(big.title.replace(' payment due', ' payment')) + ' of ' + money(big.amt) + ' on ' + esc(shortDate(drop.x.d)) + (big.type === 'due' && big.est ? ' (the full balance: that statement isn’t in yet, and the card has no set payment)' : '') : '') + '.</div>';
+      var big = drop && (drop.x.ev || []).filter(function (e) { return (e.type === 'due' || e.type === 'bill') && +e.amt > 0 && !(e.type === 'bill' && (billOnCard(e) || billFromSave(e) || billPaidAhead(e))); }).sort(function (p, q) { return (+q.amt || 0) - (+p.amt || 0); })[0];
+      if (big && +big.amt < -drop.dd / 2) big = null; /* only name it if it's most of that day's drop */
+      h += '<div class="small" style="margin:0 0 6px">Later: <b>' + money(deep.chk) + '</b> on ' + esc(dowDate(deep.d)) + (big ? ', mostly the ' + esc(big.title.replace(' payment due', ' payment')) + ' of ' + money(big.amt) + ' on ' + esc(shortDate(drop.x.d)) + (big.type === 'due' && big.est && !(byId(S.cards, big.card) || {}).fixedPay ? ' (the full balance: that statement isn’t in yet, and the card has no set payment)' : '') : '') + '.</div>';
     }
   } catch (e) {}
   var notIn = r2(spendCash() - billCash()); /* cash, Venmo, Cash App tracked by hand: real money, but bills don't come out of it */

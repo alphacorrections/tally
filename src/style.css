@@ -1306,3 +1306,4 @@ html.pill .fcf-bar{padding-top:12px}
 html.pill .fcf-bar{padding-right:calc(14px + var(--pill-w))}
 html.pillfold .fcf-main{padding-right:70px}
 html.pillfold .fcf-ch{margin-right:-70px;width:calc(100% + 70px)}
+#fcf_unc{margin:0 0 6px}

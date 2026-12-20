@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.19.2';
+var APP_VERSION = '2026.12.20.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -383,7 +383,7 @@ var Sync = {
   start: function () {
     var self = this; if (!self.on()) { self.set('off'); return Promise.resolve(); }
     self.set('busy');
-    return self.pull().then(function (j) {
+    var p = self.pull().then(function (j) {
       if (CLOUD.on()) self.pulled = true; self.pullErr = '';
       var remote = j.state;
       if (!remote || !remote.updatedAt) { if (S.profile.name) return self.push(); self.set('ok'); return; }
@@ -394,6 +394,9 @@ var Sync = {
       self.blocked = true; self.set('bad', 'Two versions: pick one');
       if (window.askConflict) askConflict(remote);
     }).catch(function (e) { self.pullErr = e.message || 'Offline'; self.set('bad', e.message || 'Offline'); });
+    /* the pull in flight, so bank data waits for it (see BANK.refresh) */
+    self._pulling = p; p.then(function () { if (self._pulling === p) self._pulling = null; });
+    return p;
   },
   adopt: function (remote) {
     this.blocked = false;
@@ -854,7 +857,7 @@ function forecast(days) {
   }
   return { days: out, steps: steps, low: low, daily: r2(daily), dsrc: fd.src, ddays: fd.days, weekly: weekly, auto: auto, start0: start0 };
 }
-function runway(days) {
-  var f = forecast(days || 30);
-  return { pts: f.days.map(function (x) { return { d: x.d, y: x.chk }; }), days: f.days, start0: f.start0, low: f.low, steps: f.steps.filter(function (s) { return s.d <= addDays(today(), days || 30); }), daily: f.daily, dsrc: f.dsrc, ddays: f.ddays, floor: floorOf('spend') };
+function runway(days, f0) {
+  var n = days || 30, f = f0 || forecast(n), dd = f.days.slice(0, n + 1); /* a longer ready-made forecast is trimmed to the first n days */
+  return { pts: dd.map(function (x) { return { d: x.d, y: x.chk }; }), days: dd, start0: f.start0, low: f.low, steps: f.steps.filter(function (s) { return s.d <= addDays(today(), days || 30); }), daily: f.daily, dsrc: f.dsrc, ddays: f.ddays, floor: floorOf('spend') };
 }
