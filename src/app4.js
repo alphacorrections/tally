@@ -3051,27 +3051,42 @@ ACT.songLyrRead = function () {
 var FCF = null;
 ACT.fcFull = function () {
   if (FCF) FCF.close();
-  var n = +localStorage.getItem('tally.fcrange') || 90, showSav = localStorage.getItem('tally.fcsav') === '1', pick = null, f = null, unc = null;
+  var n = +localStorage.getItem('tally.fcrange') || 90, showSav = localStorage.getItem('tally.fcsav') === '1', pick = null, f = null, unc = null, f0 = null;
+  var cm = localStorage.getItem('tally.fccard'), mult = cm == null ? 0 : +cm || 0; /* new card spending: 0 none, 1 usual, 0.85 a bit less */
   /* dates in another year than today get the year */
   var yr = today().slice(0, 4), sd = function (d) { return shortDate(d) + (d.slice(0, 4) !== yr ? ', ' + d.slice(0, 4) : ''); };
   var el = document.createElement('div'); el.className = 'fcfull'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Checking forecast');
   var R = [[30, '1M'], [90, '3M'], [180, '6M'], [365, '1Y'], [730, '2Y']];
   el.innerHTML = '<div class="fcf-bar"><button class="ibtn" data-x="close" aria-label="Close">' + TP.svg('close', 2.2) + '</button><b>Checking forecast</b><span class="sp"></span><button class="ibtn" data-x="cal" aria-label="Calendar">' + TP.svg('calendar') + '</button></div>' +
     '<div class="fcf-body"><div class="fcf-main"><div class="fcf-rg seg" role="tablist" aria-label="Range">' + R.map(function (r) { return '<button role="tab" data-x="r" data-n="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="fcf-cm"><span class="small muted">New card spending</span><div class="seg" role="tablist" aria-label="New card spending">' + [[0, 'None'], [1, 'Usual'], [0.85, '15% less']].map(function (o) { return '<button role="tab" data-x="m" data-m="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
     '<div class="fcf-st"><div><small>Lowest</small><b id="fcf_lo"></b><small id="fcf_lod"></small></div><div><small>Days below $0</small><b id="fcf_bz"></b><small id="fcf_bzs"></small></div><div><small>Ends at</small><b id="fcf_en"></b><small id="fcf_end"></small></div></div><p class="small muted" id="fcf_unc" hidden></p>' +
-    '<div class="fcf-tg"><span><i style="background:var(--tp-ink)"></i>Checking</span><label><input type="checkbox" id="fcf_sv"> <i style="background:var(--hi)"></i>Savings</label><span><i style="background:#F09595"></i>Card payments</span></div>' +
+    '<div class="fcf-tg"><span><i style="background:var(--tp-ink)"></i>Checking</span><label><input type="checkbox" id="fcf_sv"> <i style="background:var(--hi)"></i>Savings</label><span><i style="background:#F09595"></i>Card payments</span><span id="fcf_l0" hidden><i class="dash"></i>With no new card spending</span></div>' +
     '<svg class="fcf-ch" id="fcf_ch" aria-hidden="true"></svg><div class="fcf-rd small" id="fcf_rd" aria-live="polite">Tap or drag the chart to see a day.</div></div>' +
     '<div class="fcf-ls"><div class="tp-sect"><span>Day by day</span></div><div class="glass" id="fcf_ls"></div></div></div>';
   document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
   var $ = function (id) { return document.getElementById(id); }, sv = $('fcf_sv'); sv.checked = showSav;
   var ch = $('fcf_ch'), geo = null;
-  function calc() { f = forecast(n); unc = fcUncFrom(f); }
+  function calc() {
+    f0 = forecast(n);
+    if (mult) { FCL = { m: mult, r: {} }; try { f = forecast(n); } finally { FCL = null; } unc = null; }
+    else { f = f0; f0 = null; unc = fcUncFrom(f); }
+  }
   function stats() {
     var d = f.days, lo = d.reduce(function (a, b) { return b.chk < a.chk ? b : a; }), bz = d.filter(function (x) { return x.chk < 0; }), e = d[d.length - 1];
     $('fcf_lo').textContent = money(lo.chk); $('fcf_lo').className = lo.chk < 0 ? 'neg' : ''; $('fcf_lod').textContent = sd(lo.d);
     $('fcf_bz').textContent = bz.length; $('fcf_bzs').textContent = bz.length ? 'from ' + sd(bz[0].d) : 'stays positive';
     $('fcf_en').textContent = money(e.chk); $('fcf_en').className = e.chk < 0 ? 'neg' : ''; $('fcf_end').textContent = sd(e.d);
-    var un = $('fcf_unc'); un.hidden = !(unc && e.d > unc); if (!un.hidden) un.textContent = 'After ' + sd(unc) + ', card payments only cover what’s on your cards today. New card spending isn’t counted, so this runs high.';
+    var un = $('fcf_unc'); un.hidden = !(unc && e.d > unc); if (!un.hidden) un.textContent = 'After ' + sd(unc) + ', card payments only cover what’s on your cards today. New card spending isn’t counted, so this runs high. Try “Usual” above.';
+    if (mult) {
+      var tot = 0; S.cards.forEach(function (c) { if (!c.off) tot += cardMonthlySpend(c); }); tot = r2(tot * mult);
+      var e0 = f0.days[f0.days.length - 1].chk;
+      un.hidden = false; un.textContent = 'Card payments include ' + (mult === 1 ? 'your usual' : '15% less than your usual') + ' new card spending, about ' + money(tot) + ' a month across your cards (from the last 90 days of purchases). ' + (e0 !== e.chk ? 'That’s ' + money(Math.abs(r2(e0 - e.chk))) + ' less in checking by ' + sd(e.d) + ' than with no new card spending.' : '');
+      /* a set payment smaller than the spending means the card's balance keeps growing instead of checking paying it */
+      var grow = S.cards.filter(function (c) { return !c.off && +c.fixedPay > 0 && cardMonthlySpend(c) * mult > +c.fixedPay + 1; }).map(function (c) { return c.name + ' (about ' + money(cardMonthlySpend(c) * mult) + ' a month vs your ' + money(+c.fixedPay) + ' payment)'; });
+      if (grow.length) un.textContent += ' ' + (grow.length > 1 ? 'These cards’ balances keep growing' : 'This card’s balance keeps growing') + ', because the set payment is less than the spending: ' + grow.join(', ') + '.';
+    }
+    $('fcf_l0').hidden = !mult;
     var byDay = {}; d.forEach(function (x) { byDay[x.d] = x; });
     var rows = f.steps.filter(function (s) { return s.amt || s.paid; }).map(function (s) {
       var x = byDay[s.d] || {}, a = +s.amt || 0;
@@ -3082,7 +3097,7 @@ ACT.fcFull = function () {
   function draw() {
     var r = ch.getBoundingClientRect(), W = Math.max(240, r.width), H = Math.max(160, r.height); ch.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     var L = 44, Rr = 8, T = 10, B = 22, d = f.days, N = d.length - 1, show = sv.checked;
-    var ys = d.map(function (x) { return x.chk; }); if (show) ys = ys.concat(d.map(function (x) { return x.sav; }));
+    var ys = d.map(function (x) { return x.chk; }); if (show) ys = ys.concat(d.map(function (x) { return x.sav; })); if (f0) ys = ys.concat(f0.days.map(function (x) { return x.chk; }));
     var mx = Math.max.apply(null, ys.concat([0])), mn = Math.min.apply(null, ys.concat([0])), pd = (mx - mn) * 0.08 || 100; mx += pd; mn -= pd;
     var X = function (i) { return L + (W - L - Rr) * i / N; }, Y = function (v) { return T + (H - T - B) * (mx - v) / (mx - mn); };
     var step = Math.pow(10, Math.floor(Math.log10((mx - mn) / 3))); step *= (mx - mn) / step > 8 ? 5 : (mx - mn) / step > 4 ? 2 : 1;
@@ -3093,6 +3108,7 @@ ACT.fcFull = function () {
     d.forEach(function (x, i) { if ((x.ev || []).some(function (e) { return e.type === 'due' && +(e.amt != null ? e.amt : cardDueAmt(e)); })) h += '<line x1="' + X(i) + '" x2="' + X(i) + '" y1="' + (H - B) + '" y2="' + (H - B - 7) + '" stroke="#F09595" stroke-width="2"/>'; });
     var pl = function (k) { return d.map(function (x, i) { return X(i).toFixed(1) + ',' + Y(x[k]).toFixed(1); }).join(' '); };
     if (show) h += '<polyline points="' + pl('sav') + '" fill="none" stroke="var(--hi)" stroke-width="2" stroke-linejoin="round"/>';
+    if (f0) h += '<polyline points="' + f0.days.map(function (x, i) { return X(i).toFixed(1) + ',' + Y(x.chk).toFixed(1); }).join(' ') + '" fill="none" stroke="var(--tp-ink2)" stroke-width="1.5" stroke-dasharray="4 4" opacity=".8"/>';
     h += '<polyline points="' + pl('chk') + '" fill="none" stroke="var(--tp-ink)" stroke-width="2.2" stroke-linejoin="round"/>';
     var lo = 0; d.forEach(function (x, i) { if (x.chk < d[lo].chk) lo = i; }); h += '<circle cx="' + X(lo) + '" cy="' + Y(d[lo].chk) + '" r="4.5" fill="#F09595" stroke="var(--g1)" stroke-width="2"/>';
     [0, Math.round(N / 2), N].forEach(function (i) { h += '<text x="' + X(i) + '" y="' + (H - 5) + '" text-anchor="' + (i === 0 ? 'start' : i === N ? 'end' : 'middle') + '">' + (i === 0 ? 'Today' : esc(sd(d[i].d))) + '</text>'; });
@@ -3105,9 +3121,11 @@ ACT.fcFull = function () {
   }
   function at(e) { if (!geo) return; var r = ch.getBoundingClientRect(), px = (e.clientX - r.left) * geo.W / r.width; pick = Math.max(0, Math.min(geo.N, Math.round((px - geo.L) / (geo.W - geo.L - geo.R) * geo.N))); draw(); read(); }
   function all() { calc(); stats(); pick = null; draw(); $('fcf_rd').textContent = 'Tap or drag the chart to see a day.';
-    [].forEach.call(el.querySelectorAll('.fcf-rg button'), function (b) { var on = +b.getAttribute('data-n') === n; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); }
+    [].forEach.call(el.querySelectorAll('.fcf-rg button'), function (b) { var on = +b.getAttribute('data-n') === n; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    [].forEach.call(el.querySelectorAll('.fcf-cm button'), function (b) { var on = +b.getAttribute('data-m') === mult; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); }
   el.addEventListener('click', function (e) { var b = e.target.closest('[data-x]'); if (!b) return; var x = b.getAttribute('data-x');
-    if (x === 'close') FCF.close(); else if (x === 'cal') { FCF.close(); ACT.go({ a: 'calendar' }); } else if (x === 'r') { n = +b.getAttribute('data-n'); localStorage.setItem('tally.fcrange', n); all(); } });
+    if (x === 'close') FCF.close(); else if (x === 'cal') { FCF.close(); ACT.go({ a: 'calendar' }); } else if (x === 'r') { n = +b.getAttribute('data-n'); localStorage.setItem('tally.fcrange', n); all(); }
+    else if (x === 'm') { mult = +b.getAttribute('data-m'); localStorage.setItem('tally.fccard', mult); all(); } });
   sv.addEventListener('change', function () { localStorage.setItem('tally.fcsav', sv.checked ? '1' : '0'); draw(); if (pick != null) read(); });
   var drag = false; ch.addEventListener('pointerdown', function (e) { drag = true; try { ch.setPointerCapture(e.pointerId); } catch (x) {} at(e); });
   ch.addEventListener('pointermove', function (e) { if (drag) at(e); }); ch.addEventListener('pointerup', function () { drag = false; }); ch.addEventListener('pointercancel', function () { drag = false; });

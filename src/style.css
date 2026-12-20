@@ -1307,3 +1307,6 @@ html.pill .fcf-bar{padding-right:calc(14px + var(--pill-w))}
 html.pillfold .fcf-main{padding-right:70px}
 html.pillfold .fcf-ch{margin-right:-70px;width:calc(100% + 70px)}
 #fcf_unc{margin:0 0 6px}
+.fcf-cm{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.fcf-cm .seg{flex:1;display:flex}.fcf-cm .seg button{flex:1;min-height:44px}
+.fcf-tg i.dash{background:none;border-top:2px dashed var(--tp-ink2);height:0}
