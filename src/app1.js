@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.20.4';
+var APP_VERSION = '2026.12.20.5';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -698,14 +698,26 @@ function cardSpendWindow() {
 /* a card's usual new spending a month; cat (optional) scales each category, e.g. { 'Eating out': 0.5 } */
 function cardMonthlySpend(c, cat) {
   var w = cardSpendWindow(); if (w.n < 20) return 0; /* too little history to learn from */
-  var t = 0; chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other', fx = cat && cat[k] != null ? +cat[k] : 1; t += (+x.amt || 0) * fx; });
+  var td = today(), bl = [0, 0, 0], t = 0;
+  chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other', fx = cat && cat[k] != null ? +cat[k] : 1, a = (+x.amt || 0) * fx; t += a; bl[Math.min(2, Math.floor(daysBetween(x.date, td) / 30))] += a; });
+  /* with three full months, a typical month is the middle one, so one big month (holidays, a trip) doesn't set the pace */
+  if (w.n >= 85) { bl.sort(function (p, q) { return p - q; }); return r2(Math.max(0, bl[1]) * 30.4 / 30); }
   return r2(Math.max(0, t) * 30.4 / w.n);
+}
+/* total of each 30-day stretch across your cards, newest first (for showing where "usual" comes from) */
+function cardSpendBlocks() {
+  var td = today(), bl = [0, 0, 0], w = cardSpendWindow();
+  S.cards.forEach(function (c) { if (c.off) return; chargesSince(c, w.from).forEach(function (x) { bl[Math.min(2, Math.floor(daysBetween(x.date, td) / 30))] += +x.amt || 0; }); });
+  return w.n >= 85 ? bl.map(r2) : null;
 }
 /* usual monthly card spending by category, across your cards */
 function cardSpendByCat() {
   var w = cardSpendWindow(), out = {}; if (w.n < 20) return out;
   S.cards.forEach(function (c) { if (c.off) return; chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other'; out[k] = (out[k] || 0) + (+x.amt || 0); }); });
-  Object.keys(out).forEach(function (k) { out[k] = r2(Math.max(0, out[k]) * 30.4 / w.n); });
+  /* scale the categories so they add up to the typical month used for the forecast */
+  var mean = 0, typ = 0; Object.keys(out).forEach(function (k) { out[k] = Math.max(0, out[k]) * 30.4 / w.n; mean += out[k]; });
+  S.cards.forEach(function (c) { if (!c.off) typ += cardMonthlySpend(c); });
+  var fx = mean > 0 ? typ / mean : 1; Object.keys(out).forEach(function (k) { out[k] = r2(out[k] * fx); });
   return out;
 }
 function cardDueInfo(e) {

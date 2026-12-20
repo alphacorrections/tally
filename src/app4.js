@@ -3068,7 +3068,7 @@ ACT.fcFull = function () {
     '<div class="fcf-side"><div class="fcf-cm"><span class="small muted">New card spending</span><div class="seg" role="tablist" aria-label="New card spending">' + [['none', 'None'], ['usual', 'Usual'], ['custom', 'Plan it']].map(function (o) { return '<button role="tab" data-x="m" data-m="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
     '<div class="fcf-plan" id="fcf_plan"></div><div class="fcf-lim small" id="fcf_lim" hidden></div>' +
     '<div class="fcf-st"><div><small>Lowest</small><b id="fcf_lo"></b><small id="fcf_lod"></small></div><div><small>Days below $0</small><b id="fcf_bz"></b><small id="fcf_bzs"></small></div><div><small>At the end</small><b id="fcf_en"></b><small id="fcf_end"></small></div></div>' +
-    '<p class="small muted" id="fcf_unc" hidden></p><div class="fcf-rd small" id="fcf_rd" aria-live="polite">Tap the chart to see a day.</div></div>' +
+    '<div class="fcf-mo small" id="fcf_mo" hidden></div><p class="small muted" id="fcf_unc" hidden></p><div class="fcf-rd small" id="fcf_rd" aria-live="polite">Tap the chart to see a day.</div></div>' +
     '<div class="fcf-ls"><div class="tp-sect"><span>Day by day</span><span class="sp"></span><span class="small muted" id="fcf_lsn"></span></div><div class="glass" id="fcf_ls"></div></div></div>';
   document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
   var $ = function (id) { return document.getElementById(id); }, sv = $('fcf_sv'), sc = $('fcf_sc'), ch = $('fcf_ch'), ya = $('fcf_y'); sv.checked = showSav;
@@ -3121,6 +3121,7 @@ ACT.fcFull = function () {
       if (grow.length) un.textContent += ' ' + (grow.length > 1 ? 'These cards’ balances keep growing' : 'This card’s balance keeps growing') + ', because the set payment is less than the spending: ' + grow.join(', ') + '.';
     }
     $('fcf_l0').hidden = !mult;
+    month();
     var from = d[0].d, to = e.d, byDay = {}; f.days.forEach(function (x) { byDay[x.d] = x; });
     var rows = f.steps.filter(function (s) { return (s.amt || s.paid) && s.d >= from && s.d <= to; }).map(function (s) {
       var x = byDay[s.d] || {}, v = +s.amt || 0;
@@ -3128,6 +3129,24 @@ ACT.fcFull = function () {
     });
     $('fcf_lsn').textContent = sd(from) + ' – ' + sd(to);
     $('fcf_ls').innerHTML = rows.length ? rows.join('') + '<p class="small muted" style="padding:8px 14px 12px;margin:0">Each row: the change, then checking at the end of that day. Scroll the chart to see other weeks.</p>' : '<div class="empty">Nothing scheduled in this stretch.</div>';
+  }
+  /* a typical month over the next year: what comes in, what goes out, and the gap; makes a runaway line explainable */
+  function month() {
+    var box = $('fcf_mo'); if (!mult) { box.hidden = true; return; }
+    var td = today(), end = addDays(td, 365), inc = 0, out = 0, pay = 0;
+    f.steps.forEach(function (s) { if (s.d > end || s.paid || s.save) return; var v = +s.amt || 0; if (v > 0) inc += v; else if (/ payment$/.test(s.label) || / payment due$/.test(s.label)) pay -= v; else out -= v; });
+    inc /= 12; out /= 12; pay /= 12;
+    var day = (fcDaily().daily || 0) * 30.4, spend = 0; S.cards.forEach(function (c) { if (!c.off) spend += cardMonthlySpend(c, catF); }); spend *= mult;
+    var gap = inc - out - day - pay, grow = Math.max(0, spend - pay), bl = cardSpendBlocks();
+    var runs = null; for (var i = 0; i < f.days.length; i++) if (f.days[i].chk < 0) { runs = f.days[i].d; break; }
+    var row = function (l, v, cls) { return '<div class="r"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>'; };
+    box.hidden = false;
+    box.innerHTML = '<div class="h">A typical month, next 12 months</div>' + row('Comes into checking', '+' + money(r2(inc))) + row('Bills and other from checking', '−' + money(r2(out))) +
+      (day ? row('Everyday checking spending', '−' + money(r2(day))) : '') + row('Card payments', '−' + money(r2(pay))) +
+      row(gap >= 0 ? 'Left over' : 'Short each month', (gap >= 0 ? '+' : '−') + money(Math.abs(r2(gap))), gap >= 0 ? 'pos' : 'neg') +
+      (grow > 25 ? '<p>New card spending is about ' + money(r2(spend)) + ' a month but your set payments cover ' + money(r2(pay)) + ', so card balances also grow about ' + money(r2(grow)) + ' a month.</p>' : '') +
+      (runs ? '<p><b>At this pace checking runs out on ' + esc(sd(runs)) + '.</b> Past that the line just keeps adding up the same gap, which couldn’t really happen: you’d have to spend less, earn more or use savings. “Plan it” shows how much less.</p>' : '') +
+      (bl && P.mode === 'usual' ? '<p class="muted">Your cards, by 30 days: ' + money(bl[0]) + ' (latest), ' + money(bl[1]) + ', ' + money(bl[2]) + '. “Usual” uses the middle one, so one big month doesn’t set the pace.</p>' : '');
   }
   function read() {
     var x = f.days[pick]; if (!x) return;

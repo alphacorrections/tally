@@ -1343,6 +1343,8 @@ html.pillfold .fcf-chart{padding-right:70px}
 .fcf-cat .n{font-size:14px}.fcf-cat .v{font-size:13px;color:var(--tp-ink2);text-align:right}
 .fcf-cat .seg{grid-column:1/-1;display:flex}.fcf-cat .seg button{flex:1;min-height:40px;font-size:13px}
 .fcf-lim{background:var(--tp-card2);border-radius:14px;padding:10px 12px;margin:0 0 10px;line-height:1.45}
+.fcf-mo{background:var(--tp-card2);border-radius:14px;padding:10px 12px;margin:0 0 10px;line-height:1.45}
+.fcf-mo .h{font-weight:700;margin-bottom:4px}.fcf-mo .r{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.fcf-mo p{margin:8px 0 0}
 
 </style>
 </head>
@@ -1353,7 +1355,7 @@ html.pillfold .fcf-chart{padding-right:70px}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.20.4';
+var APP_VERSION = '2026.12.20.5';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -2051,14 +2053,26 @@ function cardSpendWindow() {
 /* a card's usual new spending a month; cat (optional) scales each category, e.g. { 'Eating out': 0.5 } */
 function cardMonthlySpend(c, cat) {
   var w = cardSpendWindow(); if (w.n < 20) return 0; /* too little history to learn from */
-  var t = 0; chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other', fx = cat && cat[k] != null ? +cat[k] : 1; t += (+x.amt || 0) * fx; });
+  var td = today(), bl = [0, 0, 0], t = 0;
+  chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other', fx = cat && cat[k] != null ? +cat[k] : 1, a = (+x.amt || 0) * fx; t += a; bl[Math.min(2, Math.floor(daysBetween(x.date, td) / 30))] += a; });
+  /* with three full months, a typical month is the middle one, so one big month (holidays, a trip) doesn't set the pace */
+  if (w.n >= 85) { bl.sort(function (p, q) { return p - q; }); return r2(Math.max(0, bl[1]) * 30.4 / 30); }
   return r2(Math.max(0, t) * 30.4 / w.n);
+}
+/* total of each 30-day stretch across your cards, newest first (for showing where "usual" comes from) */
+function cardSpendBlocks() {
+  var td = today(), bl = [0, 0, 0], w = cardSpendWindow();
+  S.cards.forEach(function (c) { if (c.off) return; chargesSince(c, w.from).forEach(function (x) { bl[Math.min(2, Math.floor(daysBetween(x.date, td) / 30))] += +x.amt || 0; }); });
+  return w.n >= 85 ? bl.map(r2) : null;
 }
 /* usual monthly card spending by category, across your cards */
 function cardSpendByCat() {
   var w = cardSpendWindow(), out = {}; if (w.n < 20) return out;
   S.cards.forEach(function (c) { if (c.off) return; chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other'; out[k] = (out[k] || 0) + (+x.amt || 0); }); });
-  Object.keys(out).forEach(function (k) { out[k] = r2(Math.max(0, out[k]) * 30.4 / w.n); });
+  /* scale the categories so they add up to the typical month used for the forecast */
+  var mean = 0, typ = 0; Object.keys(out).forEach(function (k) { out[k] = Math.max(0, out[k]) * 30.4 / w.n; mean += out[k]; });
+  S.cards.forEach(function (c) { if (!c.off) typ += cardMonthlySpend(c); });
+  var fx = mean > 0 ? typ / mean : 1; Object.keys(out).forEach(function (k) { out[k] = r2(out[k] * fx); });
   return out;
 }
 function cardDueInfo(e) {
@@ -7369,7 +7383,7 @@ ACT.fcFull = function () {
     '<div class="fcf-side"><div class="fcf-cm"><span class="small muted">New card spending</span><div class="seg" role="tablist" aria-label="New card spending">' + [['none', 'None'], ['usual', 'Usual'], ['custom', 'Plan it']].map(function (o) { return '<button role="tab" data-x="m" data-m="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
     '<div class="fcf-plan" id="fcf_plan"></div><div class="fcf-lim small" id="fcf_lim" hidden></div>' +
     '<div class="fcf-st"><div><small>Lowest</small><b id="fcf_lo"></b><small id="fcf_lod"></small></div><div><small>Days below $0</small><b id="fcf_bz"></b><small id="fcf_bzs"></small></div><div><small>At the end</small><b id="fcf_en"></b><small id="fcf_end"></small></div></div>' +
-    '<p class="small muted" id="fcf_unc" hidden></p><div class="fcf-rd small" id="fcf_rd" aria-live="polite">Tap the chart to see a day.</div></div>' +
+    '<div class="fcf-mo small" id="fcf_mo" hidden></div><p class="small muted" id="fcf_unc" hidden></p><div class="fcf-rd small" id="fcf_rd" aria-live="polite">Tap the chart to see a day.</div></div>' +
     '<div class="fcf-ls"><div class="tp-sect"><span>Day by day</span><span class="sp"></span><span class="small muted" id="fcf_lsn"></span></div><div class="glass" id="fcf_ls"></div></div></div>';
   document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
   var $ = function (id) { return document.getElementById(id); }, sv = $('fcf_sv'), sc = $('fcf_sc'), ch = $('fcf_ch'), ya = $('fcf_y'); sv.checked = showSav;
@@ -7422,6 +7436,7 @@ ACT.fcFull = function () {
       if (grow.length) un.textContent += ' ' + (grow.length > 1 ? 'These cards’ balances keep growing' : 'This card’s balance keeps growing') + ', because the set payment is less than the spending: ' + grow.join(', ') + '.';
     }
     $('fcf_l0').hidden = !mult;
+    month();
     var from = d[0].d, to = e.d, byDay = {}; f.days.forEach(function (x) { byDay[x.d] = x; });
     var rows = f.steps.filter(function (s) { return (s.amt || s.paid) && s.d >= from && s.d <= to; }).map(function (s) {
       var x = byDay[s.d] || {}, v = +s.amt || 0;
@@ -7429,6 +7444,24 @@ ACT.fcFull = function () {
     });
     $('fcf_lsn').textContent = sd(from) + ' – ' + sd(to);
     $('fcf_ls').innerHTML = rows.length ? rows.join('') + '<p class="small muted" style="padding:8px 14px 12px;margin:0">Each row: the change, then checking at the end of that day. Scroll the chart to see other weeks.</p>' : '<div class="empty">Nothing scheduled in this stretch.</div>';
+  }
+  /* a typical month over the next year: what comes in, what goes out, and the gap; makes a runaway line explainable */
+  function month() {
+    var box = $('fcf_mo'); if (!mult) { box.hidden = true; return; }
+    var td = today(), end = addDays(td, 365), inc = 0, out = 0, pay = 0;
+    f.steps.forEach(function (s) { if (s.d > end || s.paid || s.save) return; var v = +s.amt || 0; if (v > 0) inc += v; else if (/ payment$/.test(s.label) || / payment due$/.test(s.label)) pay -= v; else out -= v; });
+    inc /= 12; out /= 12; pay /= 12;
+    var day = (fcDaily().daily || 0) * 30.4, spend = 0; S.cards.forEach(function (c) { if (!c.off) spend += cardMonthlySpend(c, catF); }); spend *= mult;
+    var gap = inc - out - day - pay, grow = Math.max(0, spend - pay), bl = cardSpendBlocks();
+    var runs = null; for (var i = 0; i < f.days.length; i++) if (f.days[i].chk < 0) { runs = f.days[i].d; break; }
+    var row = function (l, v, cls) { return '<div class="r"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>'; };
+    box.hidden = false;
+    box.innerHTML = '<div class="h">A typical month, next 12 months</div>' + row('Comes into checking', '+' + money(r2(inc))) + row('Bills and other from checking', '−' + money(r2(out))) +
+      (day ? row('Everyday checking spending', '−' + money(r2(day))) : '') + row('Card payments', '−' + money(r2(pay))) +
+      row(gap >= 0 ? 'Left over' : 'Short each month', (gap >= 0 ? '+' : '−') + money(Math.abs(r2(gap))), gap >= 0 ? 'pos' : 'neg') +
+      (grow > 25 ? '<p>New card spending is about ' + money(r2(spend)) + ' a month but your set payments cover ' + money(r2(pay)) + ', so card balances also grow about ' + money(r2(grow)) + ' a month.</p>' : '') +
+      (runs ? '<p><b>At this pace checking runs out on ' + esc(sd(runs)) + '.</b> Past that the line just keeps adding up the same gap, which couldn’t really happen: you’d have to spend less, earn more or use savings. “Plan it” shows how much less.</p>' : '') +
+      (bl && P.mode === 'usual' ? '<p class="muted">Your cards, by 30 days: ' + money(bl[0]) + ' (latest), ' + money(bl[1]) + ', ' + money(bl[2]) + '. “Usual” uses the middle one, so one big month doesn’t set the pace.</p>' : '');
   }
   function read() {
     var x = f.days[pick]; if (!x) return;

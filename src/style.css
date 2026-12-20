@@ -1323,3 +1323,5 @@ html.pillfold .fcf-chart{padding-right:70px}
 .fcf-cat .n{font-size:14px}.fcf-cat .v{font-size:13px;color:var(--tp-ink2);text-align:right}
 .fcf-cat .seg{grid-column:1/-1;display:flex}.fcf-cat .seg button{flex:1;min-height:40px;font-size:13px}
 .fcf-lim{background:var(--tp-card2);border-radius:14px;padding:10px 12px;margin:0 0 10px;line-height:1.45}
+.fcf-mo{background:var(--tp-card2);border-radius:14px;padding:10px 12px;margin:0 0 10px;line-height:1.45}
+.fcf-mo .h{font-weight:700;margin-bottom:4px}.fcf-mo .r{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.fcf-mo p{margin:8px 0 0}
