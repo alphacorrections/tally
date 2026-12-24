@@ -1189,6 +1189,17 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 /* in a column, a section title with a figure on the right wraps the figure under it instead of squeezing */
 .duo-col .tp-sect{flex-wrap:wrap;row-gap:2px}
 .tp-sect>span:last-child:not(:first-child):not(.sp){white-space:nowrap}
+.duo-col .tp-sect.sectwrap{justify-content:flex-end;row-gap:8px}
+.duo-col .tp-sect.sectwrap>:first-child{flex:1 0 100%}
+.duo-col .tp-sect.sectwrap>.sp{display:none}
+.duo-col .tp-sect.sectwrap>.tp-btn{margin-top:0;margin-bottom:0}
+.duo-col .tp-sect.sectwrap>.linkbtn{margin-left:14px}
+/* money never breaks after its minus sign; in a pane the month table tightens so five columns fit */
+.fcw>summary>*:not(:first-child),.fct .kv>b,.kvbtn>b{white-space:nowrap}
+.duo-col .fch,.duo-col .fcw>summary{grid-template-columns:1.15fr 1fr 1fr 1fr 1fr;gap:4px;font-size:12.5px}
+.duo-col .fch{font-size:10.5px;letter-spacing:.04em}
+/* a take's buttons fit one row in a pane */
+.duo-col .takeacts .tp-btn{padding-left:11px;padding-right:11px}
 /* iPhone Duo home-screen app: iOS draws its clock, battery and Wi-Fi as a pill down the right edge
    (folded: about 84 wide by 160 tall; sideways: about 60 by 112) over the page, and may report no inset for it.
    app7.js sets --pill-w and --pill-h; they are 0 on every other phone and in Safari tabs. */
@@ -1258,7 +1269,8 @@ html.pillside #app>.ckfab{right:82px}
 html.pillside .bellpop{right:76px;top:var(--rt,116px)}
 html.pillside .tp-sheet .tp-sx{margin-right:72px}
 html.pill:not(.pillside) .tp-wrap>.top{padding-right:var(--pill-w)}
-html.pill:not(.pillside) .calnav{margin-right:calc(var(--pill-w) - 14px)}
+html.pill:not(.pillside):not(.pillfold) .tp-wrap>.flowhead{padding-right:var(--pill-w)}
+html.pill:not(.pillside) .calnav{margin-right:max(0px,calc(var(--pill-w) - 14px))}
 /* lyrics full screen */
 .lyrview{position:fixed;inset:0;z-index:300;background:var(--g1);color:var(--tp-ink);display:flex;flex-direction:column;height:100dvh}
 .lyrbar{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid var(--tp-line)}

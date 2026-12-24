@@ -7,9 +7,9 @@
    position, an open sheet and the chart survive. Nothing moves while you're typing; it catches up on blur.
    ==================================================================== */
 var DUO = { cols: 1, pending: false, t: 0 };
-/* the window's width. clientWidth, because during the first layout a mobile browser can briefly report a wider
-   innerWidth (it measures before the page has fit itself to the screen); after that they agree. */
-function duoW() { var c = document.documentElement.clientWidth; return c > 0 ? Math.min(c, innerWidth || c) : innerWidth; }
+/* the page's own layout width (clientWidth), for every decision here. innerWidth can be wrong for a while on a
+   phone: wider during the first layout, and on the Duo still the old size after a fold or a turn. */
+function duoW() { var c = document.documentElement.clientWidth; return c > 0 ? c : innerWidth; }
 function duoBand() { var w = duoW(); return w < 640 ? 0 : w < 760 ? 1 : 2; }
 function duoColsFor() { var b = duoBand(), w = duoW(); if (!b) return 1; if (b === 1) return 2; return (w - 28 - 28) / 3 >= 280 ? 3 : 2; }
 /* the setup wizard stays one column */
@@ -100,35 +100,64 @@ function duoLayout() {
   /* the right column moves down only as far as it needs to clear the iPhone clock pill, and only if it starts beside it */
   var ph = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pill-h')) || 0, lc = cols[cols.length - 1];
   lc.style.paddingTop = ph ? Math.max(0, Math.round(ph + 8 - (lc.getBoundingClientRect().top + window.scrollY))) + 'px' : '';
+  duoSects(main);
   if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop);
   duoMark();
 }
+/* a section title whose buttons no longer fit beside it in a pane: the title takes the first line and the buttons
+   sit together on the second, instead of one staying up and one dropping down */
+function duoSects(main) {
+  [].forEach.call(main.querySelectorAll('.duo-col .tp-sect'), function (s) {
+    s.classList.remove('sectwrap');
+    var k = [].filter.call(s.children, function (c) { return !c.classList.contains('sp') && c.offsetWidth > 0; });
+    if (k.length < 2) return; var a = k[0].getBoundingClientRect(), b = k[k.length - 1].getBoundingClientRect();
+    if ((b.top + b.bottom) / 2 > a.bottom - 1) s.classList.add('sectwrap'); /* by centres: link buttons carry tall invisible tap padding */
+  });
+}
 /* after every render */
 var _afterRender70 = afterRender;
-afterRender = function () { var r = _afterRender70.apply(this, arguments); try { duoLayout(); } catch (e) { console.error(e); } try { duoRail(); } catch (e) { console.error(e); } return r; };
+afterRender = function () { var r = _afterRender70.apply(this, arguments); try { duoPill(); } catch (e) { console.error(e); } try { duoLayout(); } catch (e) { console.error(e); } try { duoRail(); } catch (e) { console.error(e); } try { DUO.state = duoState(); } catch (e) {} return r; };
 /* fold or unfold: redraw only when the column count changes, never while typing */
 (function () {
-  var run = function () {
-    if (duoColsFor() === DUO.cols && document.documentElement.dataset.band == duoBand()) return;
-    if (duoTyping()) { DUO.pending = true; return; }
-    DUO.pending = false; duoPill(); duoRail(); duoLayout(); DUO.rs = false;
-    try { if (VIEW === 'home' && typeof fcvDraw === 'function' && document.getElementById('fcvsc')) fcvDraw(); } catch (e) {}
-  };
+  var run = function () { duoSync(); DUO.rs = false; };
   addEventListener('resize', function () { DUO.rs = true; clearTimeout(DUO.st); clearTimeout(DUO.t); DUO.t = setTimeout(function () { run(); DUO.rs = false; }, 250); });
   document.addEventListener('focusout', function () { if (DUO.pending) setTimeout(function () { if (!duoTyping()) run(); }, 60); });
 })();
 document.documentElement.dataset.band = duoBand();
 /* in case the first measurement was off: check again once the page has settled */
-addEventListener('load', function () { setTimeout(function () { if (duoColsFor() !== DUO.cols && !duoTyping()) duoLayout(); }, 300); });
+addEventListener('load', function () { setTimeout(function () { duoSync(); }, 300); });
 
-/* the Duo's clock pill. screen.* reads 466x678 on the Duo in every position. Folded and full screen (466 wide,
-   upright) the pill is about 84x160; in the home-screen app sideways it is about 60x112. 0 everywhere else. */
+/* the Duo's clock pill. screen.* reads 466x678 on the Duo in every position.
+   Folded (466 wide, upright): the pill runs down the right edge, 84 wide, keep the top 245 clear.
+   Open (home-screen app): a 126x84 pill upright, 60x112 sideways, in the top-right corner of the SCREEN. iOS often
+   keeps the top ~82 of the screen for itself there (the dark band), so the page starts below the pill: --pill-w and
+   --pill-h are only the part of the pill that reaches into the page, 0 when it doesn't. */
 function duoPill() {
   var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678;
   var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-  var w = 0, h = 0, W = innerWidth, H = innerHeight;
-  if (duo && W === lo && H > W) { w = 84; h = 245; } else if (duo && sa && W > H) { w = 60; h = 112; } else if (duo && sa) { w = 126; h = 84; } /* open upright: a wide, short pill (Kevin's screenshots, Dec 16) */
-  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.classList.toggle('pill', w > 0); r.classList.toggle('pillfold', w === 84); r.classList.toggle('pillside', duo && sa && W > H && W >= 760);
+  var W = duoW(), H = innerHeight, w = 0, h = 0, fold = duo && W === lo && H > W, side = duo && sa && !fold && W > H;
+  if (fold) { w = 84; h = 245; }
+  else if (side) { h = Math.max(0, 112 - Math.max(0, 669 - H)); w = h > 6 ? 60 : 0; }
+  else if (duo && sa) { h = Math.max(0, 84 - Math.max(0, 951 - H)); w = h > 6 ? 126 : 0; }
+  if (!w) h = 0;
+  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px');
+  r.classList.toggle('pill', fold || (duo && sa)); r.classList.toggle('pillfold', fold); r.classList.toggle('pillside', side && W >= 760);
+}
+/* everything the layout depends on, as one string: when it changes, the rail and the columns are redone */
+function duoState() { var r = document.documentElement; return [r.classList.contains('pill'), r.classList.contains('pillfold'), r.classList.contains('pillside'), r.style.getPropertyValue('--pill-w'), r.style.getPropertyValue('--pill-h'), duoSkip() ? 1 : duoColsFor(), duoBand()].join('|'); }
+/* Read the screen again and redo the layout if anything changed. iOS on the Duo can report the old size when the
+   'resize' event fires and switch to the real one later with no event at all, which used to leave the folded
+   layout's button column and narrow page on the open screen. So this also runs after every render, on a few timers
+   after a fold or turn, when the app comes back, and once a second on the Duo. Never while typing. */
+function duoSync() {
+  duoPill();
+  var st = duoState(); if (st === DUO.state) return false;
+  if (duoTyping()) { DUO.pending = true; return false; }
+  DUO.pending = false;
+  try { duoLayout(); } catch (e) { console.error(e); } try { duoRail(); } catch (e) { console.error(e); } try { duoSide(); } catch (e) {}
+  DUO.state = duoState();
+  try { if (VIEW === 'home' && typeof fcvDraw === 'function' && document.getElementById('fcvsc')) fcvDraw(); } catch (e) {}
+  return true;
 }
 duoPill(); addEventListener('resize', duoPill);
 /* folded: the header's right-hand buttons move into a column in the strip under the pill (top 245, 84 wide),
@@ -149,18 +178,18 @@ function duoRail() {
     }
     clear(); return;
   }
-  if (!top) { clear(); return; }
+  var pf = document.documentElement.classList.contains('pillfold');
+  var beside = function (bottom, skip) { [].forEach.call(main.children, function (el) { if (el === top || el === skip) return; if (el.offsetTop < bottom) el.classList.add('duo-short'); }); };
+  if (!top) { clear(); if (pf) beside(245 + 8); return; } /* the check-in steps: no header, still keep clear of the pill */
   var who = top.querySelector(':scope > .who'), after = false, btns = [];
   /* Together: the header keeps its one bell; the section tabs go down the strip instead, where there is room for all of them */
   [].slice.call(top.children).forEach(function (el) { if (el === who) { after = true; return; } if (after) btns.push(el); });
-  if (!rail && !btns.length) { clear(); return; }
+  if (!rail && !btns.length) { clear(); if (pf) beside(245 + 8); return; }
   if (!rail) { rail = document.createElement('div'); rail.className = 'duorail'; main.appendChild(rail); }
   btns.forEach(function (b) { rail.appendChild(b); });
   clear();
-  for (var pass = 0; pass < 2; pass++) {
-    var bottom = rail.offsetTop + rail.offsetHeight + 8;
-    [].forEach.call(main.children, function (el) { if (el === top || el === rail) return; if (el.offsetTop < bottom) el.classList.add('duo-short'); });
-  }
+  if (!pf) return; /* open sideways: the column is fixed at the screen edge and the page is already inset for it */
+  for (var pass = 0; pass < 2; pass++) beside(rail.offsetTop + rail.offsetHeight + 8, rail);
 }
 addEventListener('resize', function () { clearTimeout(DUO.rt); DUO.rt = setTimeout(duoRail, 120); });
 
@@ -173,11 +202,13 @@ function duoVh() {
   var n = document.querySelector('#app > .nav'); if (n) { n.style.willChange = 'transform'; void n.offsetHeight; n.style.willChange = ''; }
 }
 (function () {
-  var t = [], go = function () { t.forEach(clearTimeout); t = [60, 350, 900].map(function (ms) { return setTimeout(duoVh, ms); }); };
+  var t = [], go = function () { t.forEach(clearTimeout); t = [60, 350, 900].map(function (ms) { return setTimeout(function () { duoVh(); duoSync(); }, ms); }).concat([setTimeout(duoSync, 1800), setTimeout(duoSync, 3500)]); };
   addEventListener('resize', go); addEventListener('orientationchange', go); addEventListener('pageshow', go);
   if (window.visualViewport) visualViewport.addEventListener('resize', go);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) go(); });
   duoVh();
+  /* the Duo only: a cheap check once a second (three numbers), for a size change that came with no event */
+  if (Math.min(screen.width, screen.height) === 466 && Math.max(screen.width, screen.height) === 678) setInterval(function () { if (!document.hidden) duoSync(); }, 1000);
 })();
 
 /* folded (Duo skill 6b, same as the TPRC Hub): the bottom bar and the Check in button slide away while you scroll
