@@ -40,6 +40,7 @@ function duoBlocks(main) {
     sg.forEach(function (b) { var t = b[0].classList.contains('tp-sect') ? b[0].textContent.trim().toLowerCase() : ''; if (/^(audio|song notes)/.test(t)) SR = SR.concat(b); else SL = SL.concat(b); });
     return SL.length && SR.length ? [SL, SR] : sg;
   }
+  if (VIEW === 'hub') return []; /* the home screen lays out its own tile grid */
   /* Explore's front page: the line of the day across the top, the tiles in one row under it */
   if (VIEW === 'explore' && main.querySelector(':scope > .exgrid')) return [];
   var kids = [].slice.call(main.children), out = [], cur = null;
@@ -189,6 +190,10 @@ function duoRail() {
     clear(); return;
   }
   var pf = document.documentElement.classList.contains('pillfold');
+  if (pf && VIEW === 'hub') { /* the home screen, folded: its two buttons stay in the header, left of the clock, and the Money tile stops short (style.css) */
+    if (rail) { [].slice.call(rail.children).forEach(function (b) { if (top) top.appendChild(b); }); rail.remove(); }
+    clear(); return;
+  }
   var beside = function (bottom, skip) { [].forEach.call(main.children, function (el) { if (el === top || el === skip) return; if (el.offsetTop < bottom) el.classList.add('duo-short'); }); };
   if (!top) { clear(); if (pf) beside(245 + 8); return; } /* the check-in steps: no header, still keep clear of the pill */
   var who = top.querySelector(':scope > .who'), after = false, btns = [];
@@ -242,7 +247,7 @@ function duoVh() {
 function duoSide() {
   var r = document.documentElement; if (!r.classList.contains('pillside')) return;
   var H = innerHeight, off = Math.max(0, 669 - H), top = Math.max(10, 116 - off);
-  var n = document.querySelectorAll('.duorail > *').length, m = document.querySelectorAll('#app > .nav > button').length;
+  var n = document.querySelectorAll('.duorail > *').length, m = document.documentElement.getAttribute('data-root') === 'hub' ? 0 : document.querySelectorAll('#app > .nav > button').length;
   var gap = 4, room = H - top - 12 - 16 - 8 - gap * (n + m); /* 16 between the two groups, 8 for the bar's padding */
   var b = Math.max(32, Math.min(44, Math.floor(room / Math.max(1, n + m))));
   if (b < 36) gap = 2;
@@ -250,3 +255,110 @@ function duoSide() {
 }
 var _afterRender90 = afterRender; afterRender = function () { var x = _afterRender90.apply(this, arguments); try { duoSide(); } catch (e) {} return x; };
 addEventListener('resize', function () { setTimeout(duoSide, 150); });
+
+
+/* ===================== The home screen (Kevin, Dec 24) =====================
+   One big tile per part of the app, so Tally opens as "all the things" and not a budget with extras.
+   VIEW 'hub' is the home screen. VIEW 'home' is still the budget page, now reached through the Money tile.
+   ROOT is where a Back button leads: 'hub', or 'home' while you are inside Money (the five bottom-bar pages and
+   anything opened from them). The bottom bar and Check in only show inside Money. */
+var ROOT = 'hub', MONEYV = { home: 1, spending: 1, accounts: 1, cards: 1, bills: 1 };
+VIEW = 'hub';
+NAV[0].name = 'Today';
+TP.icons.dollar = '<path d="M12 3.5v17M16 8c-.6-1.6-2.2-2.3-4-2.3-2.2 0-4 1.1-4 3s1.6 2.6 4 3.1 4 1.3 4 3.2-1.8 3.1-4 3.1c-2 0-3.6-.9-4.1-2.5"/>';
+function hubWhen(d) { var td = today(), n = daysBetween(td, d); return n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 7 ? DOW[parseD(d).getDay()] : shortDate(d); }
+function hubInfo() {
+  var td = today(), o = { money: '', moneySub: '', tg: '', tg2: '', cal: 'Plans and reminders', cal2: '', music: 'Start a song', music2: '', trips: 'Plan the next trip', trips2: '', learn: 'Learn something together', learn2: '', next: [] };
+  try {
+    var L = spendLimit(), spent = sumAmt(everyday(weekStartOf(td), td));
+    o.money = L.week > 0 ? (L.week - spent >= 0 ? money(L.week - spent) + ' left this week' : money(spent - L.week) + ' over this week') : money(spent) + ' spent this week';
+  } catch (e) { o.money = 'Your budget'; }
+  try {
+    var bits = [], np = nextPayday(td);
+    if (lastSnap()) bits.push('Checking ' + money(safeToSpend().cash));
+    if (np) { bits.push('payday ' + hubWhen(np).replace(/^(Today|Tomorrow)$/, function (x) { return x.toLowerCase(); })); o.next.push({ d: np, t: 'Payday' }); }
+    o.moneySub = bits.join(' · ');
+  } catch (e) {}
+  try { eventsBetween(td, addDays(td, 21)).forEach(function (e) { if (/ payment due$/.test(e.title || '')) o.next.push({ d: e.date, t: e.title.replace(/ due$/, '') }); }); } catch (e) {}
+  var on = false; try { on = typeof SH !== 'undefined' && SH.on() && !!SH.doc; } catch (e) {}
+  if (!on) { o.tg = 'Share lists and plans with your partner'; return o; }
+  try {
+    var buy = shLive('shop').filter(function (x) { return !x.got; }).length, todo = shLive('todo').filter(function (x) { return !x.done; });
+    o.tg = buy || todo.length ? [buy ? buy + ' to buy' : '', todo.length ? todo.length + ' to do' : ''].filter(Boolean).join(' · ') : 'All caught up';
+    if (todo.length) o.tg2 = 'Next: ' + todo[0].text;
+  } catch (e) { o.tg = 'Lists, money and plans'; }
+  try {
+    var pl = shLive('plans').filter(function (p) { return p.date && p.date >= td; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    if (pl.length) { o.cal = pl[0].title + ' · ' + hubWhen(pl[0].date); if (pl.length > 1) o.cal2 = 'Then ' + pl[1].title + ' · ' + hubWhen(pl[1].date); pl.slice(0, 2).forEach(function (p) { o.next.push({ d: p.date, t: p.title }); }); }
+  } catch (e) {}
+  try {
+    var sg = shLive('songs'), wip = sg.filter(function (x) { return x.status !== 'done'; }).length;
+    if (sg.length) { o.music = wip ? wip + (wip === 1 ? ' song' : ' songs') + ' in progress' : sg.length + (sg.length === 1 ? ' song' : ' songs'); var last = sg.slice().sort(function (a, b) { return String(b.upd || '') < String(a.upd || '') ? -1 : 1; })[0]; if (last && last.title) o.music2 = 'Latest: ' + last.title; }
+  } catch (e) {}
+  try {
+    var tr = shLive('trips').filter(function (t) { try { return tripPhase(t) !== 'past'; } catch (e) { return true; } });
+    if (tr.length) { o.trips = tr.length + (tr.length === 1 ? ' trip' : ' trips') + ' in the works'; o.trips2 = tr[0].title || tr[0].dest || ''; }
+  } catch (e) {}
+  try {
+    var tp = shLive('learn').filter(function (t) { return !t.paused; }), due = tp.map(function (t) { return { t: t, s: learnState(t) }; }).filter(function (x) { return x.s.cur && x.s.open; });
+    if (due.length) { o.learn = due[0].t.name + ' lesson waiting'; o.learn2 = 'Lesson ' + due[0].s.cur.n + (due[0].s.cur.title ? ': ' + due[0].s.cur.title : ''); o.next.push({ d: td, t: due[0].t.name + ' lesson ' + due[0].s.cur.n }); }
+    else if (tp.length) o.learn = tp.length + (tp.length === 1 ? ' topic' : ' topics') + ' going';
+  } catch (e) {}
+  return o;
+}
+PAGES.hub = function () {
+  var d = new Date(), o = hubInfo();
+  var tile = function (i, act, a, icon, name, sub, sub2) {
+    return '<button class="glass hubtile tp-rise" style="--i:' + i + '" data-act="' + act + '"' + (a ? ' data-a="' + a + '"' : '') + '><span class="hubic">' + TP.svg(icon) + '</span><b>' + name + '</b><span class="hubsub">' + esc(sub) + '</span>' + (sub2 ? '<span class="hubsub hubsub2">' + esc(sub2) + '</span>' : '') + '</button>';
+  };
+  var next = o.next.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).slice(0, 4);
+  return '<div class="top"><div class="who"><span>' + DOW[d.getDay()] + ', ' + MONTHS[d.getMonth()] + ' ' + d.getDate() + '</span><b>Hi, ' + esc(S.profile.name) + '</b></div>' +
+    (typeof bellBtn === 'function' ? bellBtn() : '') + '<button class="ibtn" id="syncBtn" data-act="go" data-a="settings" aria-label="Settings">' + TP.svg('gear') + '<span class="syncdot"></span></button></div>' +
+    '<div class="hubgrid">' +
+    '<button class="glass hero hubtile hubhero tp-rise" data-act="go" data-a="home"><span class="hubic">' + TP.svg('dollar') + '</span><b>Money</b><span class="hubbig">' + esc(o.money) + '</span>' + (o.moneySub ? '<span class="hubsub">' + esc(o.moneySub) + '</span>' : '') + '</button>' +
+    tile(1, 'hubGo', 'together', 'people', 'Together', o.tg, o.tg2) +
+    tile(2, 'hubGo', 'plans', 'calendar', 'Calendar', o.cal, o.cal2) +
+    tile(3, 'hubGo', 'music', 'music', 'Music', o.music, o.music2) +
+    tile(4, 'hubGo', 'trips', 'plane', 'Travel', o.trips, o.trips2) +
+    tile(5, 'hubGo', 'learn', 'book', 'Learn', o.learn, o.learn2) +
+    tile(6, 'hubGo', 'ask', 'spark', 'Ask Tally', 'Ask about anything', '“Can I afford it?” “Where can I cut back?”') +
+    (next.length ? '<div class="hubnext tp-rise" style="--i:7"><span class="hublab">Up next</span>' + next.map(function (x) { return '<div><span>' + esc(x.t) + '</span><b>' + hubWhen(x.d) + '</b></div>'; }).join('') + '</div>' : '') +
+    '</div>';
+};
+ACT.hubGo = function (d) {
+  ROOT = 'hub'; closeSheet(); CK = null;
+  var a = d.a, on = false; try { on = SH.on(); } catch (e) {}
+  if (a === 'ask') { ACT.goAsk({}); return; }
+  if (a === 'plans' && !on) { VIEW = 'calendar'; render(); return; } /* no shared space yet: your own calendar */
+  VIEW = 'together';
+  if (a === 'together') { if (SHV === 'plans' || SHV === 'music' || SHV === 'trips' || SHV === 'learn') a = 'money'; else a = SHV || 'money'; }
+  try { SONG = null; TRIP = null; LEARN = null; } catch (e) {}
+  ACT.shTab({ a: a }); window.scrollTo(0, 0);
+};
+var _goHub = ACT.go;
+ACT.go = function (d, el) {
+  var a = d && d.a, back = el && el.getAttribute && el.getAttribute('aria-label') === 'Back';
+  if (a === 'hub' || (a === 'home' && back && ROOT === 'hub')) { ROOT = 'hub'; VIEW = 'hub'; CK = null; closeSheet(); render(); return; }
+  if (MONEYV[a]) ROOT = 'home';
+  return _goHub.apply(this, arguments);
+};
+/* inside Money, the five bottom-bar pages get a Back button to the home screen */
+Object.keys(MONEYV).forEach(function (v) {
+  var prev = PAGES[v]; if (!prev) return;
+  PAGES[v] = function () {
+    var h = prev.apply(this, arguments), m = /<div class="top[^"]*">/.exec(h); if (!m) return h;
+    var end = h.indexOf('<div class="who">', m.index), close = h.indexOf('</div>', h.indexOf('</div>', end) + 6) + 6; /* the header: .who closes, then .top */
+    var top = h.slice(m.index, close); if (end < 0 || top.indexOf('aria-label="Back"') >= 0) return h;
+    /* Together and Music have their own tiles on the home screen now, so the budget page's header drops those two shortcuts */
+    top = top.replace(/<button class="ibtn[^"]*" data-act="go" data-a="together"[^>]*>[\s\S]*?<\/button>/, '').replace(/<button class="ibtn[^"]*" data-act="songsHome"[^>]*>[\s\S]*?<\/button>/, '').replace('class="top top6', 'class="top');
+    top = top.replace(/(<div class="top[^"]*">)/, '$1<button class="ibtn" data-act="go" data-a="hub" aria-label="Back" title="Home screen">' + TP.svg('back') + '</button>');
+    return h.slice(0, m.index) + top + h.slice(close);
+  };
+});
+var _afterRenderHub = afterRender;
+afterRender = function () {
+  if (MONEYV[VIEW]) ROOT = 'home'; else if (VIEW === 'hub') ROOT = 'hub';
+  document.documentElement.setAttribute('data-root', ROOT);
+  var m = document.querySelector('#app > main.tp-wrap'); if (m) m.classList.toggle('hub', VIEW === 'hub');
+  return _afterRenderHub.apply(this, arguments);
+};

@@ -1346,3 +1346,38 @@ html.pillfold .fcf-chart{padding-right:70px}
 .fcf-lim{background:var(--tp-card2);border-radius:14px;padding:10px 12px;margin:0 0 10px;line-height:1.45}
 .fcf-mo{background:var(--tp-card2);border-radius:14px;padding:10px 12px;margin:0 0 10px;line-height:1.45}
 .fcf-mo .h{font-weight:700;margin-bottom:4px}.fcf-mo .r{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.fcf-mo p{margin:8px 0 0}
+
+/* ===== the home screen: one big glass tile per part of the app ===== */
+html[data-root="hub"] #app>.nav,html[data-root="hub"] #app>.ckfab{display:none!important}
+html[data-root="hub"] .tp-wrap{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+.hubgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.hubgrid>*{margin:0!important}
+.hubtile{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;font:inherit;color:var(--tp-ink);cursor:pointer;padding:16px;min-height:136px;width:100%;border-radius:22px;-webkit-tap-highlight-color:transparent;transition:transform .12s}
+.hubtile:active{transform:scale(.98)}
+.hubtile>b{font-family:var(--tp-display);font-size:19px;font-weight:700;letter-spacing:-.2px;margin-top:10px}
+.hubic{width:46px;height:46px;border-radius:15px;flex:none;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--hi) 16%,transparent);color:var(--hi);border:1px solid color-mix(in srgb,var(--hi) 30%,transparent)}
+.hubic svg{width:24px;height:24px}
+.hubsub{font-size:13.5px;line-height:1.35;color:var(--tp-ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.hubsub2{display:none;color:var(--tp-ink3)}
+.hubhero,.hubnext{grid-column:1/-1}
+.hubtile.hubhero{padding:18px;border-radius:26px;min-height:0}
+.hubhero .hubic{background:var(--hi);color:var(--tp-btn-ink);border:0}
+.hubbig{font-family:var(--tp-display);font-size:clamp(24px,7.4vw,32px);font-weight:700;letter-spacing:-.8px;line-height:1.12;font-variant-numeric:tabular-nums}
+.hubhero .hubsub{margin-top:3px;font-size:14px}
+.hubnext{border:1.5px dashed var(--tp-line2);border-radius:22px;padding:14px 16px;display:flex;flex-direction:column;gap:7px;align-self:stretch}
+.hublab{font-family:var(--tp-display);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--tp-ink2)}
+.hubnext>div{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.hubnext>div>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hubnext>div>b{flex:none;color:var(--hi);font-weight:600}
+/* open screens and desktops: every cell the same size, a second line of detail */
+html[data-band="1"] .hubgrid,html[data-band="2"] .hubgrid{gap:14px}
+html[data-band="1"] .hubhero,html[data-band="1"] .hubnext,html[data-band="2"] .hubhero,html[data-band="2"] .hubnext{grid-column:auto}
+html[data-band="1"] .hubtile,html[data-band="1"] .hubnext{min-height:clamp(140px,calc((100dvh - var(--band,0px) - 172px) / 4),210px)}
+html[data-band="1"] .hubsub2,html[data-band="2"] .hubsub2{display:-webkit-box;-webkit-line-clamp:1}
+html[data-band="1"] .hubbig,html[data-band="2"] .hubbig{font-size:26px}
+html[data-band="2"] .tp-wrap.hub{max-width:1040px}
+html[data-band="2"] .hubgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+html[data-band="2"] .hubtile,html[data-band="2"] .hubnext{min-height:clamp(150px,calc((100dvh - var(--band,0px) - 130px) / 2),230px)}
+/* folded Duo: the header and the Money tile sit left of the clock pill; the six tiles start below it */
+html.pillfold .tp-wrap.hub>.top{padding-right:76px}
+html.pillfold .tp-wrap.hub .hubhero{margin-right:68px!important;width:auto;min-height:168px}

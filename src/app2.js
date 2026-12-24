@@ -1327,7 +1327,7 @@ ACT.siVerify = function () {
     TP.busy(false);
     if (!Sync.pulled) { pullFailed(); return; } /* never start setup over an account we couldn't read */
     if (!S.profile.name) { WIZ.step = 2; render(); return; }
-    toast('Signed in as ' + CLOUD.email()); if (VIEW !== 'settings') VIEW = 'home'; render();
+    toast('Signed in as ' + CLOUD.email()); if (VIEW !== 'settings') VIEW = 'hub'; render();
   }).catch(function (x) { TP.busy(false); SIGN.err = /expired|invalid/i.test(x.message) ? 'That code didn’t work or has expired. Send a new one.' : x.message || 'Couldn’t sign in'; render._keep = true; render(); });
 };
 ACT.signOut = function (d, el) { armDelete(el, function () { CLOUD.signOut(); Sync.set('off'); toast('Signed out. Your data stays on this device until you erase it.'); rerender(); }); };
