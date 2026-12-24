@@ -127,24 +127,24 @@ document.documentElement.dataset.band = duoBand();
 /* in case the first measurement was off: check again once the page has settled */
 addEventListener('load', function () { setTimeout(function () { duoSync(); }, 300); });
 
-/* the Duo's clock pill. screen.* reads 466x678 on the Duo in every position.
-   Folded (466 wide, upright): the pill runs down the right edge, 84 wide, keep the top 245 clear.
-   Open (home-screen app): a 126x84 pill upright, 60x112 sideways, in the top-right corner of the SCREEN. iOS often
-   keeps the top ~82 of the screen for itself there (the dark band), so the page starts below the pill: --pill-w and
-   --pill-h are only the part of the pill that reaches into the page, 0 when it doesn't. */
+/* the Duo's clock pill and top band. screen.* reads 466x678 on the Duo in every position.
+   Folded (466 wide, upright): the pill runs down the right edge, 84 wide, keep the top 245 clear. That strip takes taps.
+   Open (home-screen app): iOS keeps a band about 82 tall across the top with the clock in it, and taps in that band
+   never reach the page (WebKit bug 261053). Sometimes the page runs under the band (full height: 951 upright, 669
+   sideways) and sometimes it already starts below it (82 shorter). --band is the part of the band that lies over
+   the page, worked out from the real height, and everything tappable starts below it. Nothing sits beside the
+   open pill, so --pill-w and --pill-h are only set when folded. */
 function duoPill() {
   var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678;
   var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-  var W = duoW(), H = innerHeight, w = 0, h = 0, fold = duo && W === lo && H > W, side = duo && sa && !fold && W > H;
+  var W = duoW(), H = innerHeight, w = 0, h = 0, band = 0, fold = duo && W === lo && H > W, side = duo && sa && !fold && W > H;
   if (fold) { w = 84; h = 245; }
-  else if (side) { h = Math.max(0, 112 - Math.max(0, 669 - H)); w = h > 6 ? 60 : 0; }
-  else if (duo && sa) { h = Math.max(0, 84 - Math.max(0, 951 - H)); w = h > 6 ? 126 : 0; }
-  if (!w) h = 0;
-  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px');
+  else if (duo && sa && W >= 640) band = Math.max(0, 82 - Math.max(0, (W > H ? 669 : 951) - H));
+  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.style.setProperty('--band', band + 'px');
   r.classList.toggle('pill', fold || (duo && sa)); r.classList.toggle('pillfold', fold); r.classList.toggle('pillside', side && W >= 760);
 }
 /* everything the layout depends on, as one string: when it changes, the rail and the columns are redone */
-function duoState() { var r = document.documentElement; return [r.classList.contains('pill'), r.classList.contains('pillfold'), r.classList.contains('pillside'), r.style.getPropertyValue('--pill-w'), r.style.getPropertyValue('--pill-h'), duoSkip() ? 1 : duoColsFor(), duoBand()].join('|'); }
+function duoState() { var r = document.documentElement; return [r.classList.contains('pill'), r.classList.contains('pillfold'), r.classList.contains('pillside'), r.style.getPropertyValue('--pill-w'), r.style.getPropertyValue('--pill-h'), r.style.getPropertyValue('--band'), duoSkip() ? 1 : duoColsFor(), duoBand()].join('|'); }
 /* Read the screen again and redo the layout if anything changed. iOS on the Duo can report the old size when the
    'resize' event fires and switch to the real one later with no event at all, which used to leave the folded
    layout's button column and narrow page on the open screen. So this also runs after every render, on a few timers

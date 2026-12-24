@@ -1252,9 +1252,14 @@ html.pill body::after{display:none}
 /* folded: bars slide away on scroll down (app7.js) */
 #app > .nav,#app > .ckfab{transition:transform .22s ease}
 html.bars-away #app > .nav,html.bars-away #app > .ckfab{transform:translateY(calc(100% + 40px))}
-/* Duo home-screen app, open: the page starts at the very top, beside the clock pill (Kevin, Dec 17), not below
-   the ~82 top inset iOS reports. The header row keeps clear of the pill on its right. */
-html.pill .tp-wrap{padding-top:14px}
+/* Duo home-screen app, open: iOS keeps a band about 82 tall across the top, and taps there never reach the page.
+   --band (app7.js) is the part of that band lying over the page: 82 when the page runs under it, 0 when the page
+   already starts below it. The header, pop-ups and full-screen bars all start under it. Folded, --band is 0. */
+html.pill .tp-wrap{padding-top:calc(14px + var(--band,0px))}
+html.pill:not(.pillfold):not(.pillside) .bellpop{top:calc(var(--band,0px) + 66px)}
+html.pill:not(.pillfold):not(.pillside) .tp-sheet .tp-sx{max-height:calc(100dvh - var(--band,0px) - 16px)}
+html.pillside .tp-sheet .tp-sx{padding-top:calc(20px + var(--band,0px))}
+html.pill:not(.pillfold) .updbar{top:calc(10px + var(--band,0px))}
 /* open sideways: everything runs down the right edge under the clock, the header icons first, then the
    section tabs (icon only) and +. The bottom bar goes away, the page gets the full height. */
 html.pillside .tp-wrap{padding-right:86px!important}
@@ -1274,7 +1279,7 @@ html.pill:not(.pillside) .calnav{margin-right:max(0px,calc(var(--pill-w) - 14px)
 /* lyrics full screen */
 .lyrview{position:fixed;inset:0;z-index:300;background:var(--g1);color:var(--tp-ink);display:flex;flex-direction:column;height:100dvh}
 .lyrbar{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid var(--tp-line)}
-html.pill .lyrbar{padding-top:12px;padding-right:calc(14px + var(--pill-w))}
+html.pill .lyrbar{padding-top:calc(12px + var(--band,0px));padding-right:calc(14px + var(--pill-w))}
 .lyrbar b{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lyrbar .ibtn{width:44px;height:44px;flex:none}
 .lyrbar .lyrsz{font:700 15px var(--tp-font)}
@@ -1286,7 +1291,7 @@ html.pillfold .lyrtext::before{content:"";float:right;width:62px;height:180px}
 /* forecast full screen */
 .fcfull{position:fixed;inset:0;z-index:300;background:var(--g1);color:var(--tp-ink);display:flex;flex-direction:column;height:100dvh}
 .fcf-bar{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 8px}
-html.pill .fcf-bar{padding-top:12px;padding-right:calc(14px + var(--pill-w))}
+html.pill .fcf-bar{padding-top:calc(12px + var(--band,0px));padding-right:calc(14px + var(--pill-w))}
 .fcf-bar b{font-size:17px}.fcf-bar .sp{flex:1}.fcf-bar .ibtn{width:44px;height:44px;flex:none}
 .fcf-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 14px calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px}
 .fcf-win{color:var(--tp-ink2);margin:0 0 4px}
