@@ -1200,6 +1200,9 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .duo-col .fch{font-size:10.5px;letter-spacing:.04em}
 /* a take's buttons fit one row in a pane */
 .duo-col .takeacts .tp-btn{padding-left:11px;padding-right:11px}
+/* Explore's front page on the open screen: one row of tiles, the last row always filled */
+html[data-band="1"] .tp-wrap>.exgrid,html[data-band="2"] .tp-wrap>.exgrid{display:flex;flex-wrap:wrap}
+html[data-band="1"] .tp-wrap>.exgrid>.extile,html[data-band="2"] .tp-wrap>.exgrid>.extile{flex:1 1 140px}
 /* iPhone Duo home-screen app: iOS draws its clock, battery and Wi-Fi as a pill down the right edge
    (folded: about 84 wide by 160 tall; sideways: about 60 by 112) over the page, and may report no inset for it.
    app7.js sets --pill-w and --pill-h; they are 0 on every other phone and in Safari tabs. */

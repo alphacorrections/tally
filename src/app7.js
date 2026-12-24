@@ -11,7 +11,7 @@ var DUO = { cols: 1, pending: false, t: 0 };
    phone: wider during the first layout, and on the Duo still the old size after a fold or a turn. */
 function duoW() { var c = document.documentElement.clientWidth; return c > 0 ? c : innerWidth; }
 function duoBand() { var w = duoW(); return w < 640 ? 0 : w < 760 ? 1 : 2; }
-function duoColsFor() { var b = duoBand(), w = duoW(); if (!b) return 1; if (b === 1) return 2; return (w - 28 - 28) / 3 >= 280 ? 3 : 2; }
+function duoColsFor() { var b = duoBand(), w = duoW(); if (!b) return 1; if (b === 1) return 2; if (document.documentElement.classList.contains('pillside')) w -= 72; /* the button column on the right edge */ return (w - 28 - 28) / 3 >= 280 ? 3 : 2; }
 /* the setup wizard stays one column */
 function duoSkip() { return !S.profile.name; }
 function duoTyping() { var a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio'); }
@@ -33,6 +33,15 @@ function duoBlocks(main) {
     gen.forEach(function (b, k) { var t = b[0].classList.contains('tp-sect') ? b[0].textContent.toLowerCase() : ''; if (k === 0 || /your bills|small recurring/.test(t)) L = L.concat(b); else R = R.concat(b); });
     return L.length && R.length ? [L, R] : gen;
   }
+  /* a song: its name and lyrics on the left, the takes and notes on the right, the same for every song */
+  if (VIEW === 'together' && !duoBlocks.inner && main.querySelector('#sg_lyrics')) {
+    duoBlocks.inner = 1; var sg = duoBlocks(main); duoBlocks.inner = 0;
+    var SL = [], SR = [];
+    sg.forEach(function (b) { var t = b[0].classList.contains('tp-sect') ? b[0].textContent.trim().toLowerCase() : ''; if (/^(audio|song notes)/.test(t)) SR = SR.concat(b); else SL = SL.concat(b); });
+    return SL.length && SR.length ? [SL, SR] : sg;
+  }
+  /* Explore's front page: the line of the day across the top, the tiles in one row under it */
+  if (VIEW === 'explore' && main.querySelector(':scope > .exgrid')) return [];
   var kids = [].slice.call(main.children), out = [], cur = null;
   kids.forEach(function (el) {
     if (el.classList.contains('top') || el.classList.contains('flowhead') || el.classList.contains('tgnav') || el.classList.contains('duorail') || el.classList.contains('duo-cols')) return; /* headers stay full width */
@@ -83,7 +92,8 @@ function duoLayout() {
   var big = Math.max.apply(null, hs), sum = hs.reduce(function (a, x) { return a + x; }, 0);
   if (n === 3 && big > 2 * (sum - big)) { n = 2; main.style.setProperty('--cols', 2); wrap.removeChild(cols.pop()); }
   /* a tiny block beside one big one (Calendar's month switcher) would leave a near-empty column: keep one column */
-  if (blocks.length === 2 && Math.min(hs[0], hs[1]) < 0.15 * Math.max(hs[0], hs[1])) { duoFlat(main); if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
+  var form0 = blocks.length === 2 && hs[0] < 200 && !blocks[0][0].classList.contains('tp-sect') && blocks[0].some(function (el) { return el.querySelector && el.querySelector('input:not([type=hidden]),textarea'); }) && VIEW !== 'ask'; /* an Add box alone beside its list (To-do, Music, Shop) */
+  if (form0 || (blocks.length === 2 && Math.min(hs[0], hs[1]) < 0.15 * Math.max(hs[0], hs[1]))) { duoFlat(main); if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
   /* two ways to fill the columns, keep whichever ends more even:
      in reading order (each column takes its share, then the next), or each block to the shortest column so far */
   var plan = function (shortest) {
