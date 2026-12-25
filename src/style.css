@@ -1387,3 +1387,9 @@ html[data-band="2"] .hubtile,html[data-band="2"] .hubnext{min-height:clamp(150px
 /* folded Duo: the header and the Money tile sit left of the clock pill; the six tiles start below it */
 html.pillfold .tp-wrap.hub>.top{padding-right:76px}
 html.pillfold .tp-wrap.hub .hubhero{margin-right:68px!important;width:auto;min-height:168px}
+
+/* the little arrow beside a balance: which way it last moved */
+.trend{display:inline-flex;vertical-align:-1px;margin-right:4px;font-style:normal}
+.trend svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.trend.good{color:var(--ok)}.trend.bad{color:var(--bad)}
+em .trend svg{width:11px;height:11px}

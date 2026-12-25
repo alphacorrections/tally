@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.24.7';
+var APP_VERSION = '2026.12.24.8';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -662,6 +662,28 @@ function paydaysBetween(from, to) {
   return out;
 }
 function cardBal(c) { for (var i = S.snaps.length - 1; i >= 0; i--) { var cb = S.snaps[i].cards; if (cb && cb[c.id] != null) return r2((+cb[c.id] || 0) + sumAmt(txnsAfter('c:' + c.id, S.snaps[i]))); } return r2((+c.bal || 0) + sumAmt(txnsAfter('c:' + c.id, null))); }
+/* Which way a balance last moved, for the little arrow beside it (Kevin, Dec 24). cur is the number on screen.
+   Walks back through the check-ins to the last one that held a different number. Nothing if the number has not
+   moved in the last 14 days, so an account nobody has touched for a month carries no stale arrow. */
+function balTrend(kind, id, cur) {
+  var key = kind === 'c' ? 'cards' : 'bal', seen = today();
+  for (var i = S.snaps.length - 1; i >= 0; i--) {
+    var m = S.snaps[i][key]; if (!m || m[id] == null) continue; var v = +m[id] || 0;
+    if (Math.abs(v - cur) < 0.5) { seen = S.snaps[i].date; continue; }
+    if (daysBetween(seen, today()) > 14) return null;
+    return { diff: r2(cur - v), since: S.snaps[i].date, up: cur > v };
+  }
+  return null;
+}
+function trendWords(t) { return (t.up ? 'Up ' : 'Down ') + money(Math.abs(t.diff)) + ' since ' + shortDate(t.since); }
+/* the arrow itself. Green when the move is good for you and red when it is not: for money you have, up is good;
+   for money you owe (cards, loans), down is good. The arrow always points the way the number went. */
+function trendMark(kind, id, cur, owed) {
+  var t = balTrend(kind, id, cur); if (!t) return '';
+  var w = trendWords(t);
+  return '<i class="trend ' + ((owed ? !t.up : t.up) ? 'good' : 'bad') + '" role="img" aria-label="' + w + '" title="' + w + '"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="' + (t.up ? 'M6 10V2.5M2.5 6 6 2.5 9.5 6' : 'M6 2v7.5M2.5 6 6 9.5 9.5 6') + '"/></svg></i>';
+}
+function trendTxt(kind, id, cur) { var t = balTrend(kind, id, cur); return t ? (t.up ? ' ↑' : ' ↓') : ''; }
 /* card cycle: which statement a charge on `date` lands on, and when that is due */
 function cardCloseOnOrAfter(c, date) { if (!c.stmtDay) return null; var d = parseD(date), x = ymd(clampDay(d.getFullYear(), d.getMonth(), +c.stmtDay)); return x >= date ? x : ymd(clampDay(d.getFullYear(), d.getMonth() + 1, +c.stmtDay)); }
 function cardLastClose(c, date) { if (!c.stmtDay) return null; var d = parseD(date), x = ymd(clampDay(d.getFullYear(), d.getMonth(), +c.stmtDay)); return x <= date ? x : ymd(clampDay(d.getFullYear(), d.getMonth() - 1, +c.stmtDay)); }

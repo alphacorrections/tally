@@ -1408,6 +1408,12 @@ html[data-band="2"] .hubtile,html[data-band="2"] .hubnext{min-height:clamp(150px
 html.pillfold .tp-wrap.hub>.top{padding-right:76px}
 html.pillfold .tp-wrap.hub .hubhero{margin-right:68px!important;width:auto;min-height:168px}
 
+/* the little arrow beside a balance: which way it last moved */
+.trend{display:inline-flex;vertical-align:-1px;margin-right:4px;font-style:normal}
+.trend svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.trend.good{color:var(--ok)}.trend.bad{color:var(--bad)}
+em .trend svg{width:11px;height:11px}
+
 </style>
 </head>
 <body class="tp-page">
@@ -1417,7 +1423,7 @@ html.pillfold .tp-wrap.hub .hubhero{margin-right:68px!important;width:auto;min-h
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.24.7';
+var APP_VERSION = '2026.12.24.8';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -2079,6 +2085,28 @@ function paydaysBetween(from, to) {
   return out;
 }
 function cardBal(c) { for (var i = S.snaps.length - 1; i >= 0; i--) { var cb = S.snaps[i].cards; if (cb && cb[c.id] != null) return r2((+cb[c.id] || 0) + sumAmt(txnsAfter('c:' + c.id, S.snaps[i]))); } return r2((+c.bal || 0) + sumAmt(txnsAfter('c:' + c.id, null))); }
+/* Which way a balance last moved, for the little arrow beside it (Kevin, Dec 24). cur is the number on screen.
+   Walks back through the check-ins to the last one that held a different number. Nothing if the number has not
+   moved in the last 14 days, so an account nobody has touched for a month carries no stale arrow. */
+function balTrend(kind, id, cur) {
+  var key = kind === 'c' ? 'cards' : 'bal', seen = today();
+  for (var i = S.snaps.length - 1; i >= 0; i--) {
+    var m = S.snaps[i][key]; if (!m || m[id] == null) continue; var v = +m[id] || 0;
+    if (Math.abs(v - cur) < 0.5) { seen = S.snaps[i].date; continue; }
+    if (daysBetween(seen, today()) > 14) return null;
+    return { diff: r2(cur - v), since: S.snaps[i].date, up: cur > v };
+  }
+  return null;
+}
+function trendWords(t) { return (t.up ? 'Up ' : 'Down ') + money(Math.abs(t.diff)) + ' since ' + shortDate(t.since); }
+/* the arrow itself. Green when the move is good for you and red when it is not: for money you have, up is good;
+   for money you owe (cards, loans), down is good. The arrow always points the way the number went. */
+function trendMark(kind, id, cur, owed) {
+  var t = balTrend(kind, id, cur); if (!t) return '';
+  var w = trendWords(t);
+  return '<i class="trend ' + ((owed ? !t.up : t.up) ? 'good' : 'bad') + '" role="img" aria-label="' + w + '" title="' + w + '"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="' + (t.up ? 'M6 10V2.5M2.5 6 6 2.5 9.5 6' : 'M6 2v7.5M2.5 6 6 9.5 9.5 6') + '"/></svg></i>';
+}
+function trendTxt(kind, id, cur) { var t = balTrend(kind, id, cur); return t ? (t.up ? ' ↑' : ' ↓') : ''; }
 /* card cycle: which statement a charge on `date` lands on, and when that is due */
 function cardCloseOnOrAfter(c, date) { if (!c.stmtDay) return null; var d = parseD(date), x = ymd(clampDay(d.getFullYear(), d.getMonth(), +c.stmtDay)); return x >= date ? x : ymd(clampDay(d.getFullYear(), d.getMonth() + 1, +c.stmtDay)); }
 function cardLastClose(c, date) { if (!c.stmtDay) return null; var d = parseD(date), x = ymd(clampDay(d.getFullYear(), d.getMonth(), +c.stmtDay)); return x <= date ? x : ymd(clampDay(d.getFullYear(), d.getMonth() - 1, +c.stmtDay)); }
@@ -2637,7 +2665,7 @@ function creditPage() {
   /* what moves it */
   var lu = limitUse(), cards = S.cards.filter(function (c) { return !c.off && +c.limit; });
   h += '<div class="tp-sect"><span>Card use vs. limits</span><span class="sp"></span><span>' + (lu != null ? lu + '% overall' : '') + '</span></div><div class="glass pad">';
-  h += cards.length ? cards.map(function (c) { var pc = Math.round(cardBal(c) / c.limit * 100); return '<div class="hbar"><div class="hl"><span>' + esc(c.name) + '</span><b>' + pc + '%<em>' + money(cardBal(c)) + ' of ' + moneyK(+c.limit) + '</em></b></div><span class="bar"><i style="width:' + Math.min(100, pc) + '%' + (pc >= 30 ? ';background:var(--warn)' : '') + '"></i></span></div>'; }).join('') + '<p class="small muted mb0" style="margin-top:12px">Under 30% helps, under 10% helps more. What counts is the balance on each statement’s closing date, so paying before it closes lowers what gets reported.</p>' : '<div class="empty">Add credit limits to your cards to see this.</div>';
+  h += cards.length ? cards.map(function (c) { var pc = Math.round(cardBal(c) / c.limit * 100); return '<div class="hbar"><div class="hl"><span>' + esc(c.name) + '</span><b>' + pc + '%<em>' + trendMark('c', c.id, cardBal(c), true) + money(cardBal(c)) + ' of ' + moneyK(+c.limit) + '</em></b></div><span class="bar"><i style="width:' + Math.min(100, pc) + '%' + (pc >= 30 ? ';background:var(--warn)' : '') + '"></i></span></div>'; }).join('') + '<p class="small muted mb0" style="margin-top:12px">Under 30% helps, under 10% helps more. What counts is the balance on each statement’s closing date, so paying before it closes lowers what gets reported.</p>' : '<div class="empty">Add credit limits to your cards to see this.</div>';
   h += '</div><div class="tp-sect"><span>What matters most</span></div><div class="glass">' +
     [['check', 'Paying on time', 'The biggest factor. Tally reminds you before every due date.'], ['card', 'How much of your limits you use', 'Second biggest. Watch the bars above.'], ['calendar', 'Age of your accounts', 'Keeping old cards open helps, even if you rarely use them.'], ['bell', 'New applications', 'Each hard inquiry dips the score a little for about a year.']].map(function (x) { return '<div class="tp-row static"><span class="tp-tile">' + TP.svg(x[0]) + '</span><span class="tp-t"><b>' + x[1] + '</b><span>' + x[2] + '</span></span></div>'; }).join('') + '</div>';
   h += '<p class="small muted">Credit Karma doesn’t let other apps read your score, so you type it in. Once a month at check-in is plenty.</p>';
@@ -2840,7 +2868,7 @@ PAGES.accounts = function () {
 function acctRow(a) {
   var b = acctBal(a.id), src = acctSource(a.id), fed = bankFed('a:' + a.id), sub = fed == null ? KIND_NAME[a.kind] : '', extra = '', cush = '';
   if (a.floor && (a.kind === 'save' || a.kind === 'spend')) { var free = b - a.floor; sub += ' · ' + (free >= 0 ? money(free) + ' above cushion' : money(-free) + ' under cushion'); extra = '<span class="bar thin cush" style="margin-top:6px"><i style="width:' + Math.min(100, b / Math.max(b, a.floor * 1.5) * 100).toFixed(1) + '%' + (free < 0 ? ';background:var(--warn)' : '') + '"></i><em style="left:' + Math.min(100, a.floor / Math.max(b, a.floor * 1.5) * 100).toFixed(1) + '%"></em></span>'; }
-  return '<div class="rowwrap"><button class="tp-row" data-act="srcTx" data-a="a:' + a.id + '"><span class="tp-tile">' + esc(a.name.charAt(0).toUpperCase()) + '</span><span class="tp-t"><b>' + esc(a.name) + '</b><span>' + (fed == null ? esc(sub) + srcTag(fed, src) : srcTag(fed, src).slice(3) + esc(sub)) + '</span>' + extra + '</span><span class="amt">' + money(b) + '</span></button><button class="ibtn sm rowgear" data-act="acctEdit" data-id="' + a.id + '" aria-label="Settings for ' + esc(a.name) + '">' + TP.svg('gear') + '</button></div>';
+  return '<div class="rowwrap"><button class="tp-row" data-act="srcTx" data-a="a:' + a.id + '"><span class="tp-tile">' + esc(a.name.charAt(0).toUpperCase()) + '</span><span class="tp-t"><b>' + esc(a.name) + '</b><span>' + (fed == null ? esc(sub) + srcTag(fed, src) : srcTag(fed, src).slice(3) + esc(sub)) + '</span>' + extra + '</span><span class="amt">' + trendMark('a', a.id, b, a.kind === 'loan') + money(b) + '</span></button><button class="ibtn sm rowgear" data-act="acctEdit" data-id="' + a.id + '" aria-label="Settings for ' + esc(a.name) + '">' + TP.svg('gear') + '</button></div>';
 }
 /* where a number comes from: the bank feed, or you */
 function bankFed(t) { if (typeof BANK === 'undefined' || !BANK.on()) return null; var mp = BANK.map(), hit = false; Object.keys(mp).forEach(function (k) { if (mp[k] === t) hit = true; }); return hit; }
@@ -2873,7 +2901,7 @@ PAGES.cards = function () {
     var pct = c.limit ? Math.min(100, b / c.limit * 100) : 0;
     var due = nextDueDate(c.dueDay, td), sto = stmtFor(c.id, due);
     h += '<div class="ccard tp-rise" style="--i:' + i + '"><button class="ibtn sm rowgear" data-act="cardEdit" data-id="' + c.id + '" aria-label="Settings for ' + esc(c.name) + '">' + TP.svg('gear') + '</button><button class="ccmain" data-act="srcTx" data-a="c:' + c.id + '"><span class="face' + (f.lt ? ' lt' : '') + '" style="' + f.style + '"><span class="top2"><b>' + esc(c.name) + '</b>' + (nd ? pillDays(daysBetween(td, nd.date), nd.st === 'paid').replace('tp-plain', 'light') : '') + '</span><span>' + esc([c.use ? 'Use for ' + c.use : '', c.perk].filter(Boolean).join(' · ') || 'Tap the gear to add what it’s best for') + '</span></span>' +
-      '<span class="body"><span class="flex" style="justify-content:space-between"><span class="small muted">' + (bankFed('c:' + c.id) ? '<i class="bkdot"></i>' : '') + 'Balance' + (bankFed('c:' + c.id) == null ? '' : bankFed('c:' + c.id) ? ' from your bank' : ' · you update') + (c.limit ? ' · ' + Math.round(pct) + '% of ' + moneyK(c.limit) : '') + '</span><b class="disp" style="font-size:20px">' + money(b) + '</b></span>' + (c.limit ? '<span class="bar thin"><i style="width:' + pct.toFixed(1) + '%;' + (pct >= 30 ? 'background:var(--warn)' : '') + '"></i></span>' : '') +
+      '<span class="body"><span class="flex" style="justify-content:space-between"><span class="small muted">' + (bankFed('c:' + c.id) ? '<i class="bkdot"></i>' : '') + 'Balance' + (bankFed('c:' + c.id) == null ? '' : bankFed('c:' + c.id) ? ' from your bank' : ' · you update') + (c.limit ? ' · ' + Math.round(pct) + '% of ' + moneyK(c.limit) : '') + '</span><b class="disp" style="font-size:20px">' + trendMark('c', c.id, b, true) + money(b) + '</b></span>' + (c.limit ? '<span class="bar thin"><i style="width:' + pct.toFixed(1) + '%;' + (pct >= 30 ? 'background:var(--warn)' : '') + '"></i></span>' : '') +
       '<span class="row2"><span>Statement closes<b>' + (ns ? DOW[parseD(ns.date).getDay()] + ', ' + shortDate(ns.date) : (c.stmtDay ? 'the ' + ordinal(c.stmtDay) : 'Not set')) + '</b></span><span>Payment due<b>' + (nd ? DOW[parseD(nd.date).getDay()] + ', ' + shortDate(nd.date) : (c.dueDay ? 'the ' + ordinal(c.dueDay) : 'Not set')) + '</b></span></span></span></button>' +
       (due ? '<button class="ccstmt' + (sto ? '' : ' need') + '" data-act="stmt" data-card="' + c.id + '" data-ym="' + due.slice(0, 7) + '"><span>' + (sto && sto.amt === '' && sto.plan !== '' && sto.plan != null ? 'Paying ' + money(+sto.plan, 1) + ' due ' + shortDate(due) + ' · add the statement' : sto ? 'Statement due ' + shortDate(due) + (sto.st === 'paid' ? ' · paid' : sto.plan !== '' && sto.plan != null && +sto.plan !== +sto.amt ? ' · paying ' + money(+sto.plan, 1) : +c.fixedPay ? ' · paying ' + money(Math.min(+c.fixedPay, +sto.amt), 1) : '') : 'Add the statement balance due ' + shortDate(due)) + '</span><b>' + (sto && sto.amt !== '' ? money(+sto.amt, 1) : '+') + '</b></button>' : '') + cycleLine(c) + (+c.fixedPay ? (function () { var po = payoffMonth(c); return '<button class="ccstmt cyc" data-act="cardEdit" data-id="' + c.id + '"><span>Paying ' + money(+c.fixedPay) + ' a month' + (po ? ' \u00b7 paid off around ' + po.label + ' (' + po.months + ' payments)' : '') + '</span><b>' + TP.svg('pencil') + '</b></button>'; })() : '') + '</div>';
   });
@@ -4672,7 +4700,7 @@ ACT.srcTx = function (d) {
   var src = d.a, isCard = src.indexOf('c:') === 0, o = isCard ? byId(S.cards, src.slice(2)) : byId(S.accounts, src.slice(2)); if (!o) return;
   var td = today(), list = (S.txns || []).filter(function (x) { return x.src === src; }).sort(function (a, b) { return (b.at || b.date) < (a.at || a.date) ? -1 : 1; }), mo = sumAmt(list.filter(function (x) { return x.date >= monthStart(td); }));
   var spendable = isCard || o.kind === 'spend' || o.kind === 'save';
-  sheet(sxHead(o.name) + '<div class="kv"><span>' + (isCard ? 'Balance' : o.kind === 'loan' ? 'Still owed' : 'Balance now') + '</span><b>' + money(isCard ? cardBal(o) : acctBal(o.id), 1) + '</b></div>' + (spendable ? '<div class="kv"><span>Spent in ' + MONTHS[parseD(td).getMonth()] + '</span><b>' + money(mo, 1) + '</b></div>' : '') +
+  sheet(sxHead(o.name) + '<div class="kv"><span>' + (isCard ? 'Balance' : o.kind === 'loan' ? 'Still owed' : 'Balance now') + '</span><b>' + trendMark(isCard ? 'c' : 'a', o.id, isCard ? cardBal(o) : acctBal(o.id), isCard || o.kind === 'loan') + money(isCard ? cardBal(o) : acctBal(o.id), 1) + '</b></div>' + (function (t) { return t ? '<p class="small muted" style="margin:2px 0 8px;text-align:right">' + trendWords(t) + '</p>' : ''; })(balTrend(isCard ? 'c' : 'a', o.id, isCard ? cardBal(o) : acctBal(o.id))) + (spendable ? '<div class="kv"><span>Spent in ' + MONTHS[parseD(td).getMonth()] + '</span><b>' + money(mo, 1) + '</b></div>' : '') +
     '<label class="tp-label">Recent purchases</label>' + (list.length ? '<div class="glass">' + list.slice(0, 30).map(function (x) { return '<button class="tp-row" data-act="qaEdit" data-id="' + x.id + '">' + dateBox(x.date) + '<span class="tp-t"><b>' + esc(x.note || x.cat || 'Purchase') + '</b><span>' + esc(x.cat || 'Other') + (x.ext || x.bank ? ' · bank' : '') + (x.shared ? ' · <span class="togtag">Together</span>' : '') + '</span></span><span class="amt">' + money(+x.amt, 1) + '</span></button>'; }).join('') + '</div>' : '<p class="small muted">' + (spendable ? 'No purchases yet. They show up here from your bank, or when you log one with +.' : (o.kind === 'loan' ? 'This is a loan. Tally tracks what you still owe. Add its monthly payment under Bills so it shows on your calendar.' : 'Purchases don’t come out of this kind of account. Its balance history is on the chart above the list.')) + '</p>') +
     '<div class="acts">' + (list.length > 30 ? '<button class="tp-btn tp-ghost" data-act="srcAll" data-a="' + esc(src) + '">See all ' + list.length + '</button>' : list.length ? '<button class="tp-btn tp-ghost" data-act="srcAll" data-a="' + esc(src) + '">Open in Spending</button>' : '') + '<button class="tp-btn tp-ghost" data-act="' + (isCard ? 'cardEdit' : 'acctEdit') + '" data-id="' + o.id + '">Settings</button></div>');
 };
@@ -5524,8 +5552,8 @@ function findAll(q) {
   FINDX.forEach(function (f) { if (has(f[0]) || f[1].split(' ').some(function (w) { return w.indexOf(q) === 0 || q.indexOf(w) === 0; })) add('Places', 'compass', f[0], 'Go there', 'findGo', ' data-a="' + f[2] + '"'); });
   GUIDE.forEach(function (g) { if (has(g[2]) && PAGES[g[0]] && !out.some(function (o) { return o.title === g[2]; })) add('Places', g[1], g[2], g[3], 'findGo', ' data-a="' + g[0] + '"'); });
   S.bills.forEach(function (b) { if (has(b.name)) add('Bills', 'receipt', b.name, (b.amount ? money(+b.amount) : 'No amount') + (b.day ? ' · due the ' + ordinal(+b.day) : '') + (b.off ? ' · paused' : ''), 'billEdit', ' data-id="' + esc(b.id) + '"'); });
-  S.cards.forEach(function (c) { if (!c.off && has(c.name)) add('Cards and accounts', 'card', c.name, 'Card · ' + money(cardBal(c)), 'srcTx', ' data-a="c:' + esc(c.id) + '"'); });
-  S.accounts.forEach(function (a) { if (!a.closed && has(a.name)) add('Cards and accounts', 'bank', a.name, KIND_NAME[a.kind] + ' · ' + money(acctBal(a.id)), 'srcTx', ' data-a="a:' + esc(a.id) + '"'); });
+  S.cards.forEach(function (c) { if (!c.off && has(c.name)) add('Cards and accounts', 'card', c.name, 'Card · ' + money(cardBal(c)) + trendTxt('c', c.id, cardBal(c)), 'srcTx', ' data-a="c:' + esc(c.id) + '"'); });
+  S.accounts.forEach(function (a) { if (!a.closed && has(a.name)) add('Cards and accounts', 'bank', a.name, KIND_NAME[a.kind] + ' · ' + money(acctBal(a.id)) + trendTxt('a', a.id, acctBal(a.id)), 'srcTx', ' data-a="a:' + esc(a.id) + '"'); });
   S.goals.forEach(function (g) { if (has(g.name)) add('Goals', 'target', g.name, money(goalNow(g)) + ' of ' + money(+g.target || 0), 'goalEdit', ' data-id="' + esc(g.id) + '"'); });
   if (typeof SH !== 'undefined' && SH.on() && SH.doc) {
     shLive('todo').forEach(function (x) { if (!x.done && has(x.text)) add('Together', 'check', x.text, 'To-do', 'findGo', ' data-a="together:todo"'); });
