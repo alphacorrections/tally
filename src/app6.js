@@ -1,17 +1,53 @@
 /* ====================================================================
-   Learning (Together › book tab)
-   Tell Tally what the two of you want to learn. It plans a course and gives one short lesson a day to
-   practise together, with a note each evening. The next lesson unlocks when you mark today's done, and
+   Learning: on your own (the Learn page, from the home screen) and together (Together › book tab)
+   Tell Tally what you want to learn. It plans a course and gives one short lesson a day, with a note
+   each evening. The next lesson unlocks when you mark today's done, and
    arrives the next day, so nothing piles up. Past lessons stay listed under each subject.
    Shared data (Together doc): learn (subjects, with the course outline) and lessons. A lesson's id is
    built from its subject and number, so two phones making the same lesson can't create two.
    ==================================================================== */
 TP.icons.book = '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/>';
-var LEARN = null, LEARNTRY = {};
+var LEARN = null, LEARNTRY = {}, LADD = 'us';
+/* A subject lives in one of two places (Kevin, Dec 24: Learn is its own part of the app, Together's is separate).
+   'us': the Together doc (learn, lessons, lessonqr), shared by the two of you.
+   'me': your own Tally data (S.learn, S.lessons, S.lessonqr), saved with your account; no partner needed.
+   Lookups by id search both, so a lesson that finishes writing after you have moved to another page still lands in
+   the right place. learnOn() means Together's Learning is available. */
 function learnOn() { return typeof SH !== 'undefined' && SH.on() && SH.doc && shLive('people').length; }
-function learnById(id) { return shLive('learn').filter(function (t) { return t.id === id; })[0] || null; }
-function lessonsOf(tid) { return shLive('lessons').filter(function (l) { return l.topic === tid; }).sort(function (a, b) { return (+a.n || 0) - (+b.n || 0); }); }
-function lessonById(id) { return shLive('lessons').filter(function (l) { return l.id === id; })[0] || null; }
+function lrnMine(k) { if (!Array.isArray(S[k])) S[k] = []; return S[k]; }
+function lrnList(sc) { return sc === 'me' ? lrnMine('learn').slice() : learnOn() ? shLive('learn') : []; }
+function lrnAll() { return lrnList('me').concat(lrnList('us')); }
+function lrnHas(k, id) { return lrnMine(k).some(function (x) { return x.id === id; }); }
+function learnScope(t) { return t && lrnHas('learn', t.id) ? 'me' : 'us'; }
+function lessonScope(l) { return l && (lrnHas('lessons', l.id) || lrnHas('learn', l.topic)) ? 'me' : 'us'; }
+function lrnHere() { return VIEW === 'learn' ? 'me' : 'us'; }
+function lrnBy() { try { return (SH.cfg && SH.cfg.me) || 'me'; } catch (e) { return 'me'; } }
+function lrnPeople(sc) { if (sc === 'us') { try { return [shMe().name, shThem().name]; } catch (e) {} } return [S.profile.name || 'Me']; }
+function lrnQr(sc) { return sc === 'me' ? lrnMine('lessonqr').slice() : learnOn() ? shLive('lessonqr') : []; }
+function learnById(id) { return lrnAll().filter(function (t) { return t.id === id; })[0] || null; }
+function lessonsOf(tid) { return (lrnHas('learn', tid) ? lrnMine('lessons') : learnOn() ? shLive('lessons') : []).filter(function (l) { return l.topic === tid; }).sort(function (a, b) { return (+a.n || 0) - (+b.n || 0); }); }
+function lessonById(id) { return lrnMine('lessons').filter(function (l) { return l.id === id; })[0] || (learnOn() ? shLive('lessons').filter(function (l) { return l.id === id; })[0] : null) || null; }
+/* Save one item. sc says where it belongs; left out, the item decides (a subject by its id, a lesson by its subject,
+   a quiz answer by its lesson). Your own lists hold no "deleted" markers: a deleted item is simply removed. */
+function lrnTouch(kind, item, sc) {
+  if (!sc) sc = kind === 'learn' ? learnScope(item) : kind === 'lessons' ? lessonScope(item) : lessonScope(lessonById(item.lesson) || { id: item.lesson, topic: '' });
+  if (sc !== 'me') { shTouch(kind, item); return; }
+  item.upd = new Date().toISOString();
+  var arr = lrnMine(kind), i = arr.map(function (x) { return x.id; }).indexOf(item.id);
+  if (item.del) { if (i >= 0) arr.splice(i, 1); } else if (i >= 0) arr[i] = item; else arr.push(item);
+  save(); learnSoloSoon();
+}
+/* So your partner can see what you are learning on your own: each of your own subjects leaves one line in the
+   Together doc (its name and how many lessons are done, nothing else). Kept in step after every change. */
+var LSOLO = 0;
+function learnSoloSoon() { clearTimeout(LSOLO); LSOLO = setTimeout(function () { try { learnSoloSync(); } catch (e) {} }, 400); }
+function learnSoloSync() {
+  if (!learnOn()) return; var me = SH.cfg.me, want = {}, have = {};
+  lrnMine('learn').forEach(function (t) { var st = learnState(t); want[('so' + me + '_' + t.id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)] = { name: t.name, n: st.done.length, total: st.total, paused: !!t.paused }; });
+  ((SH.doc && SH.doc.solo) || []).forEach(function (x) { if (x.by === me) have[x.id] = x; });
+  Object.keys(want).forEach(function (id) { var w = want[id], h = have[id]; if (!h || h.del || h.name !== w.name || h.n !== w.n || h.total !== w.total || !!h.paused !== w.paused) shTouch('solo', { id: id, by: me, name: w.name, n: w.n, total: w.total, paused: w.paused }); });
+  Object.keys(have).forEach(function (id) { if (!want[id] && !have[id].del) shTouch('solo', { id: id, by: me, del: true }); });
+}
 function learnState(t) {
   var ls = lessonsOf(t.id), td = today(), cur = ls.filter(function (l) { return !l.done; })[0] || null, done = ls.filter(function (l) { return l.done; });
   var days = {}; done.forEach(function (l) { days[String(l.done).slice(0, 10)] = 1; });
@@ -28,24 +64,36 @@ PAGES.together = function () {
   h = h.replace(/(<div class="seg shtabs" role="tablist">[\s\S]*?)(<\/div>)/, function (m, a, b) { return (SHV === 'learn' ? a.replace(/ class="on"/g, ' class=""').replace(/class="mtab on"/g, 'class="mtab"').replace(/aria-selected="true"/g, 'aria-selected="false"') : a) + tab + b; });
   if (SHV !== 'learn') return h;
   var at = h.indexOf('<div class="seg shtabs"'), end = h.indexOf('</div>', at) + 6, t = LEARN && learnById(LEARN);
-  return h.slice(0, end) + (t ? learnTopicPage(t) : learnPage());
+  if (t && learnScope(t) !== 'us') t = null;
+  return h.slice(0, end) + (t ? learnTopicPage(t) : learnPage('us'));
 };
 var _shTab50 = ACT.shTab;
 ACT.shTab = function (d) { if (d.a !== 'learn') LEARN = null; return _shTab50.apply(this, arguments); };
 var _goHash50 = goHash;
-goHash = function (h) { var m = /^#?together\/learn(?:\/([a-z0-9]+))?$/.exec(String(h || '')); if (m) { try { closeSheet(); } catch (e) {} SHV = 'learn'; LEARN = m[1] || null; VIEW = 'together'; render(); window.scrollTo(0, 0); if (SH.on()) SH.pull(); return; } return _goHash50.apply(this, arguments); };
-ACT.learnGo = function (d) { closeSheet(); SHV = 'learn'; LEARN = d.id || null; VIEW = 'together'; render(); window.scrollTo(0, 0); };
+goHash = function (h) { var own = /^#?learn(?:\/([a-z0-9]+))?$/.exec(String(h || '')); if (own) { try { closeSheet(); } catch (e) {} LEARN = own[1] || null; VIEW = 'learn'; render(); window.scrollTo(0, 0); return; }
+  var m = /^#?together\/learn(?:\/([a-z0-9]+))?$/.exec(String(h || '')); if (m) { try { closeSheet(); } catch (e) {} SHV = 'learn'; LEARN = m[1] || null; VIEW = 'together'; render(); window.scrollTo(0, 0); if (SH.on()) SH.pull(); return; } return _goHash50.apply(this, arguments); };
+/* open a subject where it lives, or a list: data-a "me" or "us" picks the list, else the page you are on decides */
+ACT.learnGo = function (d) {
+  closeSheet(); var t = d.id && learnById(d.id), sc = t ? learnScope(t) : d.a === 'me' || d.a === 'us' ? d.a : lrnHere();
+  LEARN = t ? t.id : null; if (sc === 'me') VIEW = 'learn'; else { SHV = 'learn'; VIEW = 'together'; }
+  render(); window.scrollTo(0, 0);
+};
+/* Learn, on your own: its own page, reached from the home screen */
+PAGES.learn = function () {
+  var t = LEARN && learnById(LEARN); if (t && learnScope(t) !== 'me') t = null;
+  return topBar('Learn', 'One short lesson a day', 'home') + (t ? learnTopicPage(t) : learnPage('me'));
+};
 
-function learnDedupe() {
-  var by = {}, n = 0; shLive('learn').forEach(function (t) { (by[t.name.toLowerCase().trim()] = by[t.name.toLowerCase().trim()] || []).push(t); });
+function learnDedupe(sc) {
+  var by = {}, n = 0; lrnList(sc || 'us').forEach(function (t) { (by[t.name.toLowerCase().trim()] = by[t.name.toLowerCase().trim()] || []).push(t); });
   Object.keys(by).forEach(function (k) { var g = by[k]; if (g.length < 2) return;
     g.sort(function (a, b) { var da = learnState(a).done.length, db = learnState(b).done.length; return db - da || ((a.addedAt || '') < (b.addedAt || '') ? -1 : 1); });
-    g.slice(1).forEach(function (t) { if (learnState(t).done.length) return; lessonsOf(t.id).forEach(lessonDrop); t.del = true; shTouch('learn', t); if (LEARN === t.id) LEARN = g[0].id; n++; }); });
+    g.slice(1).forEach(function (t) { if (learnState(t).done.length) return; lessonsOf(t.id).forEach(function (l) { lessonDrop(l, sc || 'us'); }); t.del = true; lrnTouch('learn', t, sc || 'us'); if (LEARN === t.id) LEARN = g[0].id; n++; }); });
   return n;
 }
 /* A deleted lesson only needs to say "deleted": keep its id, subject and number and drop the text, so the shared
    doc doesn't carry dead lessons around. Only ever done to items already deleted. */
-function lessonDrop(l) { shLive('lessonqr').forEach(function (a) { if (a.lesson === l.id) shTouch('lessonqr', { id: a.id, lesson: l.id, del: true }); }); shTouch('lessons', { id: l.id, topic: l.topic, n: l.n, del: true }); }
+function lessonDrop(l, sc) { sc = sc === 'me' || sc === 'us' ? sc : lessonScope(l); lrnQr(sc).forEach(function (a) { if (a.lesson === l.id) lrnTouch('lessonqr', { id: a.id, lesson: l.id, del: true }, sc); }); lrnTouch('lessons', { id: l.id, topic: l.topic, n: l.n, del: true }, sc); }
 function learnSlim() {
   if (!learnOn()) return 0; var n = 0;
   ((SH.doc && SH.doc.lessons) || []).slice().forEach(function (l) { if (l.del && (l.items || l.quiz || l.intro != null || l.title != null || l.practice || l.qa)) { shTouch('lessons', { id: l.id, topic: l.topic, n: l.n, del: true }); n++; } });
@@ -54,15 +102,29 @@ function learnSlim() {
 var _pull61 = SH.pull;
 SH.pull = function () { var r = _pull61.apply(this, arguments); if (r && r.then) r.then(function () { setTimeout(function () { try { learnSlim(); } catch (e) {} }, 0); }); return r; };
 function learnHourTxt() { var p = S.profile.push || {}, x = p.learnHour == null ? 19 : +p.learnHour; return (x % 12 || 12) + (x < 12 ? ' AM' : ' PM'); }
-function learnPage() {
-  try { learnDedupe(); } catch (e) {}
-  var list = shLive('learn').sort(function (a, b) { return (a.addedAt || '') < (b.addedAt || '') ? -1 : 1; }), p = S.profile.push || {}, noteOn = typeof PUSH !== 'undefined' && PUSH.ok && PUSH.ok() && PUSH.here && PUSH.here() && p.learn !== false;
-  var h = '<div class="glass pad tp-rise"><b>Learn something together</b><p class="small muted" style="margin:4px 0 0">One short lesson a day to practise with each other. ' + (noteOn ? 'Your daily lesson note comes at ' + learnHourTxt() + '.' : 'Turn on notifications (Settings) to get the daily lesson note at ' + learnHourTxt() + '.') + ' The next lesson unlocks when you mark today’s done.</p></div>';
-  if (list.length) h += '<div class="glass mt">' + list.map(function (t) {
+function learnPage(sc) {
+  sc = sc === 'me' ? 'me' : 'us'; try { learnDedupe(sc); } catch (e) {}
+  var me = sc === 'me', list = lrnList(sc).sort(function (a, b) { return (a.addedAt || '') < (b.addedAt || '') ? -1 : 1; }), p = S.profile.push || {}, noteOn = typeof PUSH !== 'undefined' && PUSH.ok && PUSH.ok() && PUSH.here && PUSH.here() && p.learn !== false;
+  var row = function (t) {
     var s = learnState(t), sub = t.paused ? 'Paused' : s.cur && s.open ? 'Today: Lesson ' + s.cur.n + (s.cur.title ? ', ' + s.cur.title : '') : s.doneToday ? 'Done today ✓ Next one tomorrow' : s.cur ? 'Next lesson ' + shortDate(s.cur.open) : 'Next lesson ready to load';
     return '<button class="tp-row" data-act="learnGo" data-id="' + t.id + '"><span class="tp-tile">' + TP.svg('book') + '</span><span class="tp-t"><b>' + esc(t.name) + '</b><span>' + esc(sub) + (s.streak > 1 ? ' · ' + s.streak + ' days in a row' : '') + '</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>';
-  }).join('') + '</div>';
-  return h + '<button class="tp-btn tp-block mt" data-act="learnAdd">+ Learn something new</button>';
+  };
+  var h = '<div class="glass pad tp-rise"><b>' + (me ? 'Learn something on your own' : 'Learn something together') + '</b><p class="small muted" style="margin:4px 0 0">' + (me ? 'One short lesson a day, just for you. ' : 'One short lesson a day to practise with each other. ') + (noteOn ? 'Your daily lesson note comes at ' + learnHourTxt() + '.' : 'Turn on notifications (Settings) to get the daily lesson note at ' + learnHourTxt() + '.') + ' The next lesson unlocks when you mark today’s done.</p></div>';
+  if (list.length) h += '<div class="glass mt">' + list.map(row).join('') + '</div>';
+  h += '<button class="tp-btn tp-block mt" data-act="learnAdd">+ Learn something new</button>';
+  /* the other half: from your own page, what the two of you are learning; from Together's, what each of you is learning alone */
+  var on = learnOn(), them = ''; try { if (on) them = shThem().name; } catch (e) {}
+  if (me) {
+    var ours = on ? lrnList('us') : [];
+    if (ours.length) h += '<div class="tp-sect"><span>Together' + (them ? ' with ' + esc(them) : '') + '</span></div><div class="glass">' + ours.map(row).join('') + '</div>';
+    else if (on) h += '<button class="tp-btn tp-ghost tp-block mt" data-act="learnGo" data-a="us">Learn something together' + (them ? ' with ' + esc(them) : '') + '</button>';
+  } else {
+    var mine = lrnList('me'), theirs = ((SH.doc && SH.doc.solo) || []).filter(function (x) { return !x.del && x.by !== SH.cfg.me && x.name; });
+    if (mine.length || theirs.length) h += '<div class="tp-sect"><span>On your own</span></div><div class="glass">' + mine.map(row).join('') +
+      theirs.map(function (x) { return '<div class="tp-row static"><span class="tp-tile">' + TP.svg('book') + '</span><span class="tp-t"><b>' + esc(shPerson(x.by).name || them || 'Partner') + ': ' + esc(x.name) + '</b><span>' + (x.paused ? 'Paused · ' : '') + (+x.n || 0) + ' of about ' + (+x.total || 0) + ' lessons done</span></span></div>'; }).join('') + '</div>';
+    else h += '<button class="tp-btn tp-ghost tp-block mt" data-act="learnGo" data-a="me">Learn something on your own</button>';
+  }
+  return h;
 }
 
 /* ---------- the teaching method ----------
@@ -78,15 +140,16 @@ function learnTxt(a, k, n) { return (Array.isArray(a) ? a : []).map(function (x)
 
 /* ---------- adding a subject: the mission first, then the course plan and lesson 1 ---------- */
 ACT.learnAdd = function (d) {
-  var have = shLive('learn').map(function (t) { return t.name.toLowerCase(); }), ideas = ['American Sign Language', 'Spanish', 'Portuguese', 'Guitar chords', 'Cooking basics', 'Wine tasting'].filter(function (x) { return have.indexOf(x.toLowerCase()) < 0; });
+  var sc = LADD = lrnHere(), me = sc === 'me';
+  var have = lrnList(sc).map(function (t) { return t.name.toLowerCase(); }), ideas = (me ? ['Piano', 'Archery', 'Spanish', 'Guitar chords', 'Chess openings', 'Drawing'] : ['American Sign Language', 'Spanish', 'Portuguese', 'Guitar chords', 'Cooking basics', 'Wine tasting']).filter(function (x) { return have.indexOf(x.toLowerCase()) < 0; });
   sheet(sxHead('Learn something new') + textField('ln_name', 'What do you want to learn?', (d && d.a) || '', 'e.g. American Sign Language') +
     '<div class="chips trchips">' + ideas.slice(0, 5).map(function (x) { return '<button type="button" class="chip" data-act="learnPick" data-a="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
-    textField('ln_why', 'Why do you two want to learn it?', '', 'e.g. to talk with a Deaf friend, a trip in May, family') +
+    textField('ln_why', me ? 'Why do you want to learn it?' : 'Why do you two want to learn it?', '', me ? 'e.g. play at a family party, a trip in May, for fun' : 'e.g. to talk with a Deaf friend, a trip in May, family') +
     textField('ln_want', 'What do you want to be able to do?', '', 'e.g. hold a 5-minute conversation, order dinner') +
     '<label class="tp-label">Where are you starting?</label>' + seg('ln_level', [['new', 'Total beginners'], ['some', 'Know the basics'], ['more', 'Some experience']], 'new') +
     '<label class="tp-label">Lesson length</label>' + seg('ln_mins', [['5', 'About 5 min'], ['10', '10 min'], ['15', '15 min']], '5') +
     textField('ln_note', 'Anything to leave out, or how you like to learn? (optional)', '', 'e.g. skip grammar terms, lots of games') +
-    '<p class="small muted">Your “why” steers every lesson. Tally searches for trusted sources, plans about 30 lessons and gives you one a day.</p><div class="acts">' + aiBusyBtn('lplan', 'Plan our course', 'learnAddGo', { busy: 'Planning… about 30 seconds' }) + '</div><p class="small muted" id="ln_wait" hidden>Finding trusted sources and planning your lessons. Keep this open; lesson 1 follows right after.</p>');
+    '<p class="small muted">Your “why” steers every lesson. Tally searches for trusted sources, plans about 30 lessons and gives you one a day.</p><div class="acts">' + aiBusyBtn('lplan', me ? 'Plan my course' : 'Plan our course', 'learnAddGo', { busy: 'Planning… about 30 seconds' }) + '</div><p class="small muted" id="ln_wait" hidden>Finding trusted sources and planning your lessons. Keep this open; lesson 1 follows right after.</p>');
 };
 ACT.learnPick = function (d) { var el = document.getElementById('ln_name'); if (el) el.value = d.a; };
 function learnLevelTxt(l) { return { 'new': 'total beginners', some: 'know the basics', more: 'some experience' }[l] || 'total beginners'; }
@@ -94,22 +157,24 @@ ACT.learnAddGo = function () {
   var name = val('ln_name').trim().slice(0, 60), level = val('ln_level') || 'new', mins = +val('ln_mins') || 5, note = val('ln_note').trim().slice(0, 200), why = val('ln_why').trim().slice(0, 240), want = val('ln_want').trim().slice(0, 240);
   if (!name) { toast('What do you want to learn?'); return; }
   if (!why) { toast('Say why you want to learn it. It steers every lesson.'); var w = document.getElementById('ln_why'); if (w) w.focus(); return; }
-  if (shLive('learn').some(function (t) { return t.name.toLowerCase() === name.toLowerCase(); })) { toast('That one’s already on your list.'); return; }
+  var sc = LADD === 'me' ? 'me' : 'us'; if (sc === 'us' && !learnOn()) sc = 'me';
+  if (lrnList(sc).some(function (t) { return t.name.toLowerCase() === name.toLowerCase(); })) { toast('That one’s already on your list.'); return; }
   if (AIB.lplan) return;
-  aiGate(function () { var wt = document.getElementById('ln_wait'); if (wt) wt.hidden = false; aiRun('lplan', aiTask('learnplan', { subject: name, mission: { why: why, wantToBeAbleTo: want, leaveOutOrHowWeLikeToBeTaught: note }, startingAs: learnLevelTxt(level), minutesADay: mins, people: [shMe().name, shThem().name] }), function (j) {
+  aiGate(function () { var wt = document.getElementById('ln_wait'); if (wt) wt.hidden = false; aiRun('lplan', aiTask('learnplan', { subject: name, mission: { why: why, wantToBeAbleTo: want, leaveOutOrHowWeLikeToBeTaught: note }, startingAs: learnLevelTxt(level), minutesADay: mins, people: lrnPeople(sc) }), function (j) {
     var r = j.data || {}, plan = learnTxt(r.lessons, 40, 90);
     if (!plan.length) { rerender(); toast('The course plan didn’t come back. Try again.'); return; }
-    var dup = shLive('learn').filter(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })[0]; if (dup) { closeSheet(); LEARN = dup.id; rerender(); return; }
+    var dup = lrnList(sc).filter(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })[0]; if (dup) { closeSheet(); LEARN = dup.id; rerender(); return; }
     var t = { id: 'l' + uid(), name: name, level: level, note: note, mins: mins, mission: { why: why, want: want }, success: learnTxt(r.success, 3, 160), res: learnLinks(r.resources, 5), comm: learnLinks(r.communities, 3), gaps: String(r.gaps || '').slice(0, 200), records: [], known: [],
-      kind: /^(sign|spoken|skill|knowledge)$/.test(r.kind || '') ? r.kind : 'knowledge', lang: /^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(r.lang || '') ? r.lang : '', about: String(r.about || '').slice(0, 300), plan: plan, by: SH.cfg.me, addedAt: new Date().toISOString() };
-    shTouch('learn', t); closeSheet(); LEARN = t.id; SHV = 'learn'; rerender();
-    learnPush(shMe().name + ' started ' + name + ' in Learning. Lesson 1 is ready.', t.id); learnMake(t, 1, today());
+      kind: /^(sign|spoken|skill|knowledge)$/.test(r.kind || '') ? r.kind : 'knowledge', lang: /^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(r.lang || '') ? r.lang : '', about: String(r.about || '').slice(0, 300), plan: plan, by: lrnBy(), addedAt: new Date().toISOString() };
+    lrnTouch('learn', t, sc); closeSheet(); LEARN = t.id; if (sc === 'us') SHV = 'learn'; rerender();
+    if (sc === 'us') learnPush(shMe().name + ' started ' + name + ' in Learning. Lesson 1 is ready.', t.id);
+    learnMake(t, 1, today());
   }); });
 };
 /* a subject started before missions existed, or a mission that changed */
 ACT.learnMission = function (d) {
   var t = learnById(d.id); if (!t) return; var m = t.mission || {};
-  sheet(sxHead('Why you’re learning ' + t.name) + textField('lm_why', 'Why do you two want to learn it?', m.why || '', 'e.g. to talk with a Deaf friend, a trip in May') + textField('lm_want', 'What do you want to be able to do?', m.want || '', 'e.g. hold a 5-minute conversation') + textField('lm_note', 'Anything to leave out, or how you like to learn?', t.note || '', 'e.g. skip grammar terms, lots of games') +
+  sheet(sxHead('Why you’re learning ' + t.name) + textField('lm_why', learnScope(t) === 'me' ? 'Why do you want to learn it?' : 'Why do you two want to learn it?', m.why || '', 'e.g. to talk with a Deaf friend, a trip in May') + textField('lm_want', 'What do you want to be able to do?', m.want || '', 'e.g. hold a 5-minute conversation') + textField('lm_note', 'Anything to leave out, or how you like to learn?', t.note || '', 'e.g. skip grammar terms, lots of games') +
     '<p class="small muted">Lessons from here on follow this. ' + (t.res && t.res.length ? '' : 'Tally also searches for trusted sources and communities.') + '</p><div class="acts">' + aiBusyBtn('lres' + t.id, 'Save', 'learnMissionGo', { id: t.id, busy: 'Finding sources…' }) + '</div>');
 };
 ACT.learnMissionGo = function (d) {
@@ -117,11 +182,11 @@ ACT.learnMissionGo = function (d) {
   var changed = !t.mission || t.mission.why !== why || t.mission.want !== val('lm_want').trim().slice(0, 240);
   t.mission = { why: why, want: val('lm_want').trim().slice(0, 240) }; t.note = val('lm_note').trim().slice(0, 200);
   if (changed && t.mission.why) { t.records = (t.records || []).concat([{ n: learnState(t).next - 1, title: 'Mission set', text: 'Why: ' + why + (t.mission.want ? ' Want to: ' + t.mission.want : ''), at: today() }]).slice(-40); }
-  shTouch('learn', t);
+  lrnTouch('learn', t);
   var fin = function () { closeSheet(); rerender(); toast('Saved. Lessons from here on follow it.'); };
   if (!changed && t.res && t.res.length) { fin(); return; }
-  aiGate(function () { aiRun('lres' + t.id, aiTask('learnres', { subject: t.name, mission: learnMission(t), startedAs: learnLevelTxt(t.level) }), function (j) {
-    var r = j.data || {}, t2 = learnById(t.id); if (t2) { var su = learnTxt(r.success, 3, 160), re = learnLinks(r.resources, 5), co = learnLinks(r.communities, 3); if (su.length) t2.success = su; if (re.length) t2.res = re; if (co.length) t2.comm = co; t2.gaps = String(r.gaps || '').slice(0, 200); shTouch('learn', t2); }
+  aiGate(function () { aiRun('lres' + t.id, aiTask('learnres', { subject: t.name, mission: learnMission(t), startedAs: learnLevelTxt(t.level), people: lrnPeople(learnScope(t)) }), function (j) {
+    var r = j.data || {}, t2 = learnById(t.id); if (t2) { var su = learnTxt(r.success, 3, 160), re = learnLinks(r.resources, 5), co = learnLinks(r.communities, 3); if (su.length) t2.success = su; if (re.length) t2.res = re; if (co.length) t2.comm = co; t2.gaps = String(r.gaps || '').slice(0, 200); lrnTouch('learn', t2); }
     fin();
   }); });
 };
@@ -134,15 +199,15 @@ function learnMake(t, n, open) {
   var missed = []; recent.forEach(function (l) { lessonTally(l).missed.forEach(function (q) { missed.push({ lesson: l.n, question: q }); }); });
   return aiTask('lesson', { subject: t.name, mission: learnMission(t), startedAs: learnLevelTxt(t.level), minutes: t.mins || 5, kind: t.kind, lessonNumber: n, title: (t.plan || [])[n - 1] || '', outline: (t.plan || []).slice(0, 40),
     trustedResources: (t.res || []).map(function (x) { return { title: x.title, url: x.url }; }), covered: past.slice(-30).map(function (l) { return { n: l.n, title: l.title, learned: (l.items || []).map(function (i) { return i.term; }) }; }),
-    quizQuestionsTheyGotWrong: missed.slice(-10), quizScores: recent.map(function (l) { var sc = lessonTally(l).score; return sc ? 'Lesson ' + l.n + ': ' + sc.right + ' of ' + sc.of : ''; }).filter(Boolean).slice(-4), alreadyKnow: (t.known || []).slice(-30), learningRecords: (t.records || []).slice(-12).map(function (x) { return x.text; }), howRecentLessonsFelt: feels, people: [shMe().name, shThem().name] }).then(function (j) {
+    quizQuestionsTheyGotWrong: missed.slice(-10), quizScores: recent.map(function (l) { var sc = lessonTally(l).score; return sc ? 'Lesson ' + l.n + ': ' + sc.right + ' of ' + sc.of : ''; }).filter(Boolean).slice(-4), alreadyKnow: (t.known || []).slice(-30), learningRecords: (t.records || []).slice(-12).map(function (x) { return x.text; }), howRecentLessonsFelt: feels, people: lrnPeople(learnScope(t)) }).then(function (j) {
     AIB[key] = false; var r = j.data || {}, S1 = function (x, k) { return String(x == null ? '' : x).slice(0, k); };
     var items = (Array.isArray(r.items) ? r.items : []).filter(function (i) { return i && i.term; }).slice(0, 8).map(function (i) { return { term: S1(i.term, 80), how: S1(i.how, 400), watch: S1(i.watch, 80), say: S1(i.say, 120) }; });
     var quiz = (Array.isArray(r.quiz) ? r.quiz : []).filter(function (q) { return q && q.q && Array.isArray(q.options) && q.options.length >= 2 && q.options.length <= 5 && +q.answer >= 0 && +q.answer < q.options.length && Math.floor(+q.answer) === +q.answer; }).slice(0, 8).map(function (q) { return { q: S1(q.q, 200), options: q.options.map(function (o) { return S1(o, 90); }), answer: +q.answer, why: S1(q.why, 240) }; });
     if (!items.length && !quiz.length && !learnTxt(r.review, 8, 200).length) { rerender(); return; }
     var src = learnLinks([r.source], 1)[0] || null, t2 = learnById(t.id);
     if (!lessonById(lid) && t2) {
-      shTouch('lessons', { id: lid, topic: t.id, n: n, title: S1(r.title || (t.plan || [])[n - 1] || 'Lesson ' + n, 90), win: S1(r.win, 200), intro: S1(r.intro, 400), items: items, practice: learnTxt(r.practice, 5, 240), quiz: quiz, review: learnTxt(r.review, 8, 200), source: src, srcs: (j.sources || []).filter(function (x) { return x && /^https?:\/\//.test(x.url || ''); }).slice(0, 3).map(function (x) { return { title: S1(x.title || x.url, 80), url: S1(x.url, 300) }; }), tip: S1(r.tip, 300), open: open, done: '', at: new Date().toISOString() });
-      if (r.record && r.record.text) { t2.records = (t2.records || []).concat([{ n: n - 1, title: S1(r.record.title || 'Learned', 80), text: S1(r.record.text, 400), at: today() }]).slice(-40); shTouch('learn', t2); }
+      lrnTouch('lessons', { id: lid, topic: t.id, n: n, title: S1(r.title || (t.plan || [])[n - 1] || 'Lesson ' + n, 90), win: S1(r.win, 200), intro: S1(r.intro, 400), items: items, practice: learnTxt(r.practice, 5, 240), quiz: quiz, review: learnTxt(r.review, 8, 200), source: src, srcs: (j.sources || []).filter(function (x) { return x && /^https?:\/\//.test(x.url || ''); }).slice(0, 3).map(function (x) { return { title: S1(x.title || x.url, 80), url: S1(x.url, 300) }; }), tip: S1(r.tip, 300), open: open, done: '', at: new Date().toISOString() });
+      if (r.record && r.record.text) { t2.records = (t2.records || []).concat([{ n: n - 1, title: S1(r.record.title || 'Learned', 80), text: S1(r.record.text, 400), at: today() }]).slice(-40); lrnTouch('learn', t2); }
     }
     rerender();
   }, function (e) { AIB[key] = false; LEARNERR = (e && e.message) || 'Couldn’t get the lesson.'; rerender(); });
@@ -155,7 +220,7 @@ function learnEnsure(t) {
   setTimeout(function () { var t2 = learnById(t.id); if (t2 && !learnState(t2).cur) learnMake(t2, s.next, s.doneToday ? addDays(today(), 1) : today()); }, 0);
 }
 ACT.learnGet = function (d) { var t = learnById(d.id); if (!t) return; aiGate(function () { var s = learnState(t); LEARNERR = ''; delete LEARNTRY[t.id + ':' + s.next]; if (!s.cur) learnMake(t, s.next, d.a === 'now' || !s.doneToday ? today() : addDays(today(), 1)); }); };
-ACT.learnNow = function (d) { var t = learnById(d.id); if (!t) return; var s = learnState(t); if (s.cur) { s.cur.open = today(); shTouch('lessons', s.cur); rerender(); } else ACT.learnGet({ id: t.id, a: 'now' }); };
+ACT.learnNow = function (d) { var t = learnById(d.id); if (!t) return; var s = learnState(t); if (s.cur) { s.cur.open = today(); lrnTouch('lessons', s.cur); rerender(); } else ACT.learnGet({ id: t.id, a: 'now' }); };
 
 /* ---------- a subject's page ---------- */
 function learnTopicPage(t) {
@@ -177,13 +242,13 @@ function learnTopicPage(t) {
   return h;
 }
 function lessonHtml(t, l, live) {
-  var yt = function (q) { return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q); }, known = t.known || [], qr = lessonAnswers(l);
+  var yt = function (q) { return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q); }, known = t.known || [], qr = lessonAnswers(l), solo = learnScope(t) === 'me';
   var h = '<div class="glass pad lesson" id="ls_' + l.id + '"><div class="lshead"><span class="lsnum">' + l.n + '</span><b>' + esc(l.title) + '</b></div>' + (l.win ? '<div class="lswin"><span class="small muted">Today’s win</span>' + esc(l.win) + '</div>' : '') + (l.intro ? '<p class="small" style="margin:8px 0 4px">' + esc(l.intro) + '</p>' : '');
   h += (l.items || []).map(function (i, k) {
     var w = i.watch || (t.kind === 'sign' ? t.name + ' sign for ' + i.term : ''), kn = known.indexOf(i.term) >= 0;
-    return '<div class="lsitem"><b>' + esc(i.term) + '</b><p>' + esc(i.how) + '</p><div class="flex">' + (w ? '<a class="chip" href="' + esc(yt(w)) + '" target="_blank" rel="noopener">▶ Watch it</a>' : '') + (i.say && t.lang ? '<button class="chip" data-act="lessonSay" data-id="' + l.id + '" data-a="' + k + '">🔊 Hear it</button>' : '') + (live || kn ? '<button class="chip' + (kn ? ' on' : '') + '" data-act="lessonKnow" data-id="' + l.id + '" data-a="' + k + '">' + (kn ? '✓ Knew this' : 'We knew this') + '</button>' : '') + '</div></div>';
+    return '<div class="lsitem"><b>' + esc(i.term) + '</b><p>' + esc(i.how) + '</p><div class="flex">' + (w ? '<a class="chip" href="' + esc(yt(w)) + '" target="_blank" rel="noopener">▶ Watch it</a>' : '') + (i.say && t.lang ? '<button class="chip" data-act="lessonSay" data-id="' + l.id + '" data-a="' + k + '">🔊 Hear it</button>' : '') + (live || kn ? '<button class="chip' + (kn ? ' on' : '') + '" data-act="lessonKnow" data-id="' + l.id + '" data-a="' + k + '">' + (kn ? '✓ Knew this' : solo ? 'I knew this' : 'We knew this') + '</button>' : '') + '</div></div>';
   }).join('');
-  if (l.practice && l.practice.length) h += '<label class="tp-label">Practise together</label><ol class="lsol">' + l.practice.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>';
+  if (l.practice && l.practice.length) h += '<label class="tp-label">' + (solo ? 'Practise' : 'Practise together') + '</label><ol class="lsol">' + l.practice.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>';
   if (l.quiz && l.quiz.length) h += '<label class="tp-label">Quiz, from memory</label>' + l.quiz.map(function (q, k) {
     var got = qr[k], ans = got != null;
     return '<div class="lsq"><div class="lsqq">' + (k + 1) + '. ' + esc(q.q) + '</div><div class="lsqo">' + q.options.map(function (o, i) { return '<button class="lsopt' + (ans ? (i === q.answer ? ' right' : i === got ? ' wrong' : ' dim') : '') + '"' + (ans ? ' disabled' : ' data-act="lessonQuiz" data-id="' + l.id + '" data-a="' + k + '" data-b="' + i + '"') + '>' + esc(o) + '</button>'; }).join('') + '</div>' + (ans ? '<div class="small lsqw">' + (got === q.answer ? '✓ ' : '✕ ') + esc(q.why || '') + '</div>' : '') + '</div>';
@@ -197,7 +262,7 @@ function lessonHtml(t, l, live) {
     '<div class="flex" style="flex-wrap:nowrap"><input class="tp-input" id="la_' + l.id + '" placeholder="e.g. Is this sign the same everywhere?" maxlength="200">' + aiBusyBtn('lask' + l.id, 'Ask', 'lessonAsk', { id: l.id }) + '</div></div>';
   if (live) {
     var left = (l.quiz || []).filter(function (q, k) { return qr[k] == null; }).length;
-    h += '<div class="lsfeel"><b>Done? How did it feel?</b><div class="flex">' + [['easy', 'Too easy'], ['ok', 'Just right'], ['hard', 'Hard']].map(function (f) { return '<button class="tp-btn tp-sm' + (f[0] === 'ok' ? '' : ' tp-ghost') + '" data-act="lessonDone" data-id="' + l.id + '" data-a="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div><span class="small muted">' + (left ? 'Try the quiz first: ' + left + ' question' + (left === 1 ? '' : 's') + ' left. ' : '') + 'One tap marks it done for both of you. The next lesson adjusts to how it felt and what you missed.</span></div>';
+    h += '<div class="lsfeel"><b>Done? How did it feel?</b><div class="flex">' + [['easy', 'Too easy'], ['ok', 'Just right'], ['hard', 'Hard']].map(function (f) { return '<button class="tp-btn tp-sm' + (f[0] === 'ok' ? '' : ' tp-ghost') + '" data-act="lessonDone" data-id="' + l.id + '" data-a="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div><span class="small muted">' + (left ? 'Try the quiz first: ' + left + ' question' + (left === 1 ? '' : 's') + ' left. ' : '') + (solo ? 'One tap marks it done. ' : 'One tap marks it done for both of you. ') + 'The next lesson adjusts to how it felt and what you missed.</span></div>';
   }
   return h + '</div>';
 }
@@ -207,28 +272,28 @@ function lessonRepaint(l) { var t = learnById(l.topic), el = document.getElement
 /* Quiz answers are their own shared items, one per question, so a tap never rewrites the lesson itself: a phone that
    hasn't yet heard the lesson was marked done can't undo that. Lessons from before this kept answers on the lesson
    (l.qr); those still count. */
-function lessonAnswers(l) { var out = {}, old = l.qr || {}; Object.keys(old).forEach(function (k) { out[k] = old[k]; }); shLive('lessonqr').forEach(function (a) { if (a.lesson === l.id && out[a.k] == null) out[a.k] = a.pick; }); return out; }
+function lessonAnswers(l) { var out = {}, old = l.qr || {}; Object.keys(old).forEach(function (k) { out[k] = old[k]; }); lrnQr(lessonScope(l)).forEach(function (a) { if (a.lesson === l.id && out[a.k] == null) out[a.k] = a.pick; }); return out; }
 function lessonTally(l) { var qr = lessonAnswers(l), right = 0, of = 0, missed = []; (l.quiz || []).forEach(function (q, k) { if (qr[k] == null) return; of++; if (qr[k] === q.answer) right++; else missed.push(q.q); }); return { score: of ? { right: right, of: of } : null, missed: missed.slice(0, 6) }; }
 function lessonScore(l) { var x = lessonTally(l); l.score = x.score; l.missed = x.missed; }
 ACT.lessonQuiz = function (d) {
   var l = lessonById(d.id), k = +d.a; if (!l || !(l.quiz || [])[k] || lessonAnswers(l)[k] != null) return;
-  shTouch('lessonqr', { id: (l.id + '_q' + k).slice(0, 40), lesson: l.id, k: k, pick: +d.b, by: SH.cfg.me });
-  if (l.done) { var was = JSON.stringify([l.score || null, l.missed || []]); lessonScore(l); if (JSON.stringify([l.score || null, l.missed || []]) !== was) shTouch('lessons', l); }
+  lrnTouch('lessonqr', { id: (l.id + '_q' + k).slice(0, 40), lesson: l.id, k: k, pick: +d.b, by: lrnBy() }, lessonScope(l));
+  if (l.done) { var was = JSON.stringify([l.score || null, l.missed || []]); lessonScore(l); if (JSON.stringify([l.score || null, l.missed || []]) !== was) lrnTouch('lessons', l); }
   lessonRepaint(l);
 };
-ACT.lessonKnow = function (d) { var l = lessonById(d.id), t = l && learnById(l.topic), i = l && (l.items || [])[+d.a]; if (!i || !t) return; t.known = t.known || []; var k = t.known.indexOf(i.term); if (k >= 0) t.known.splice(k, 1); else t.known = t.known.concat([i.term]).slice(-60); shTouch('learn', t); lessonRepaint(l); if (k < 0) toast('Noted. Lessons won’t teach “' + i.term + '” as new.'); };
+ACT.lessonKnow = function (d) { var l = lessonById(d.id), t = l && learnById(l.topic), i = l && (l.items || [])[+d.a]; if (!i || !t) return; t.known = t.known || []; var k = t.known.indexOf(i.term); if (k >= 0) t.known.splice(k, 1); else t.known = t.known.concat([i.term]).slice(-60); lrnTouch('learn', t); lessonRepaint(l); if (k < 0) toast('Noted. Lessons won’t teach “' + i.term + '” as new.'); };
 ACT.lessonAsk = function (d) {
   var l = lessonById(d.id), t = l && learnById(l.topic), el = document.getElementById('la_' + d.id), q = el ? el.value.trim().slice(0, 200) : ''; if (!l || !t) return; if (!q) { toast('Type your question first.'); return; }
   aiGate(function () { var key = 'lask' + l.id; AIB[key] = true; lessonRepaint(l);
-    aiTask('lessonask', { subject: t.name, mission: learnMission(t), startedAs: learnLevelTxt(t.level), lesson: { number: l.n, title: l.title, taught: (l.items || []).map(function (i) { return { term: i.term, how: i.how }; }) }, communities: (t.comm || []).map(function (c) { return { title: c.title, url: c.url }; }), question: q, askedBy: shMe().name }).then(function (j) {
+    aiTask('lessonask', { subject: t.name, mission: learnMission(t), startedAs: learnLevelTxt(t.level), lesson: { number: l.n, title: l.title, taught: (l.items || []).map(function (i) { return { term: i.term, how: i.how }; }) }, communities: (t.comm || []).map(function (c) { return { title: c.title, url: c.url }; }), question: q, people: lrnPeople(learnScope(t)), askedBy: lrnPeople(learnScope(t))[0] }).then(function (j) {
       AIB[key] = false; var r = j.data || {}, l2 = lessonById(l.id); if (!l2) return; var a = String(r.answer || '').slice(0, 900); if (!a) { lessonRepaint(l2); toast('No answer came back. Try again.'); return; }
-      l2.qa = (l2.qa || []).concat([{ q: q, a: a, by: SH.cfg.me, src: learnLinks([r.source], 1)[0] || null }]).slice(-8); shTouch('lessons', l2); var box = document.getElementById('la_' + l.id); if (box) box.value = ''; lessonRepaint(l2);
+      l2.qa = (l2.qa || []).concat([{ q: q, a: a, by: lrnBy(), src: learnLinks([r.source], 1)[0] || null }]).slice(-8); lrnTouch('lessons', l2); var box = document.getElementById('la_' + l.id); if (box) box.value = ''; lessonRepaint(l2);
     }, function (e) { AIB[key] = false; lessonRepaint(l); toast(e.message); });
   });
 };
 ACT.lessonDone = function (d) {
   var l = lessonById(d.id), t = l && learnById(l.topic); if (!l || !t || l.done) return;
-  l.done = today(); l.doneBy = SH.cfg.me; l.feel = /^(easy|ok|hard)$/.test(d.a) ? d.a : 'ok'; lessonScore(l); shTouch('lessons', l); rerender();
+  l.done = today(); l.doneBy = lrnBy(); l.feel = /^(easy|ok|hard)$/.test(d.a) ? d.a : 'ok'; lessonScore(l); lrnTouch('lessons', l); rerender();
   var s = learnState(t); toast('Lesson ' + l.n + ' done' + (l.score ? ', quiz ' + l.score.right + ' of ' + l.score.of : '') + (s.streak > 1 ? '. ' + s.streak + ' days in a row.' : '.') + ' The next one comes tomorrow.');
   try { if (CLOUD.on() && S.profile.aiOk && !s.cur) learnMake(t, s.next, addDays(today(), 1)); } catch (e) {}
 };
@@ -250,18 +315,36 @@ ACT.learnSheet = function (d) {
 };
 document.addEventListener('input', function (e) { var el = e.target; if (!el || el.id !== 'lc_q') return; var q = el.value.toLowerCase().trim(); Array.prototype.forEach.call(document.querySelectorAll('.lcrow[data-find]'), function (r) { r.style.display = !q || r.getAttribute('data-find').indexOf(q) >= 0 ? '' : 'none'; }); });
 ACT.learnMenu = function (d) {
-  var t = learnById(d.id); if (!t) return;
+  var t = learnById(d.id); if (!t) return; var me = learnScope(t) === 'me', them = ''; try { if (learnOn()) them = shThem().name; } catch (e) {}
+  var move = me ? (learnOn() ? '<button class="tp-btn tp-ghost" data-act="learnMove" data-id="' + t.id + '" data-label="Learn it together' + (them ? ' with ' + esc(them) : '') + '">Learn it together' + (them ? ' with ' + esc(them) : '') + '</button>' : '') : '<button class="tp-btn tp-ghost" data-act="learnMove" data-id="' + t.id + '" data-label="Move to just me">Move to just me</button>';
   sheet(sxHead(t.name) + '<div class="small muted" style="margin-bottom:10px">' + esc('Started as ' + learnLevelTxt(t.level) + ' · about ' + (t.mins || 5) + ' minutes a day' + (t.note ? ' · ' + t.note : '')) + '</div>' +
-    '<div class="acts" style="flex-wrap:wrap"><button class="tp-btn tp-ghost" data-act="learnMission" data-id="' + t.id + '">' + (t.mission && t.mission.why ? 'Change our why' : 'Add our why') + '</button><button class="tp-btn tp-ghost" data-act="learnPause" data-id="' + t.id + '">' + (t.paused ? 'Resume daily lessons' : 'Pause daily lessons') + '</button><button class="tp-btn tp-ghost" data-act="learnDel" data-id="' + t.id + '" data-label="Delete subject">Delete subject</button></div><p class="small muted">Pausing stops the daily note for this subject. Your past lessons stay.</p>');
+    '<div class="acts" style="flex-wrap:wrap"><button class="tp-btn tp-ghost" data-act="learnMission" data-id="' + t.id + '">' + (t.mission && t.mission.why ? (me ? 'Change my why' : 'Change our why') : (me ? 'Add my why' : 'Add our why')) + '</button><button class="tp-btn tp-ghost" data-act="learnPause" data-id="' + t.id + '">' + (t.paused ? 'Resume daily lessons' : 'Pause daily lessons') + '</button>' + move + '<button class="tp-btn tp-ghost" data-act="learnDel" data-id="' + t.id + '" data-label="Delete subject">Delete subject</button></div><p class="small muted">Pausing stops the daily note for this subject. Your past lessons stay.' +
+    (me ? (learnOn() ? ' Learning it together moves the subject, its lessons and your progress into Together.' : '') : ' Moving it to just you takes the subject, its lessons and the progress out of Together for both of you and into your own Learn.') + '</p>');
 };
-ACT.learnPause = function (d) { var t = learnById(d.id); if (!t) return; t.paused = !t.paused; shTouch('learn', t); closeSheet(); rerender(); toast(t.paused ? 'Paused. No daily note for ' + t.name + '.' : 'Back on. Daily lessons for ' + t.name + '.'); };
-ACT.learnDel = function (d, el) { armDelete(el, function () { var t = learnById(d.id); if (!t) return; lessonsOf(t.id).forEach(lessonDrop); t.del = true; shTouch('learn', t); LEARN = null; closeSheet(); rerender(); toast('Deleted ' + t.name + '.'); }); };
+ACT.learnPause = function (d) { var t = learnById(d.id); if (!t) return; t.paused = !t.paused; lrnTouch('learn', t); closeSheet(); rerender(); toast(t.paused ? 'Paused. No daily note for ' + t.name + '.' : 'Back on. Daily lessons for ' + t.name + '.'); };
+ACT.learnDel = function (d, el) { armDelete(el, function () { var t = learnById(d.id); if (!t) return; var sc = learnScope(t); lessonsOf(t.id).forEach(function (l) { lessonDrop(l, sc); }); t.del = true; lrnTouch('learn', t, sc); LEARN = null; closeSheet(); rerender(); toast('Deleted ' + t.name + '.'); }); };
+/* move a subject between your own Learn and Together, with its lessons, quiz answers and progress. The copies are
+   written first and the originals removed after, so nothing is lost if this stops halfway. */
+ACT.learnMove = function (d, el) { armDelete(el, function () {
+  var t = learnById(d.id); if (!t) return; var from = learnScope(t), to = from === 'me' ? 'us' : 'me';
+  if (to === 'us' && !learnOn()) { toast('Link with your partner in Together first.'); return; }
+  if (lrnList(to).some(function (x) { return x.name.toLowerCase() === t.name.toLowerCase(); })) { toast((to === 'us' ? 'Together already has ' : 'You already have ') + t.name + '.'); return; }
+  var cp = function (x) { var c = JSON.parse(JSON.stringify(x)); delete c.del; return c; };
+  var ls = lessonsOf(t.id), ids = {}; ls.forEach(function (l) { ids[l.id] = 1; });
+  var qr = lrnQr(from).filter(function (a) { return ids[a.lesson]; }), t2 = cp(t); t2.by = lrnBy();
+  lrnTouch('learn', t2, to); ls.forEach(function (l) { lrnTouch('lessons', cp(l), to); }); qr.forEach(function (a) { lrnTouch('lessonqr', cp(a), to); });
+  ls.forEach(function (l) { lessonDrop(l, from); }); var gone = cp(t); gone.del = true; lrnTouch('learn', gone, from);
+  closeSheet(); LEARN = t2.id; if (to === 'me') VIEW = 'learn'; else { VIEW = 'together'; SHV = 'learn'; }
+  render(); window.scrollTo(0, 0); learnSoloSoon();
+  if (to === 'us') { toast(t.name + ' is in Together now.'); try { learnPush(shMe().name + ' shared ' + t.name + ' in Learning.', t2.id); } catch (e) {} }
+  else toast(t.name + ' is yours alone now.');
+}); };
 
 /* ---------- Home: today's lesson, until it's done ---------- */
 var _home50 = PAGES.home;
 PAGES.home = function () {
-  var h = _home50.apply(this, arguments); if (!learnOn()) return h;
-  var due = shLive('learn').filter(function (t) { return !t.paused; }).map(function (t) { return { t: t, s: learnState(t) }; }).filter(function (x) { return x.s.cur && x.s.open; });
+  var h = _home50.apply(this, arguments);
+  var due = lrnAll().filter(function (t) { return !t.paused; }).map(function (t) { return { t: t, s: learnState(t) }; }).filter(function (x) { return x.s.cur && x.s.open; });
   if (!due.length) return h;
   var card = due.slice(0, 3).map(function (x) { return '<button class="glass pad lshome" data-act="learnGo" data-id="' + x.t.id + '"><span class="tp-tile">' + TP.svg('book') + '</span><span class="grow"><b>' + (x.s.cur.open && x.s.cur.open < today() ? 'Lesson waiting: ' : 'Today’s lesson: ') + esc(x.t.name) + '</b><span class="small muted" style="display:block">Lesson ' + x.s.cur.n + (x.s.cur.title ? ': ' + esc(x.s.cur.title) : '') + ' · about ' + (x.t.mins || 5) + ' min</span></span><span class="tp-chev">' + TP.svg('chev') + '</span></button>'; }).join('');
   var at = h.indexOf('<div class="tp-sect"><span>Checking forecast'); return at >= 0 ? h.slice(0, at) + card + h.slice(at) : card + h;

@@ -174,9 +174,9 @@ async function tick() {
          otherwise only the ones set to remind every morning */
       const todoNow = now.hr === (pref.todoHour == null ? 8 : +pref.todoHour), eveNow = now.hr === (pref.learnHour == null ? 19 : +pref.learnHour);
       const sp = todoNow || eveNow ? await sql`select s.state, m.person from public.space_members m join public.spaces s on s.id = m.space_id where m.user_id = ${p.user_id} limit 1` : [];
-      /* the daily lesson from Together › Learning, at the person's evening hour (7 PM unless they changed it) */
-      if (eveNow && sp.length && pref.learn !== false) {
-        const ln = lessonNote(sp[0].state, today);
+      /* the daily lesson from Learning (your own subjects and Together's), at the person's evening hour (7 PM unless they changed it) */
+      if (eveNow && pref.learn !== false) {
+        const ln = lessonNote(sp.length ? sp[0].state : {}, today, p.state); /* Together's subjects and the person's own */
         if (ln && await once(p.user_id, "learn:" + today, { title: ln.title, body: ln.body, tag: "learn", url: ln.url, badge })) sent++;
       }
       /* calendar entries set to remind: that morning, and the evening before */

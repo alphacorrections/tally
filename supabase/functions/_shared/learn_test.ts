@@ -29,3 +29,14 @@ Deno.test("two topics in one note; deleted lessons ignored", () => {
   const n = lessonNote({ learn: [T, { id: "lxyz", name: "Guitar", mins: 5 }], lessons: [{ topic: "labc", n: 1, title: "A", del: true }, { topic: "labc", n: 2, title: "B", open: "2026-12-10" }, { topic: "lxyz", n: 4, title: "G chord", open: "2026-12-11" }] }, "2026-12-11")!;
   eq(n.title, "2 lessons today", "title"); eq(n.body, "• American Sign Language: Lesson 2: B\n• Guitar: Lesson 4: G chord", "body"); eq(n.url, "#together/learn", "url");
 });
+
+Deno.test("your own subjects: a note with no Together space, and one note for both", () => {
+  const P = { id: "lpia", name: "Piano", mins: 10 };
+  const own = lessonNote({}, "2026-12-11", { learn: [P], lessons: [{ id: "p1", topic: "lpia", n: 2, title: "White keys", open: "2026-12-11" }] });
+  eq(own && own.title, "Today’s lesson: Piano", "own title"); eq(own && own.url, "#learn/lpia", "own url");
+  eq(!!own && own.body.indexOf("together") < 0, true, "no 'together' for a solo lesson");
+  const both = lessonNote({ learn: [T], lessons: [{ id: "a", topic: "labc", n: 1, title: "A to E", open: "2026-12-11" }] }, "2026-12-11", { learn: [P], lessons: [{ id: "p1", topic: "lpia", n: 2, title: "White keys", open: "2026-12-11" }] });
+  eq(both && both.title, "2 lessons today", "both title"); eq(both && both.url, "#learn", "both url");
+  eq(lessonNote({ learn: [T], lessons: [{ id: "a", topic: "labc", n: 1, title: "A to E", open: "2026-12-11" }] }, "2026-12-11", { learn: [], lessons: [] })!.url, "#together/learn/labc", "shared only keeps its link");
+  eq(lessonNote({}, "2026-12-11", { profile: {} }), null, "a doc with no subjects");
+});

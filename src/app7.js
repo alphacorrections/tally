@@ -282,6 +282,12 @@ function hubInfo() {
     o.moneySub = bits.join(' · ');
   } catch (e) {}
   try { eventsBetween(td, addDays(td, 21)).forEach(function (e) { if (/ payment due$/.test(e.title || '')) o.next.push({ d: e.date, t: e.title.replace(/ due$/, '') }); }); } catch (e) {}
+  try { /* Learn: your own subjects and the ones you share */
+    var tp = lrnAll().filter(function (t) { return !t.paused; }), due = tp.map(function (t) { return { t: t, s: learnState(t) }; }).filter(function (x) { return x.s.cur && x.s.open; });
+    if (due.length) { o.learn = due.length > 1 ? due.length + ' lessons waiting' : due[0].t.name + ' lesson waiting'; o.learn2 = due.length > 1 ? due.map(function (x) { return x.t.name; }).join(', ') : 'Lesson ' + due[0].s.cur.n + (due[0].s.cur.title ? ': ' + due[0].s.cur.title : ''); due.slice(0, 2).forEach(function (x) { o.next.push({ d: td, t: x.t.name + ' lesson ' + x.s.cur.n }); }); }
+    else if (tp.length) { o.learn = tp.length + (tp.length === 1 ? ' subject' : ' subjects') + ' going'; o.learn2 = tp.map(function (t) { return t.name; }).join(', '); }
+    else o.learn = 'One short lesson a day';
+  } catch (e) {}
   var on = false; try { on = typeof SH !== 'undefined' && SH.on() && !!SH.doc; } catch (e) {}
   if (!on) { o.tg = 'Share lists and plans with your partner'; return o; }
   try {
@@ -300,11 +306,6 @@ function hubInfo() {
   try {
     var tr = shLive('trips').filter(function (t) { try { return tripPhase(t) !== 'past'; } catch (e) { return true; } });
     if (tr.length) { o.trips = tr.length + (tr.length === 1 ? ' trip' : ' trips') + ' in the works'; o.trips2 = tr[0].title || tr[0].dest || ''; }
-  } catch (e) {}
-  try {
-    var tp = shLive('learn').filter(function (t) { return !t.paused; }), due = tp.map(function (t) { return { t: t, s: learnState(t) }; }).filter(function (x) { return x.s.cur && x.s.open; });
-    if (due.length) { o.learn = due[0].t.name + ' lesson waiting'; o.learn2 = 'Lesson ' + due[0].s.cur.n + (due[0].s.cur.title ? ': ' + due[0].s.cur.title : ''); o.next.push({ d: td, t: due[0].t.name + ' lesson ' + due[0].s.cur.n }); }
-    else if (tp.length) o.learn = tp.length + (tp.length === 1 ? ' topic' : ' topics') + ' going';
   } catch (e) {}
   return o;
 }
@@ -331,9 +332,10 @@ ACT.hubGo = function (d) {
   ROOT = 'hub'; closeSheet(); CK = null;
   var a = d.a, on = false; try { on = SH.on(); } catch (e) {}
   if (a === 'ask') { ACT.goAsk({}); return; }
+  if (a === 'learn') { LEARN = null; VIEW = 'learn'; render(); window.scrollTo(0, 0); return; } /* Learn is its own part of the app */
   if (a === 'plans' && !on) { VIEW = 'calendar'; render(); return; } /* no shared space yet: your own calendar */
   VIEW = 'together';
-  if (a === 'together') { if (SHV === 'plans' || SHV === 'music' || SHV === 'trips' || SHV === 'learn') a = 'money'; else a = SHV || 'money'; }
+  if (a === 'together') { if (SHV === 'plans' || SHV === 'music' || SHV === 'trips') a = 'money'; else a = SHV || 'money'; }
   try { SONG = null; TRIP = null; LEARN = null; } catch (e) {}
   ACT.shTab({ a: a }); window.scrollTo(0, 0);
 };
