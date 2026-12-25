@@ -190,21 +190,23 @@ function duoRail() {
     clear(); return;
   }
   var pf = document.documentElement.classList.contains('pillfold');
-  if (pf && VIEW === 'hub') { /* the home screen, folded: its two buttons stay in the header, left of the clock, and the Money tile stops short (style.css) */
-    if (rail) { [].slice.call(rail.children).forEach(function (b) { if (top) top.appendChild(b); }); rail.remove(); }
-    clear(); return;
-  }
   var beside = function (bottom, skip) { [].forEach.call(main.children, function (el) { if (el === top || el === skip) return; if (el.offsetTop < bottom) el.classList.add('duo-short'); }); };
-  if (!top) { clear(); if (pf) beside(245 + 8); return; } /* the check-in steps: no header, still keep clear of the pill */
+  /* Folded (Kevin, Dec 24: the column under the clock "doesn't stay in place when we scroll"): the header's buttons stay
+     in the header, left of the clock, as in the TPRC ops app. Nothing floats beside the page any more, and only blocks
+     that start beside the clock's own corner (245) stop short. */
+  if (pf) {
+    if (rail) { [].slice.call(rail.children).forEach(function (b) { if (b.classList.contains('tgnav')) main.insertBefore(b, top ? top.nextSibling : main.firstChild); else if (top) top.appendChild(b); }); rail.remove(); }
+    clear(); if (VIEW !== 'hub') beside(245 + 8); /* the home screen keeps its own tile clear in style.css */
+    return;
+  }
+  if (!top) { clear(); return; }
   var who = top.querySelector(':scope > .who'), after = false, btns = [];
   /* Together: the header keeps its one bell; the section tabs go down the strip instead, where there is room for all of them */
   [].slice.call(top.children).forEach(function (el) { if (el === who) { after = true; return; } if (after) btns.push(el); });
-  if (!rail && !btns.length) { clear(); if (pf) beside(245 + 8); return; }
+  if (!rail && !btns.length) { clear(); return; }
   if (!rail) { rail = document.createElement('div'); rail.className = 'duorail'; main.appendChild(rail); }
   btns.forEach(function (b) { rail.appendChild(b); });
-  clear();
-  if (!pf) return; /* open sideways: the column is fixed at the screen edge and the page is already inset for it */
-  for (var pass = 0; pass < 2; pass++) beside(rail.offsetTop + rail.offsetHeight + 8, rail);
+  clear(); /* open sideways: the column is fixed at the screen edge and the page is already inset for it */
 }
 addEventListener('resize', function () { clearTimeout(DUO.rt); DUO.rt = setTimeout(duoRail, 120); });
 
