@@ -1859,7 +1859,7 @@ function billPlanner() {
     q.cardT = r2(q.cards.reduce(function (t, e) { return t + (+e.amt || 0); }, 0));
     q.cards.forEach(function (e) { var c = byId(S.cards, e.card), cl = c ? cardLastClose(c, addDays(e.date, -1)) : null; e.unknown = !(+e.amt) && e.est && (!cl || cl >= td); }); /* its statement hasn't closed yet */
     q.cardsUnknown = q.cards.some(function (e) { return e.unknown; });
-    q.saves = f.steps.filter(function (s2) { return s2.save && !s2.fromSave && s2.d >= q.from && s2.d <= q.to; });
+    q.saves = f.steps.filter(function (s2) { return s2.save && !s2.fromSave && s2.amt < 0 && s2.d >= q.from && s2.d <= q.to; }); /* transfers out of checking; income that lands in savings (amt > 0) is not one */
     q.saveT = r2(q.saves.reduce(function (t, s2) { return t - s2.amt; }, 0));
     q.ins = ev.filter(function (e) { return e.type === 'inc' && e.amt; });
     q.inT = r2(ev.filter(function (e) { return e.type === 'pay'; }).reduce(function (t, e) { return t + e.amt; }, 0) + q.ins.filter(function (e) { return incToSpend(e); }).reduce(function (t, e) { return t + e.amt; }, 0));
@@ -3073,10 +3073,19 @@ ACT.fcFull = function () {
   document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
   var $ = function (id) { return document.getElementById(id); }, sv = $('fcf_sv'), sc = $('fcf_sc'), ch = $('fcf_ch'), ya = $('fcf_y'); sv.checked = showSav;
   var px = 4, H = 240, T = 10, B = 22, AX = 46, a = 0, b = 90, raf = 0;
+  /* worked out once per forecast, not on every scroll frame: what the cards add (UN) and the typical-month box (MO) */
+  var UN = null, MO = null;
   function calc() {
     f0 = forecast(N);
     if (mult) { FCL = { m: mult, r: {}, cat: catF }; try { f = forecast(N); } finally { FCL = null; } unc = null; }
     else { f = f0; f0 = null; unc = fcUncFrom(f); }
+    UN = null; MO = null; if (!mult) return;
+    var per = S.cards.filter(function (c) { return !c.off; }).map(function (c) { return { c: c, plan: cardMonthlySpend(c, catF), usual: cardMonthlySpend(c) }; });
+    var raw = per.reduce(function (t, x) { return t + x.plan; }, 0), usual = per.reduce(function (t, x) { return t + x.usual; }, 0), tot = r2(raw * mult);
+    var grow = per.filter(function (x) { return +x.c.fixedPay > 0 && x.plan * mult > +x.c.fixedPay + 1; }).map(function (x) { return x.c.name + ' (about ' + money(x.plan * mult) + ' a month vs your ' + money(+x.c.fixedPay) + ' payment)'; });
+    UN = { head: 'Card payments include ' + (P.mode === 'usual' ? 'your usual new card spending' : 'your planned new card spending') + ', about ' + money(tot) + ' a month across your cards' + (P.mode === 'custom' && usual ? ' (' + Math.round(tot / usual * 100) + '% of your usual ' + money(usual) + ', from the last 90 days of purchases).' : ' (from the last 90 days of purchases).'),
+      grow: grow.length ? ' ' + (grow.length > 1 ? 'These cards’ balances keep growing' : 'This card’s balance keeps growing') + ', because the set payment is less than the spending: ' + grow.join(', ') + '.' : '' };
+    MO = monthHtml(raw * mult);
   }
   /* about three months on screen, whatever the width */
   function size() { var w = sc.clientWidth || 300; px = Math.max(3, w / 90); H = Math.max(140, sc.clientHeight || 240); ch.setAttribute('width', Math.round(px * N + 12)); ch.setAttribute('viewBox', '0 0 ' + Math.round(px * N + 12) + ' ' + H); ya.setAttribute('viewBox', '0 0 46 ' + H); }
@@ -3113,12 +3122,9 @@ ACT.fcFull = function () {
     $('fcf_en').textContent = money(e.chk); $('fcf_en').className = e.chk < 0 ? 'neg' : ''; $('fcf_end').textContent = sd(e.d);
     var un = $('fcf_unc'); un.hidden = !(unc && e.d > unc);
     if (!un.hidden) un.textContent = 'After ' + sd(unc) + ', card payments only cover what’s on your cards today. New card spending isn’t counted, so this runs high. Try “Usual” above.';
-    if (mult) {
-      var tot = 0, usual = 0; S.cards.forEach(function (c) { if (!c.off) { tot += cardMonthlySpend(c, catF); usual += cardMonthlySpend(c); } }); tot = r2(tot * mult);
+    if (mult && UN) { /* only the "by the end of what's on screen" part depends on the view */
       var e0 = f0.days[Math.min(b, f0.days.length - 1)].chk;
-      un.hidden = false; un.textContent = 'Card payments include ' + (P.mode === 'usual' ? 'your usual new card spending' : 'your planned new card spending') + ', about ' + money(tot) + ' a month across your cards' + (P.mode === 'custom' && usual ? ' (' + Math.round(tot / usual * 100) + '% of your usual ' + money(usual) + ', from the last 90 days of purchases).' : ' (from the last 90 days of purchases).') + (e0 !== e.chk ? ' That’s ' + money(Math.abs(r2(e0 - e.chk))) + ' less in checking by ' + sd(e.d) + ' than with no new card spending.' : '');
-      var grow = S.cards.filter(function (c) { return !c.off && +c.fixedPay > 0 && cardMonthlySpend(c, catF) * mult > +c.fixedPay + 1; }).map(function (c) { return c.name + ' (about ' + money(cardMonthlySpend(c, catF) * mult) + ' a month vs your ' + money(+c.fixedPay) + ' payment)'; });
-      if (grow.length) un.textContent += ' ' + (grow.length > 1 ? 'These cards’ balances keep growing' : 'This card’s balance keeps growing') + ', because the set payment is less than the spending: ' + grow.join(', ') + '.';
+      un.hidden = false; un.textContent = UN.head + (e0 !== e.chk ? ' That’s ' + money(Math.abs(r2(e0 - e.chk))) + ' less in checking by ' + sd(e.d) + ' than with no new card spending.' : '') + UN.grow;
     }
     $('fcf_l0').hidden = !mult;
     month();
@@ -3131,22 +3137,21 @@ ACT.fcFull = function () {
     $('fcf_ls').innerHTML = rows.length ? rows.join('') + '<p class="small muted" style="padding:8px 14px 12px;margin:0">Each row: the change, then checking at the end of that day. Scroll the chart to see other weeks.</p>' : '<div class="empty">Nothing scheduled in this stretch.</div>';
   }
   /* a typical month over the next year: what comes in, what goes out, and the gap; makes a runaway line explainable */
-  function month() {
-    var box = $('fcf_mo'); if (!mult) { box.hidden = true; return; }
+  function month() { var box = $('fcf_mo'); if (box._h === MO) return; box._h = MO; box.hidden = !MO; if (MO) box.innerHTML = MO; } /* painted when the forecast changes, not on scroll */
+  function monthHtml(spend) {
     var td = today(), end = addDays(td, 365), inc = 0, out = 0, pay = 0;
-    f.steps.forEach(function (s) { if (s.d > end || s.paid || s.save) return; var v = +s.amt || 0; if (v > 0) inc += v; else if (/ payment$/.test(s.label) || / payment due$/.test(s.label)) pay -= v; else out -= v; });
+    f.steps.forEach(function (s) { if (s.d > end || s.paid || s.save) return; var v = +s.amt || 0; if (v > 0) inc += v; else if (s.card) pay -= v; /* a card payment by its card, so a bill named “Car payment” stays a bill */ else out -= v; });
     inc /= 12; out /= 12; pay /= 12;
-    var day = (fcDaily().daily || 0) * 30.4, spend = 0; S.cards.forEach(function (c) { if (!c.off) spend += cardMonthlySpend(c, catF); }); spend *= mult;
+    var day = (fcDaily().daily || 0) * 30.4;
     var gap = inc - out - day - pay, grow = Math.max(0, spend - pay), bl = cardSpendBlocks();
     var runs = null; for (var i = 0; i < f.days.length; i++) if (f.days[i].chk < 0) { runs = f.days[i].d; break; }
     var row = function (l, v, cls) { return '<div class="r"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>'; };
-    box.hidden = false;
-    box.innerHTML = '<div class="h">A typical month, next 12 months</div>' + row('Comes into checking', '+' + money(r2(inc))) + row('Bills and other from checking', '−' + money(r2(out))) +
+    return '<div class="h">A typical month, next 12 months</div>' + row('Comes into checking', '+' + money(r2(inc))) + row('Bills and other from checking', '−' + money(r2(out))) +
       (day ? row('Everyday checking spending', '−' + money(r2(day))) : '') + row('Card payments', '−' + money(r2(pay))) +
       row(gap >= 0 ? 'Left over' : 'Short each month', (gap >= 0 ? '+' : '−') + money(Math.abs(r2(gap))), gap >= 0 ? 'pos' : 'neg') +
       (grow > 25 ? '<p>New card spending is about ' + money(r2(spend)) + ' a month but your set payments cover ' + money(r2(pay)) + ', so card balances also grow about ' + money(r2(grow)) + ' a month.</p>' : '') +
       (runs ? '<p><b>At this pace checking runs out on ' + esc(sd(runs)) + '.</b> Past that the line just keeps adding up the same gap, which couldn’t really happen: you’d have to spend less, earn more or use savings. “Plan it” shows how much less.</p>' : '') +
-      (bl && P.mode === 'usual' ? '<p class="muted">Your cards, by 30 days: ' + money(bl[0]) + ' (latest), ' + money(bl[1]) + ', ' + money(bl[2]) + '. “Usual” uses the middle one, so one big month doesn’t set the pace.</p>' : '');
+      (bl && P.mode === 'usual' ? '<p class="muted">Your cards, by 30 days: ' + money(bl[0]) + ' (latest), ' + money(bl[1]) + ', ' + money(bl[2]) + '. “Usual” is a typical 30 days for each card: the middle one of its three when the card has that much history, so one big month doesn’t set the pace.</p>' : '');
   }
   function read() {
     var x = f.days[pick]; if (!x) return;
@@ -3169,7 +3174,7 @@ ACT.fcFull = function () {
     var allc = Object.keys(CATM), planned = r2(allc.reduce(function (t, k) { return t + CATM[k] * (P.cat[k] != null ? P.cat[k] : 1); }, 0) * P.pct), usual = r2(allc.reduce(function (t, k) { return t + CATM[k]; }, 0));
     box.innerHTML = '<label class="fcf-pct"><span>Overall</span><input type="range" id="fcf_pct" min="0" max="150" step="5" value="' + Math.round(P.pct * 100) + '"><b id="fcf_pctv">' + Math.round(P.pct * 100) + '%</b></label>' +
       (cats.length ? '<div class="small muted" style="margin:6px 0 4px">Where your card spending usually goes, a month · tap to trim</div>' + cats.map(function (k) { var fx = P.cat[k] != null ? P.cat[k] : 1;
-        return '<div class="fcf-cat"><span class="n">' + esc(k) + '</span><span class="v">' + money(CATM[k]) + (fx !== 1 ? ' → ' + money(CATM[k] * fx) : '') + '</span><div class="seg mini">' + [[1, 'Keep'], [0.75, '−25%'], [0.5, '−50%'], [0, 'Cut']].map(function (o) { return '<button data-x="c" data-k="' + esc(k) + '" data-f="' + o[0] + '" class="' + (fx === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div></div>'; }).join('') +
+        return '<div class="fcf-cat"><span class="n">' + esc(k) + '</span><span class="v">' + money(CATM[k]) + (fx !== 1 ? ' → ' + money(CATM[k] * fx) : '') + '</span><div class="seg mini">' + [[1, 'Keep'], [0.75, '−25%'], [0.5, '−50%'], [0, 'Cut']].map(function (o) { return '<button data-x="c" data-k="' + esc(k) + '" data-f="' + o[0] + '" class="' + (fx === o[0] ? 'on' : '') + '" aria-pressed="' + (fx === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div></div>'; }).join('') +
         '<div class="small" style="margin-top:6px">Planned: <b>' + money(planned) + '</b> a month vs your usual ' + money(usual) + '</div>' : '<p class="small muted">Not enough card purchases yet to split by category.</p>');
     var sl = $('fcf_pct'); sl.addEventListener('input', function () { $('fcf_pctv').textContent = sl.value + '%'; });
     sl.addEventListener('change', function () { P.pct = +sl.value / 100; plan(); calc(); redraw(); planUi(); limit(); });

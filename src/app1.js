@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.24.8';
+var APP_VERSION = '2026.12.27.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -720,11 +720,15 @@ function cardSpendWindow() {
 /* a card's usual new spending a month; cat (optional) scales each category, e.g. { 'Eating out': 0.5 } */
 function cardMonthlySpend(c, cat) {
   var w = cardSpendWindow(); if (w.n < 20) return 0; /* too little history to learn from */
-  var td = today(), bl = [0, 0, 0], t = 0;
-  chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other', fx = cat && cat[k] != null ? +cat[k] : 1, a = (+x.amt || 0) * fx; t += a; bl[Math.min(2, Math.floor(daysBetween(x.date, td) / 30))] += a; });
-  /* with three full months, a typical month is the middle one, so one big month (holidays, a trip) doesn't set the pace */
-  if (w.n >= 85) { bl.sort(function (p, q) { return p - q; }); return r2(Math.max(0, bl[1]) * 30.4 / 30); }
-  return r2(Math.max(0, t) * 30.4 / w.n);
+  var td = today(), bl = [0, 0, 0], t = 0, first = null;
+  chargesSince(c, w.from).forEach(function (x) { var k = x.cat || 'Other', fx = cat && cat[k] != null ? +cat[k] : 1, a = (+x.amt || 0) * fx; t += a; bl[Math.min(2, Math.floor(daysBetween(x.date, td) / 30))] += a; if (!first || x.date < first) first = x.date; });
+  if (!first) return 0;
+  var span = daysBetween(first, td) + 1; /* how far back this card's own purchases go */
+  /* with three months of this card's purchases, a typical month is the middle one, so one big month (holidays, a
+     trip) doesn't set the pace. A card with less history (new, or you only began logging) has empty blocks, and
+     the middle of [x, 0, 0] is 0: average over the days it has instead, at least 30 so a brand-new card isn't blown up. */
+  if (w.n >= 85 && span >= 61) { bl.sort(function (p, q) { return p - q; }); return r2(Math.max(0, bl[1]) * 30.4 / 30); }
+  return r2(Math.max(0, t) * 30.4 / Math.max(30, Math.min(w.n, span)));
 }
 /* total of each 30-day stretch across your cards, newest first (for showing where "usual" comes from) */
 function cardSpendBlocks() {
@@ -891,7 +895,7 @@ function forecast(days) {
   /* bills and card payments due today that haven't left checking yet come off today's balance
      (same rule as "before next payday": a bill your bank already shows paid is skipped) */
   var start0 = r2(chk), steps = [], ev0 = [];
-  dueBetween(td, td).list.forEach(function (x) { chk -= x.amt; steps.push({ d: td, label: x.e.type === 'due' ? x.e.title.replace(' payment due', ' payment') : x.late ? x.e.title + ' (due ' + shortDate(x.e.date) + ', not posted yet)' : x.e.title, amt: -x.amt, today: true }); ev0.push(x.e); });
+  dueBetween(td, td).list.forEach(function (x) { chk -= x.amt; var st0 = { d: td, label: x.e.type === 'due' ? x.e.title.replace(' payment due', ' payment') : x.late ? x.e.title + ' (due ' + shortDate(x.e.date) + ', not posted yet)' : x.e.title, amt: -x.amt, today: true }; if (x.e.type === 'due') st0.card = x.e.card; /* a card payment, told by its card and not by its name */ steps.push(st0); ev0.push(x.e); });
   var out = [{ d: td, chk: r2(chk), sav: r2(sav), ev: ev0 }], low = { d: td, y: r2(chk) }, ws = +S.profile.weekStart || 0;
   for (var i = 1; i <= days; i++) {
     var d = addDays(td, i), dc = -daily, dsv = 0, ev = [];
@@ -899,11 +903,11 @@ function forecast(days) {
     if (weekly && parseD(d).getDay() === ws) { dc -= weekly; dsv += weekly; steps.push({ d: d, label: 'To savings (your weekly plan)', amt: -weekly, save: true }); }
     evs.forEach(function (e) {
       if (e.date !== d) return;
-      if (e.type === 'inc' && e.amt) { if (incToSpend(e)) dc += e.amt; else dsv += e.amt; steps.push({ d: d, label: e.title, amt: e.amt }); ev.push(e); return; }
+      if (e.type === 'inc' && e.amt) { var toChk = incToSpend(e); if (toChk) dc += e.amt; else dsv += e.amt; var sti = { d: d, label: e.title, amt: e.amt }; if (!toChk) sti.save = true; /* lands in savings, not checking */ steps.push(sti); ev.push(e); return; }
       if (e.type === 'bill' && e.amt) { if (billPaidAhead(e)) { steps.push({ d: d, label: e.title, amt: 0, paid: true, was: e.amt }); } else if (billFromSave(e)) { dsv -= e.amt; steps.push({ d: d, label: e.title + ' (from ' + e.sub + ')', amt: -e.amt, save: true, fromSave: true }); } else if (!billOnCard(e)) { dc -= e.amt; steps.push({ d: d, label: e.title, amt: -e.amt }); } ev.push(e); }
       else if (e.type === 'due') {
         var inf = cardDueInfo(e), a = inf.amt, est = inf.est;
-        if (a) { dc -= a; steps.push({ d: d, label: e.title.replace(' payment due', ' payment'), amt: -a }); }
+        if (a) { dc -= a; steps.push({ d: d, label: e.title.replace(' payment due', ' payment'), amt: -a, card: e.card }); }
         ev.push({ type: 'due', title: e.title, amt: a, est: est || e.amt == null, card: e.card, ym: e.ym, st: e.st });
       } else ev.push(e);
     });

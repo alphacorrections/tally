@@ -281,7 +281,7 @@ function hubInfo() {
     if (np) { bits.push('payday ' + hubWhen(np).replace(/^(Today|Tomorrow)$/, function (x) { return x.toLowerCase(); })); o.next.push({ d: np, t: 'Payday' }); }
     o.moneySub = bits.join(' · ');
   } catch (e) {}
-  try { eventsBetween(td, addDays(td, 21)).forEach(function (e) { if (/ payment due$/.test(e.title || '')) o.next.push({ d: e.date, t: e.title.replace(/ due$/, '') }); }); } catch (e) {}
+  try { eventsBetween(td, addDays(td, 21)).forEach(function (e) { if (e.type === 'due' && e.st !== 'paid' && cardDueAmt(e) > 0) o.next.push({ d: e.date, t: String(e.title || 'Card payment').replace(/ due$/, '') }); }); /* card payments still owed: not paid ones, not $0 ones */ } catch (e) {}
   try { /* Learn: your own subjects and the ones you share */
     var tp = lrnAll().filter(function (t) { return !t.paused; }), due = tp.map(function (t) { return { t: t, s: learnState(t) }; }).filter(function (x) { return x.s.cur && x.s.open; });
     if (due.length) { o.learn = due.length > 1 ? due.length + ' lessons waiting' : due[0].t.name + ' lesson waiting'; o.learn2 = due.length > 1 ? due.map(function (x) { return x.t.name; }).join(', ') : 'Lesson ' + due[0].s.cur.n + (due[0].s.cur.title ? ': ' + due[0].s.cur.title : ''); due.slice(0, 2).forEach(function (x) { o.next.push({ d: td, t: x.t.name + ' lesson ' + x.s.cur.n }); }); }
