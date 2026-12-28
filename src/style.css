@@ -1399,3 +1399,24 @@ html.pillfold .tp-wrap.hub .hubhero{margin-right:68px!important;width:auto;min-h
 .trend svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .trend.good{color:var(--ok)}.trend.bad{color:var(--bad)}
 em .trend svg{width:11px;height:11px}
+
+/* Simple view, second version: one question, one number, one bar, one sentence, one goal */
+.s2hero .s2q{font-family:var(--tp-display);font-size:19px;font-weight:700;line-height:1.25;letter-spacing:-.2px;margin:0 0 14px}
+.s2hero .label{display:block}
+.s2hero .big{margin:2px 0 10px}
+.s2hero .bar{display:block;margin:0 0 12px}
+.s2line{font-size:15px;line-height:1.45;margin:0}
+.s2why{display:block;font-size:13px;color:var(--tp-ink2);margin-top:6px}
+.s2goal{display:flex;gap:10px;align-items:flex-start;margin:14px 0 0;padding:11px 12px;border-radius:14px;background:var(--well,rgba(0,0,0,.18));font-size:14px;line-height:1.4}
+.s2goal b{flex:none;font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:var(--hi);padding-top:2px}
+.s2cats{margin:14px 0 0;display:grid;gap:9px}
+.s2cat{display:grid;grid-template-columns:minmax(0,92px) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13.5px}
+.s2cat span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s2cat b{font-variant-numeric:tabular-nums}
+.s2cat .bar{margin:0}
+.s2stats{margin-top:12px}
+.s2all>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:0 16px;font-weight:600;font-size:14.5px;border-top:1px solid var(--tp-line)}
+.s2all>summary::-webkit-details-marker{display:none}
+.s2all>summary svg{width:16px;height:16px;transition:transform .2s}
+.s2all[open]>summary svg{transform:rotate(90deg)}
+.s2all[open]>summary{border-bottom:1px solid var(--tp-line)}
