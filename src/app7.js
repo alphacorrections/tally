@@ -366,3 +366,42 @@ afterRender = function () {
   var m = document.querySelector('#app > main.tp-wrap'); if (m) m.classList.toggle('hub', VIEW === 'hub');
   return _afterRenderHub.apply(this, arguments);
 };
+
+/* ====================================================================
+   A bank that has stopped sending (2026.12.28)
+   SimpleFIN keeps answering with a bank's last numbers when its link to that bank breaks, so Tally kept showing
+   them as "From bank, today". Now each balance says how old it is, a banner on Today and Accounts names the bank,
+   the bell counts it, and a number you type stays until that bank catches up (typedHolds, in app2).
+   ==================================================================== */
+function bankLateHtml() {
+  var l = bankLateList(); if (!l.length) return '';
+  return l.map(function (x) {
+    return '<button class="banklate small" data-act="bankLate"><b>' + esc(x.conn) + ' hasn’t sent new numbers since ' + shortDate(x.date) + '</b><span>' + esc(x.to.slice(0, 3).join(', ') + (x.to.length > 3 ? ' and ' + (x.to.length - 3) + ' more' : '')) + ' may be out of date. Tap for what to do.</span></button>';
+  }).join('');
+}
+['home', 'accounts'].forEach(function (v) {
+  var prev = PAGES[v]; if (!prev) return;
+  PAGES[v] = function () {
+    var h = prev.apply(this, arguments), b = ''; try { b = bankLateHtml(); } catch (e) {} if (!b) return h;
+    var box = document.createElement('div'); box.innerHTML = h; var bar = box.querySelector('.top'); if (!bar) return h;
+    var w = document.createElement('div'); w.className = 'banklatebox'; w.innerHTML = b; bar.parentNode.insertBefore(w, bar.nextSibling);
+    return box.innerHTML;
+  };
+});
+ACT.bankLate = function () {
+  var l = bankLateList(), d = BANK.data || {}, says = (d.errors || []).filter(function (e) { return !/recommended range|may be capped/i.test(String(e)); });
+  var ok = {}; (d.accounts || []).forEach(function (a) { if (a.date && daysBetween(a.date, today()) < 2 && a.conn) ok[a.conn] = 1; });
+  sheet(sxHead('A bank is behind') +
+    (l.length ? l.map(function (x) { return '<div class="glass pad" style="margin-bottom:10px"><b>' + esc(x.conn) + '</b><p class="small" style="margin:4px 0 0">Last sent numbers on ' + dowDate(x.date) + '. It feeds ' + esc(x.to.join(', ') || 'accounts you haven’t matched') + '.</p></div>'; }).join('') : '<p class="small">Every bank is up to date now.</p>') +
+    (Object.keys(ok).length ? '<p class="small muted">Up to date: ' + esc(Object.keys(ok).join(', ')) + '.</p>' : '') +
+    '<p class="small"><b>What it means.</b> Balances and purchases from that bank stop at that day. Anything newer isn’t in Tally yet, so the forecast and “spent” can be off.</p>' +
+    '<p class="small"><b>What to do.</b></p><ol class="small" style="padding-left:18px;margin:0 0 10px"><li>Open SimpleFIN Bridge and look at that bank. If it asks you to sign in to the bank again, do that. Sometimes SimpleFIN is fixing it on their side and it comes back on its own.</li><li>Until then, type the real balance in a check-in, or in the account’s settings. Tally keeps your number until the bank sends newer ones.</li></ol>' +
+    (says.length ? '<p class="small muted">SimpleFIN says: ' + esc(says.join(' ')) + '</p>' : '') +
+    '<div class="acts"><a class="tp-btn tp-ghost" target="_blank" rel="noopener" href="https://bridge.simplefin.org/">Open SimpleFIN</a><button class="tp-btn" data-act="bankRefresh">Check again</button></div>');
+};
+var _badgeLate = badgeItems;
+badgeItems = function () {
+  var out = _badgeLate(), seen = S.profile.badgeSeen || {};
+  try { bankLateList().forEach(function (x) { var k = 'banklate:' + x.conn + ':' + x.date; if (!seen[k]) out.push({ key: k, icon: 'bell', title: x.conn + ' hasn’t sent new numbers since ' + shortDate(x.date), sub: 'Balances from it may be out of date. Tap for what to do.', act: 'bankLate' }); }); } catch (e) {}
+  return out;
+};

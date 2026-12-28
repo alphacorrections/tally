@@ -554,6 +554,7 @@ var BANK = {
     var sums = {};
     d.accounts.forEach(function (a) { var t = mp[a.id]; if (!t || t.indexOf('new:') === 0) return; sums[t] = r2((sums[t] || 0) + (t.indexOf('c:') === 0 || isLoanSrc(t) ? Math.abs(a.bal) : a.bal)); });
     Object.keys(sums).forEach(function (t) {
+      if (typedHolds(t)) return; /* you typed this after the bank last sent numbers for it: yours stays until the bank catches up */
       if (t.indexOf('a:') === 0) { if (sn.bal[t.slice(2)] !== sums[t] || !sn.src || sn.src[t.slice(2)] !== 'bank') { sn.bal[t.slice(2)] = sums[t]; sn.src = sn.src || {}; sn.src[t.slice(2)] = 'bank'; changed = true; } }
       else if (t.indexOf('c:') === 0) { sn.cards = sn.cards || {}; if (sn.cards[t.slice(2)] !== sums[t]) { sn.cards[t.slice(2)] = sums[t]; changed = true; } }
     });
@@ -585,12 +586,21 @@ var BANK = {
     });
     return added;
   },
+  /* several bank accounts can feed one Tally account (two checkings at one bank, plus one at another): add them up,
+     the same way apply() does, and date the total by the oldest of them. Filling them one by one let the last
+     bank in the list win, so a $0 account at one bank hid the money at the other. */
   fillCheckin: function () {
-    if (!CK || !this.data) return; var mp = this.map();
+    if (!CK || !this.data) return; var mp = this.map(), sums = {}, old = {}, td = today();
     this.data.accounts.forEach(function (a) {
-      var t = mp[a.id]; if (!t) return;
-      if (t.indexOf('a:') === 0 && CK.src[t.slice(2)] !== 'typed') { CK.bal[t.slice(2)] = r2(isLoanSrc(t) ? Math.abs(a.bal) : a.bal); CK.src[t.slice(2)] = 'From bank ' + shortDate(a.date || today()); }
-      if (t.indexOf('c:') === 0 && CK.src['c_' + t.slice(2)] !== 'typed') { CK.cards[t.slice(2)] = r2(Math.abs(a.bal)); CK.src['c_' + t.slice(2)] = 'From bank ' + shortDate(a.date || today()); }
+      var t = mp[a.id]; if (!t || t.indexOf('new:') === 0) return;
+      sums[t] = r2((sums[t] || 0) + (t.indexOf('c:') === 0 || isLoanSrc(t) ? Math.abs(a.bal) : a.bal));
+      var d = a.date || td; if (!old[t] || d < old[t]) old[t] = d;
+    });
+    Object.keys(sums).forEach(function (t) {
+      var card = t.indexOf('c:') === 0, id = t.slice(2), k = card ? 'c_' + id : id; if (CK.src[k] === 'typed') return;
+      var held = typedHolds(t); if (held) { CK.src[k] = 'Your number from ' + shortDate(held) + ' (bank is at ' + shortDate(old[t]) + ')'; return; }
+      if (card) CK.cards[id] = sums[t]; else if (t.indexOf('a:') === 0) CK.bal[id] = sums[t]; else return;
+      CK.src[k] = 'From bank ' + shortDate(old[t]);
     });
   }
 };
@@ -600,7 +610,16 @@ function bankSkip(desc, src) {
   if (src.indexOf('a:') === 0 && /amex|american express|capital one|chase card|chase credit|barclay|synchrony|carecredit|discover|citi card|crd epay|card pymt/.test(d)) return true;
   return false;
 }
-function cleanDesc(d) { return String(d || '').replace(/\s{2,}/g, ' ').replace(/\b(pos|debit|purchase|card|recurring|sq \*|tst\*|pp\*)\b\s*/ig, '').replace(/\s#\d+.*$/, '').replace(/\s\d{3,}.*$/, '').replace(/\*/g, ' ').replace(/\s{2,}/g, ' ').trim().replace(/\b([A-Z])([A-Z]+)\b/g, function (m, a, b) { return a + b.toLowerCase(); }).slice(0, 40) || 'Purchase'; }
+/* Credit-union style lines: "DB DEBIT - 12-22-2026, SHOP NAME   CITY   ST,AUTH# 123" and
+   "WITHDRAWAL POS 1216 1543 099028 SHOP T-1532   CITY ST". The shop is the first column after the prefix. Read the
+   plain way, the date stayed in the name (so no two visits to one shop matched) or everything after the first
+   number was cut and the purchase was saved as just "Withdrawal". */
+function cuShop(d) {
+  var s = String(d || ''), m = /^\s*DB\s+(?:DEBIT|CRDT|CREDIT)\s*-\s*[\dXx]{1,2}-[\dXx]{1,2}-\d{4},?\s*(.*)$/i.exec(s) || /^\s*WITHDRAWAL\s+POS\s+(?:\d+\s+)*(.*)$/i.exec(s);
+  if (m) return m[1].split(/\s{2,}/)[0].replace(/,?\s*AUTH#.*$/i, '').replace(/\s+[A-Z]-?\d{3,}$/i, '').trim() || 'Card purchase';
+  return /^\s*WITHDRAWAL\s+ATM\b/i.test(s) ? 'ATM withdrawal' : '';
+}
+function cleanDesc(d) { var cu = cuShop(d); if (cu === 'ATM withdrawal' || cu === 'Card purchase') return cu; if (cu) d = cu; return String(d || '').replace(/\s{2,}/g, ' ').replace(/\b(pos|debit|purchase|card|recurring|sq \*|tst\*|pp\*)\b\s*/ig, '').replace(/\s#\d+.*$/, '').replace(/\s\d{3,}.*$/, '').replace(/\*/g, ' ').replace(/\s{2,}/g, ' ').trim().replace(/\b([A-Z])([A-Z]+)\b/g, function (m, a, b) { return a + b.toLowerCase(); }).slice(0, 40) || 'Purchase'; }
 function guessCat(desc) {
   var d = String(desc || '').toLowerCase(), rules = [
     ['Groceries', /market basket|whole foods|hannaford|shaw'?s|stop ?& ?shop|trader joe|aldi|price chopper|wegmans|costco|bj'?s|grocery|instacart|sprouts|big y/],

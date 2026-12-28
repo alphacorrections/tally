@@ -740,6 +740,12 @@ details.cashchk .tp-t span{font-size:13px;color:var(--tp-ink2);line-height:1.4}
 .srct svg{vertical-align:-1px;margin-right:3px}
 .srct.bank{color:var(--hi)}
 .srct.you{opacity:.85}
+.srct.late{color:var(--warn)}
+.srct.late .bkdot{background:var(--warn)}
+.banklate{margin:0 2px 10px;padding:10px 12px;border-radius:12px;background:var(--warn-bg);color:var(--tp-ink);line-height:1.4}
+.banklate b{display:block}
+button.banklate{display:block;width:100%;text-align:left;border:0;font:inherit;font-size:13.5px;cursor:pointer}
+button.banklate span{display:block;opacity:.85;margin-top:2px}
 .srct svg{width:11px;height:11px;flex:none}
 .srct .bkdot{margin-right:4px}
 .srcleg{margin:0 2px 10px;line-height:1.55}

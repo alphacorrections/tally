@@ -1,6 +1,6 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.27.1';
+var APP_VERSION = '2026.12.28.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -236,11 +236,11 @@ function eventsBetween(from, to) {
     });
     S.bills.forEach(function (bl) {
       if (bl.off || !bl.day || bl.freq === 'c') return;
-      if (bl.freq === 'y') { if (+bl.month === m + 1) out.push({ date: ymd(clampDay(y, m, +bl.day)), type: 'bill', title: bl.name + ' (yearly)', amt: +bl.amount || 0, bill: bl.id }); }
-      else out.push({ date: ymd(clampDay(y, m, +bl.day)), type: 'bill', title: bl.name, amt: +bl.amount || 0, sub: bl.account, bill: bl.id });
+      if (bl.freq === 'y') { if (+bl.month === m + 1) out.push({ date: ymd(clampDay(y, m, +bl.day)), type: 'bill', title: billShow(bl.name) + ' (yearly)', amt: +bl.amount || 0, bill: bl.id }); }
+      else out.push({ date: ymd(clampDay(y, m, +bl.day)), type: 'bill', title: billShow(bl.name), amt: +bl.amount || 0, sub: bl.account, bill: bl.id });
     });
   }
-  S.bills.forEach(function (bl) { if (bl.off || bl.freq !== 'c') return; customDates(bl, from, to).forEach(function (d) { out.push({ date: d, type: 'bill', title: bl.name, amt: +bl.amount || 0, sub: bl.account, bill: bl.id }); }); });
+  S.bills.forEach(function (bl) { if (bl.off || bl.freq !== 'c') return; customDates(bl, from, to).forEach(function (d) { out.push({ date: d, type: 'bill', title: billShow(bl.name), amt: +bl.amount || 0, sub: bl.account, bill: bl.id }); }); });
   /* other recurring income: same schedule options as bills */
   (S.incomes || []).forEach(function (x) {
     if (x.off) return; var mk = function (d) { return { date: d, type: 'inc', title: x.name, amt: +x.amount || 0, to: x.to || '', inc: x.id }; };
@@ -832,6 +832,11 @@ function spendCash() { var t = 0; S.accounts.forEach(function (a) { if (!a.close
 function liveNet() { var t = 0; S.accounts.forEach(function (a) { if (!a.closed) t += (a.kind === 'loan' ? -1 : 1) * acctBal(a.id); }); return r2(t - cardsOwed()); }
 function appWeeks() { return realWeeks().filter(function (w) { return w.app; }); }
 function avgWeeklySpend() {
+  /* With a bank link, go by real purchases over the last four weeks (cards and accounts, bills left out), the way the
+     Home limit counts them. Check-in totals come from balance changes: they include bills, and one wrong balance
+     (a bank that was behind, a number typed late) throws the average off for a month. */
+  var bf = typeof bankFrom === 'function' ? bankFrom() : null, td = today();
+  if (bf && typeof BANK !== 'undefined' && BANK.on() && daysBetween(bf, td) >= 13) { var from = addDays(td, -27) > bf ? addDays(td, -27) : bf; return r2(Math.max(0, sumAmt(everyday(from, td))) / (daysBetween(from, td) + 1) * 7); }
   var aw = appWeeks().slice(-4).filter(function (w) { return w.spendTotal != null; });
   var dd = aw.reduce(function (t, w) { return t + (w.period ? Math.max(1, daysBetween(w.period.from, w.period.to) + 1) : 7); }, 0);
   if (aw.length && dd) return r2(aw.reduce(function (t, w) { return t + (+w.spendTotal || 0); }, 0) / dd * 7);

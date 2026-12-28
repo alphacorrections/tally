@@ -182,7 +182,23 @@ function spRanges(td) {
 /* the first day purchases come from your bank; before it, only what you logged by hand */
 function bankFrom() { var b = S.profile.bank, m = null; if (!b || !b.on) return null; (S.txns || []).forEach(function (x) { if (x.ext && (!m || x.date < m)) m = x.date; }); return m; }
 function spFilter(list) { return list.filter(function (x) { return (SPV.src === 'all' || x.src === SPV.src) && (!SPV.cat || (x.cat || 'Other') === SPV.cat); }); }
-function spMerchant(x) { return String(x.note || x.cat || 'Purchase').replace(/\s*\(shared\)$/, '').trim(); }
+/* purchases saved before 2026.12.28 from a credit union kept "Db - 12-22-2026," in front of the shop: leave it off, so
+   the same shop reads (and groups) the same every time. Nothing saved is changed. */
+function spMerchant(x) { return String(x.note || x.cat || 'Purchase').replace(/\s*\(shared\)$/, '').replace(/^Db - [\dXx]{1,2}-[\dXx]{1,2}-\d{4},\s*(?=\S)/i, '').trim(); }
+/* the bank's own line for a purchase, while the bank still lists it */
+var _rawIx = { at: null, map: {} };
+function bankRaw(ext) {
+  var d = typeof BANK !== 'undefined' ? BANK.data : null; if (!d || !d.accounts) return '';
+  if (_rawIx.at !== d) { _rawIx = { at: d, map: {} }; d.accounts.forEach(function (a) { (a.txns || []).forEach(function (t) { _rawIx.map[a.id + ':' + t.id] = t.desc; }); }); }
+  return _rawIx.map[ext] || '';
+}
+/* what to show for a purchase or a bill: the saved name without the bank's plumbing words. For display only. */
+function billShow(n) { return String(n || '').replace(/^Electronic (Withdrawal|Deposit)\s*-?\s*(?=\S)/i, ''); }
+function showNote(x) {
+  var n = spMerchant(x);
+  if (/^withdrawal$/i.test(n) && x.ext) { var raw = bankRaw(x.ext); if (raw && cuShop(raw)) n = cleanDesc(raw); } /* the shop was cut off when this was saved */
+  return billShow(n.replace(/^Withdrawal Atm$/i, 'ATM withdrawal'));
+}
 function byKey(list, fn) { var o = {}; list.forEach(function (x) { var k = fn(x); o[k] = r2((o[k] || 0) + (+x.amt || 0)); }); return o; }
 function monthsBack(td, n) { var out = []; for (var i = n - 1; i >= 0; i--) out.push(addMonths(td, -i)); return out; }
 /* one series of monthly bars: thin, rounded tops, the value of the picked month labeled */
@@ -299,7 +315,7 @@ function spendingPage() {
   cur = cur.filter(function (x) { return !x.backOf; }); if (SPV.sort === 'big') cur = cur.slice().sort(function (a, b) { return backNet(b) - backNet(a); });
   var shown = cur.slice(0, 60 + SPV.more * 100);
   h += '<div class="tp-sect"><span>Purchases · ' + cur.length + '</span><span class="sp"></span><button data-act="spSort">' + (SPV.sort === 'big' ? 'Newest first' : 'Biggest first') + '</button></div><div class="glass">' + (shown.length ? shown.map(function (x) {
-    return '<button class="tp-row" data-act="qaEdit" data-id="' + x.id + '">' + dateBox(x.date) + '<span class="tp-t"><b>' + esc(x.note || x.cat || 'Purchase') + '</b><span>' + esc((x.cat || 'Other') + ' · ' + srcName(x.src)) + (x.ext || x.bank ? ' · <i class="bkdot" title="From your bank"></i>bank' : '') + (x.shared ? ' · <span class="togtag">Together</span>' : '') + (x.refund ? ' · <span class="togtag">refund</span>' : '') + backTag(x) + '</span></span><span class="amt">' + money(backNet(x), 1) + '</span></button>';
+    return '<button class="tp-row" data-act="qaEdit" data-id="' + x.id + '">' + dateBox(x.date) + '<span class="tp-t"><b>' + esc(showNote(x)) + '</b><span>' + esc((x.cat || 'Other') + ' · ' + srcName(x.src)) + (x.ext || x.bank ? ' · <i class="bkdot" title="From your bank"></i>bank' : '') + (x.shared ? ' · <span class="togtag">Together</span>' : '') + (x.refund ? ' · <span class="togtag">refund</span>' : '') + backTag(x) + '</span></span><span class="amt">' + money(backNet(x), 1) + '</span></button>';
   }).join('') : '<div class="empty">Nothing here for this filter.</div>') + '</div>';
   if (cur.length > shown.length) h += '<button class="tp-btn tp-ghost tp-block" data-act="spMore">Show more</button>';
   h += '<p class="small muted">Categories are guesses for bank purchases. Tap one to change it; Tally keeps your choice.</p>';
@@ -525,7 +541,48 @@ PAGES.accounts = function () {
 function acctRow(a) {
   var b = acctBal(a.id), src = acctSource(a.id), fed = bankFed('a:' + a.id), sub = fed == null ? KIND_NAME[a.kind] : '', extra = '', cush = '';
   if (a.floor && (a.kind === 'save' || a.kind === 'spend')) { var free = b - a.floor; sub += ' · ' + (free >= 0 ? money(free) + ' above cushion' : money(-free) + ' under cushion'); extra = '<span class="bar thin cush" style="margin-top:6px"><i style="width:' + Math.min(100, b / Math.max(b, a.floor * 1.5) * 100).toFixed(1) + '%' + (free < 0 ? ';background:var(--warn)' : '') + '"></i><em style="left:' + Math.min(100, a.floor / Math.max(b, a.floor * 1.5) * 100).toFixed(1) + '%"></em></span>'; }
-  return '<div class="rowwrap"><button class="tp-row" data-act="srcTx" data-a="a:' + a.id + '"><span class="tp-tile">' + esc(a.name.charAt(0).toUpperCase()) + '</span><span class="tp-t"><b>' + esc(a.name) + '</b><span>' + (fed == null ? esc(sub) + srcTag(fed, src) : srcTag(fed, src).slice(3) + esc(sub)) + '</span>' + extra + '</span><span class="amt">' + trendMark('a', a.id, b, a.kind === 'loan') + money(b) + '</span></button><button class="ibtn sm rowgear" data-act="acctEdit" data-id="' + a.id + '" aria-label="Settings for ' + esc(a.name) + '">' + TP.svg('gear') + '</button></div>';
+  return '<div class="rowwrap"><button class="tp-row" data-act="srcTx" data-a="a:' + a.id + '"><span class="tp-tile">' + esc(a.name.charAt(0).toUpperCase()) + '</span><span class="tp-t"><b>' + esc(a.name) + '</b><span>' + (fed == null ? esc(sub) + srcTag(fed, src) : (bankNote('a:' + a.id) || srcTag(fed, src).slice(3)) + esc(sub)) + '</span>' + extra + '</span><span class="amt">' + trendMark('a', a.id, b, a.kind === 'loan') + money(b) + '</span></button><button class="ibtn sm rowgear" data-act="acctEdit" data-id="' + a.id + '" aria-label="Settings for ' + esc(a.name) + '">' + TP.svg('gear') + '</button></div>';
+}
+/* How old the bank's numbers are for one Tally account or card: the oldest "as of" day among the bank accounts that
+   feed it. A healthy link is dated today (every account, used or not), so an older day means that bank stopped sending. */
+function bankAsOf(t) {
+  if (typeof BANK === 'undefined' || !BANK.on() || !BANK.data || !BANK.data.accounts) return '';
+  var mp = BANK.map(), old = '';
+  BANK.data.accounts.forEach(function (a) { if (mp[a.id] === t && a.date && (!old || a.date < old)) old = a.date; });
+  return old;
+}
+/* two or more days without new numbers counts as behind (overnight, a good link can still be dated yesterday) */
+function bankBehind(t) { var d = bankAsOf(t); return d && daysBetween(d, today()) >= 2 ? d : ''; }
+/* the day you last typed this balance yourself, if that is newer than the bank's numbers for it. While it is,
+   the bank's older figure must not be put back over yours. */
+function typedHolds(t) {
+  var as = bankAsOf(t); if (!as) return '';
+  var k = t.indexOf('c:') === 0 ? 'c_' + t.slice(2) : t.slice(2);
+  for (var i = S.snaps.length - 1, n = 0; i >= 0 && n < 60; i--, n++) {
+    var s = S.snaps[i], ty = s.typed; if (ty && ty[k]) return ty[k] > as ? ty[k] : '';
+    if (k.indexOf('c_') === 0) continue;
+    if (s.src && s.src[k] === 'bank') return ''; /* the bank has written this one since: nothing typed is standing */
+    /* a check-in saved before typed marks were kept: it listed a source for every balance it didn't get from you */
+    if (!s.auto && s.at && s.src && s.bal && s.bal[k] != null && s.src[k] == null) return s.date > as ? s.date : '';
+  }
+  return '';
+}
+/* banks that have stopped sending, one line each: its name, the day its numbers stop, and which of your accounts it feeds */
+function bankLateList() {
+  if (typeof BANK === 'undefined' || !BANK.on() || !BANK.data || !BANK.data.accounts) return [];
+  var mp = BANK.map(), td = today(), by = {};
+  BANK.data.accounts.forEach(function (a) {
+    var t = mp[a.id]; if (!t || t.indexOf('new:') === 0 || !a.date || daysBetween(a.date, td) < 2) return;
+    var c = a.conn || 'Your bank', o = by[c] = by[c] || { conn: c, date: a.date, to: [] }; if (a.date < o.date) o.date = a.date;
+    var nm = t.indexOf('c:') === 0 ? (byId(S.cards, t.slice(2)) || {}).name : (byId(S.accounts, t.slice(2)) || {}).name; if (nm && o.to.indexOf(nm) < 0) o.to.push(nm);
+  });
+  return Object.keys(by).map(function (k) { return by[k]; });
+}
+/* what to say beside a bank-fed balance when its bank has gone quiet, or when your own typed number is standing in */
+function bankNote(t) {
+  var late = bankBehind(t), held = typedHolds(t);
+  if (held) return '<span class="srct you">' + TP.svg('pencil') + 'You typed this ' + shortDate(held) + '</span>';
+  return late ? '<span class="srct late"><i class="bkdot"></i>From bank · as of ' + shortDate(late) + '</span>' : '';
 }
 /* where a number comes from: the bank feed, or you */
 function bankFed(t) { if (typeof BANK === 'undefined' || !BANK.on()) return null; var mp = BANK.map(), hit = false; Object.keys(mp).forEach(function (k) { if (mp[k] === t) hit = true; }); return hit; }
@@ -558,7 +615,7 @@ PAGES.cards = function () {
     var pct = c.limit ? Math.min(100, b / c.limit * 100) : 0;
     var due = nextDueDate(c.dueDay, td), sto = stmtFor(c.id, due);
     h += '<div class="ccard tp-rise" style="--i:' + i + '"><button class="ibtn sm rowgear" data-act="cardEdit" data-id="' + c.id + '" aria-label="Settings for ' + esc(c.name) + '">' + TP.svg('gear') + '</button><button class="ccmain" data-act="srcTx" data-a="c:' + c.id + '"><span class="face' + (f.lt ? ' lt' : '') + '" style="' + f.style + '"><span class="top2"><b>' + esc(c.name) + '</b>' + (nd ? pillDays(daysBetween(td, nd.date), nd.st === 'paid').replace('tp-plain', 'light') : '') + '</span><span>' + esc([c.use ? 'Use for ' + c.use : '', c.perk].filter(Boolean).join(' · ') || 'Tap the gear to add what it’s best for') + '</span></span>' +
-      '<span class="body"><span class="flex" style="justify-content:space-between"><span class="small muted">' + (bankFed('c:' + c.id) ? '<i class="bkdot"></i>' : '') + 'Balance' + (bankFed('c:' + c.id) == null ? '' : bankFed('c:' + c.id) ? ' from your bank' : ' · you update') + (c.limit ? ' · ' + Math.round(pct) + '% of ' + moneyK(c.limit) : '') + '</span><b class="disp" style="font-size:20px">' + trendMark('c', c.id, b, true) + money(b) + '</b></span>' + (c.limit ? '<span class="bar thin"><i style="width:' + pct.toFixed(1) + '%;' + (pct >= 30 ? 'background:var(--warn)' : '') + '"></i></span>' : '') +
+      '<span class="body"><span class="flex" style="justify-content:space-between"><span class="small muted">' + (bankFed('c:' + c.id) ? '<i class="bkdot"></i>' : '') + 'Balance' + (bankFed('c:' + c.id) == null ? '' : !bankFed('c:' + c.id) ? ' · you update' : typedHolds('c:' + c.id) ? ' you typed ' + shortDate(typedHolds('c:' + c.id)) : bankBehind('c:' + c.id) ? ' from your bank, as of ' + shortDate(bankBehind('c:' + c.id)) : ' from your bank') + (c.limit ? ' · ' + Math.round(pct) + '% of ' + moneyK(c.limit) : '') + '</span><b class="disp" style="font-size:20px">' + trendMark('c', c.id, b, true) + money(b) + '</b></span>' + (c.limit ? '<span class="bar thin"><i style="width:' + pct.toFixed(1) + '%;' + (pct >= 30 ? 'background:var(--warn)' : '') + '"></i></span>' : '') +
       '<span class="row2"><span>Statement closes<b>' + (ns ? DOW[parseD(ns.date).getDay()] + ', ' + shortDate(ns.date) : (c.stmtDay ? 'the ' + ordinal(c.stmtDay) : 'Not set')) + '</b></span><span>Payment due<b>' + (nd ? DOW[parseD(nd.date).getDay()] + ', ' + shortDate(nd.date) : (c.dueDay ? 'the ' + ordinal(c.dueDay) : 'Not set')) + '</b></span></span></span></button>' +
       (due ? '<button class="ccstmt' + (sto ? '' : ' need') + '" data-act="stmt" data-card="' + c.id + '" data-ym="' + due.slice(0, 7) + '"><span>' + (sto && sto.amt === '' && sto.plan !== '' && sto.plan != null ? 'Paying ' + money(+sto.plan, 1) + ' due ' + shortDate(due) + ' · add the statement' : sto ? 'Statement due ' + shortDate(due) + (sto.st === 'paid' ? ' · paid' : sto.plan !== '' && sto.plan != null && +sto.plan !== +sto.amt ? ' · paying ' + money(+sto.plan, 1) : +c.fixedPay ? ' · paying ' + money(Math.min(+c.fixedPay, +sto.amt), 1) : '') : 'Add the statement balance due ' + shortDate(due)) + '</span><b>' + (sto && sto.amt !== '' ? money(+sto.amt, 1) : '+') + '</b></button>' : '') + cycleLine(c) + (+c.fixedPay ? (function () { var po = payoffMonth(c); return '<button class="ccstmt cyc" data-act="cardEdit" data-id="' + c.id + '"><span>Paying ' + money(+c.fixedPay) + ' a month' + (po ? ' \u00b7 paid off around ' + po.label + ' (' + po.months + ' payments)' : '') + '</span><b>' + TP.svg('pencil') + '</b></button>'; })() : '') + '</div>';
   });
@@ -805,7 +862,7 @@ PAGES.checkin = function () {
       var ckRow = function (a) { var s = CK.src[a.id], fed = bankFed('a:' + a.id); return '<div class="tp-row static"><span class="tp-t"><b>' + esc(a.name) + '</b><span>' + (fed ? '<i class="bkdot"></i>' : '') + esc(s && s !== 'typed' ? s : (fed ? 'From your bank' : KIND_NAME[a.kind]) + ' · last ' + money(acctBal(a.id))) + '</span></span><div class="money balin"><input class="tp-input" data-ckbal="' + a.id + '" inputmode="decimal" value="' + esc(r2(CK.bal[a.id])) + '" aria-label="' + esc(a.name) + ' balance"></div></div>'; };
       var mine = acc.filter(function (a) { return !bankFed('a:' + a.id); }), theirs = acc.filter(function (a) { return bankFed('a:' + a.id); });
       if (mine.length) h += '<div class="tp-sect"><span>Type these in · ' + mine.length + '</span></div><p class="small muted" style="margin:-4px 2px 8px">Your bank connection doesn’t cover these. Open each one and copy the balance.</p><div class="glass">' + mine.map(ckRow).join('') + '</div>';
-      if (theirs.length) h += '<div class="tp-sect"><span>Already filled from your bank · ' + theirs.length + '</span></div><p class="small muted" style="margin:-4px 2px 8px">Nothing to do unless one looks wrong. Banks can run a day behind.</p><div class="glass">' + theirs.map(ckRow).join('') + '</div>';
+      if (theirs.length) h += '<div class="tp-sect"><span>Already filled from your bank · ' + theirs.length + '</span></div><p class="small muted" style="margin:-4px 2px 8px">Nothing to do unless one looks wrong. Banks can run a day behind.</p>' + bankLateList().map(function (l) { return '<p class="banklate small"><b>' + esc(l.conn) + ' hasn’t sent new numbers since ' + shortDate(l.date) + '.</b> Type today’s balance for ' + esc(l.to.join(', ') || 'its accounts') + '. Tally keeps your number until the bank catches up.</p>'; }).join('') + '<div class="glass">' + theirs.map(ckRow).join('') + '</div>';
     }
     else h += '<div class="glass">' + acc.map(function (a) { var s = CK.src[a.id]; return '<div class="tp-row static"><span class="tp-t"><b>' + esc(a.name) + '</b><span>' + esc(s && s !== 'typed' ? s : KIND_NAME[a.kind] + ' · last ' + money(acctBal(a.id))) + '</span></span><div class="money balin"><input class="tp-input" data-ckbal="' + a.id + '" inputmode="decimal" value="' + esc(r2(CK.bal[a.id])) + '" aria-label="' + esc(a.name) + ' balance"></div></div>'; }).join('') + '</div>';
     var cs = S.cards.filter(function (c) { return !c.off; });
@@ -835,7 +892,7 @@ PAGES.checkin = function () {
     h += rows.length ? rows.map(function (r) { return '<div class="tp-row static">' + dateBox(r.d) + '<span class="tp-t"><b>' + esc(r.l) + '</b></span><span class="amt ' + (r.a > 0 ? 'up' : '') + '">' + signed(r.a) + '</span></div>'; }).join('') : '<div class="empty">Nothing scheduled. Add cards, bills, and your payday for a real plan.</div>';
     var avg = avgWeeklySpend();
     h += '</div><div class="tp-sect"><span>Your plan for the week</span></div><div class="glass pad">' +
-      '<div class="flex" style="justify-content:space-between;flex-wrap:nowrap"><span><b>Everyday spending</b><span class="small muted" style="display:block">' + (avg != null ? 'Your recent average: ' + money(avg) : 'Your first weeks set the average') + '</span></span><span class="stepper"><button data-act="ckStep" data-a="spend" data-v="-10" aria-label="Spend 10 dollars less">−</button><span class="money stepv"><input class="tp-input" id="ck_spend" inputmode="decimal" enterkeyhint="done" value="' + r2(CK.spend) + '" aria-label="Everyday spending this week"></span><button data-act="ckStep" data-a="spend" data-v="10" aria-label="Spend 10 dollars more">+</button></span></div>' +
+      '<div class="flex" style="justify-content:space-between;flex-wrap:nowrap"><span><b>Everyday spending</b><span class="small muted" style="display:block">' + (avg != null ? 'Your recent average: ' + money(avg) + ' a week' : 'Your first weeks set the average') + '</span></span><span class="stepper"><button data-act="ckStep" data-a="spend" data-v="-10" aria-label="Spend 10 dollars less">−</button><span class="money stepv"><input class="tp-input" id="ck_spend" inputmode="decimal" enterkeyhint="done" value="' + r2(CK.spend) + '" aria-label="Everyday spending this week"></span><button data-act="ckStep" data-a="spend" data-v="10" aria-label="Spend 10 dollars more">+</button></span></div>' +
       '<div class="flex mt" style="justify-content:space-between;flex-wrap:nowrap"><span><b>' + (d.auto ? 'Extra to savings' : 'Move to savings') + '</b><span class="small muted" style="display:block">' + esc(d.auto ? 'On top of ' + money(d.auto) + ' auto-saved' : firstGoal() ? 'Toward ' + firstGoal().name : 'Toward your goals') + '</span></span><span class="stepper"><button data-act="ckStep" data-a="save" data-v="-10" aria-label="Save 10 dollars less">−</button><span class="money stepv"><input class="tp-input" id="ck_save" inputmode="decimal" enterkeyhint="done" value="' + r2(CK.save) + '" aria-label="Move to savings this week"></span><button data-act="ckStep" data-a="save" data-v="10" aria-label="Save 10 dollars more">+</button></span></div>' +
       '<div id="ck_left" class="small" style="margin-top:12px"></div></div>';
     h += '<button class="tp-btn tp-block mt big1" data-act="ckSave">Use this plan</button>';
@@ -1017,12 +1074,14 @@ function cwKeep() {
 }
 function setTodayBal(kind, id, amount, src) {
   var td = today(), sn = S.snaps.filter(function (s) { return s.date === td; })[0];
+  var was = kind === 'card' ? (byId(S.cards, id) ? cardBal(byId(S.cards, id)) : null) : kind === 'acct' ? acctBal(id) : null, byHand = !src && kind !== 'none' && was != null && r2(amount) !== r2(was);
   if (!sn) { var l = lastSnap(); sn = { date: td, bal: l ? JSON.parse(JSON.stringify(l.bal || {})) : {}, cards: l && l.cards ? JSON.parse(JSON.stringify(l.cards)) : {}, cc: l ? l.cc : null, score: '', note: '' }; S.snaps.push(sn); }
   /* fold purchases logged so far into this snapshot, then stamp it */
   Object.keys(sn.bal).forEach(function (k) { var ac = byId(S.accounts, k); if (ac && ac.closed) delete sn.bal[k]; else sn.bal[k] = acctBal(k); }); S.cards.forEach(function (c) { if (sn.cards && sn.cards[c.id] != null) sn.cards[c.id] = cardBal(c); }); sn.at = new Date().toISOString();
   if (kind === 'none') { S = normalize(S); return; }
   if (kind === 'card') { sn.cards = sn.cards || {}; sn.cards[id] = amount; sn.cc = r2(Object.keys(sn.cards).reduce(function (t, k) { var c = byId(S.cards, k); return t + (c && !c.off ? +sn.cards[k] || 0 : 0); }, 0)); }
   else { sn.bal[id] = amount; if (src) { sn.src = sn.src || {}; sn.src[id] = src; } }
+  if (byHand) { sn.typed = sn.typed || {}; sn.typed[kind === 'card' ? 'c_' + id : id] = td; if (kind !== 'card' && sn.src) delete sn.src[id]; }
   S = normalize(S);
 }
 
@@ -1105,6 +1164,8 @@ var ACT = {
     sn.at = new Date().toISOString(); delete sn.auto; Object.keys(CK.bal).forEach(function (k) { sn.bal[k] = r2(num(CK.bal[k])); }); sn.cards = {}; Object.keys(CK.cards).forEach(function (k) { sn.cards[k] = r2(num(CK.cards[k])); }); sn.cc = ckCards();
     Object.keys(CK.stmt).forEach(function (k) { var c = byId(S.cards, k), due = c && nextDueDate(c.dueDay, td); if (due && CK.stmt[k] !== '') setStmt(k, due, num(CK.stmt[k])); });
     sn.src = {}; Object.keys(CK.src).forEach(function (k) { if (k.indexOf('c_') !== 0 && CK.src[k] !== 'typed') sn.src[k] = 'email'; });
+    /* balances you typed over the bank's: kept until the bank sends numbers newer than today (see typedHolds) */
+    sn.typed = sn.typed || {}; Object.keys(CK.src).forEach(function (k) { if (CK.src[k] === 'typed') sn.typed[k] = td; else delete sn.typed[k]; }); if (!Object.keys(sn.typed).length) delete sn.typed;
     if (!sn.note) sn.note = 'Weekly check-in';
     if (CK.tu && +CK.tu >= 300) sn.score = Math.round(+CK.tu) + (CK.eq && +CK.eq >= 300 ? '/' + Math.round(+CK.eq) : '');
     S = normalize(S);
