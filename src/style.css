@@ -1390,7 +1390,15 @@ html[data-band="1"] .hubbig,html[data-band="2"] .hubbig{font-size:26px}
 html[data-band="2"] .tp-wrap.hub{max-width:1040px}
 html[data-band="2"] .hubgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
 html[data-band="2"] .hubtile,html[data-band="2"] .hubnext{min-height:clamp(150px,calc((100dvh - var(--band,0px) - 130px) / 2),230px)}
-/* folded Duo: the header and the Money tile sit left of the clock pill; the six tiles start below it */
+/* seven tiles (To-dos added 2026.12.28.3). Phone: Ask Tally is a short full-width bar. Open Duo and wider: it is a
+   normal tile again, the eight cells fill whole rows, and "Up next" becomes a strip under them. */
+.hubwide{grid-column:1/-1;min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;align-items:center}
+.hubwide .hubic{grid-row:1/span 3}
+.hubwide>b{margin-top:0}
+html[data-band="1"] .hubwide,html[data-band="2"] .hubwide{grid-column:auto;display:flex;align-items:flex-start}
+html[data-band="1"] .hubwide>b,html[data-band="2"] .hubwide>b{margin-top:10px}
+html[data-band="1"] .hubgrid>.hubnext:nth-child(odd),html[data-band="2"] .hubgrid>.hubnext:nth-child(4n+1){grid-column:1/-1;min-height:0}
+/* folded Duo: the header and the Money tile sit left of the clock pill; the tiles start below it */
 html.pillfold .tp-wrap.hub>.top{padding-right:76px}
 html.pillfold .tp-wrap.hub .hubhero{margin-right:68px!important;width:auto;min-height:168px}
 

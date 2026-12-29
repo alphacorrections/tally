@@ -270,7 +270,7 @@ NAV[0].name = 'Today';
 TP.icons.dollar = '<path d="M12 3.5v17M16 8c-.6-1.6-2.2-2.3-4-2.3-2.2 0-4 1.1-4 3s1.6 2.6 4 3.1 4 1.3 4 3.2-1.8 3.1-4 3.1c-2 0-3.6-.9-4.1-2.5"/>';
 function hubWhen(d) { var td = today(), n = daysBetween(td, d); return n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 7 ? DOW[parseD(d).getDay()] : shortDate(d); }
 function hubInfo() {
-  var td = today(), o = { money: '', moneySub: '', tg: '', tg2: '', cal: 'Plans and reminders', cal2: '', music: 'Start a song', music2: '', trips: 'Plan the next trip', trips2: '', learn: 'Learn something together', learn2: '', next: [] };
+  var td = today(), o = { money: '', moneySub: '', tg: '', tg2: '', todo: 'A list for the two of you', todo2: '', cal: 'Plans and reminders', cal2: '', music: 'Start a song', music2: '', trips: 'Plan the next trip', trips2: '', learn: 'Learn something together', learn2: '', next: [] };
   try {
     var L = spendLimit(), spent = sumAmt(everyday(weekStartOf(td), td));
     o.money = L.week > 0 ? (L.week - spent >= 0 ? money(L.week - spent) + ' left this week' : money(spent - L.week) + ' over this week') : money(spent) + ' spent this week';
@@ -292,8 +292,11 @@ function hubInfo() {
   if (!on) { o.tg = 'Share lists and plans with your partner'; return o; }
   try {
     var buy = shLive('shop').filter(function (x) { return !x.got; }).length, todo = shLive('todo').filter(function (x) { return !x.done; });
-    o.tg = buy || todo.length ? [buy ? buy + ' to buy' : '', todo.length ? todo.length + ' to do' : ''].filter(Boolean).join(' · ') : 'All caught up';
-    if (todo.length) o.tg2 = 'Next: ' + todo[0].text;
+    /* to-dos have their own tile now, so Together's line is about the rest */
+    o.tg = buy ? buy + ' to buy' : 'Shared money, shopping and goals';
+    var dueN = todo.filter(function (x) { return x.due && x.due <= td; }).length, first = todo.slice().sort(function (a, b) { return (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0; });
+    o.todo = !todo.length ? 'All done' : dueN ? dueN + ' due' + (todo.length > dueN ? ' · ' + todo.length + ' open' : '') : todo.length + ' open';
+    o.todo2 = todo.length ? first.slice(0, 2).map(function (x) { return x.text; }).join(' · ') : 'Add one for either of you';
   } catch (e) { o.tg = 'Lists, money and plans'; }
   try {
     var pl = shLive('plans').filter(function (p) { return p.date && p.date >= td; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
@@ -319,13 +322,15 @@ PAGES.hub = function () {
     (typeof bellBtn === 'function' ? bellBtn() : '') + '<button class="ibtn" id="syncBtn" data-act="go" data-a="settings" aria-label="Settings">' + TP.svg('gear') + '<span class="syncdot"></span></button></div>' +
     '<div class="hubgrid">' +
     '<button class="glass hero hubtile hubhero tp-rise" data-act="go" data-a="home"><span class="hubic">' + TP.svg('dollar') + '</span><b>Money</b><span class="hubbig">' + esc(o.money) + '</span>' + (o.moneySub ? '<span class="hubsub">' + esc(o.moneySub) + '</span>' : '') + '</button>' +
-    tile(1, 'hubGo', 'together', 'people', 'Together', o.tg, o.tg2) +
+    tile(1, 'hubGo', 'todo', 'check', 'To-dos', o.todo, o.todo2) +
     tile(2, 'hubGo', 'plans', 'calendar', 'Calendar', o.cal, o.cal2) +
-    tile(3, 'hubGo', 'music', 'music', 'Music', o.music, o.music2) +
-    tile(4, 'hubGo', 'trips', 'plane', 'Travel', o.trips, o.trips2) +
-    tile(5, 'hubGo', 'learn', 'book', 'Learn', o.learn, o.learn2) +
-    tile(6, 'hubGo', 'ask', 'spark', 'Ask Tally', 'Ask about anything', '“Can I afford it?” “Where can I cut back?”') +
-    (next.length ? '<div class="hubnext tp-rise" style="--i:7"><span class="hublab">Up next</span>' + next.map(function (x) { return '<div><span>' + esc(x.t) + '</span><b>' + hubWhen(x.d) + '</b></div>'; }).join('') + '</div>' : '') +
+    tile(3, 'hubGo', 'together', 'people', 'Together', o.tg, o.tg2) +
+    tile(4, 'hubGo', 'music', 'music', 'Music', o.music, o.music2) +
+    tile(5, 'hubGo', 'trips', 'plane', 'Travel', o.trips, o.trips2) +
+    tile(6, 'hubGo', 'learn', 'book', 'Learn', o.learn, o.learn2) +
+    /* seven tiles: on a phone the last one runs the full width as a short bar, so no row is half empty */
+    tile(7, 'hubGo', 'ask', 'spark', 'Ask Tally', 'Ask about anything', '“Can I afford it?” “Where can I cut back?”').replace('hubtile tp-rise', 'hubtile hubwide tp-rise') +
+    (next.length ? '<div class="hubnext tp-rise" style="--i:8"><span class="hublab">Up next</span>' + next.map(function (x) { return '<div><span>' + esc(x.t) + '</span><b>' + hubWhen(x.d) + '</b></div>'; }).join('') + '</div>' : '') +
     '</div>';
 };
 ACT.hubGo = function (d) {
