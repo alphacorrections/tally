@@ -1,1 +1,1 @@
-To-dos has its own big button on the home screen, right under Money. It shows how many are open, which are due, and the next two. Together’s button now covers the rest: shared money, shopping and goals.
+Settings has a new Almanac section. Link the two and your planner shows when bills and card payments are due. Almanac sees names, dates and amounts of what’s due, nothing else.

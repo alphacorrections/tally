@@ -1458,7 +1458,7 @@ em .trend svg{width:11px;height:11px}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.28.3';
+var APP_VERSION = '2026.12.29.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -5202,6 +5202,29 @@ function pushSettings() {
 }
 var _settings7 = PAGES.settings;
 PAGES.settings = function () { var h = _settings7(), at = h.indexOf('<div class="tp-sect"><span>Bank connection</span>'); return at >= 0 ? h.slice(0, at) + pushSettings() + h.slice(at) : h + pushSettings(); };
+/* ---------- the Almanac link: due dates shown in the planner app ----------
+   The server makes a code that can only read what's due (date, name, amount). It's shown once, here. */
+var ALM = { on: null, used: null, code: '', busy: false, err: '' };
+function almCall(action, then) {
+  if (ALM.busy) return; ALM.busy = true; ALM.err = ''; if (action !== 'status') rerender();
+  CLOUD.fn('almanac', { action: action }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Couldn’t reach the server.'); then(j); })
+    .catch(function (e) { ALM.err = e.message || 'Something went wrong.'; if (ALM.on == null) ALM.on = false; }).then(function () { ALM.busy = false; if (VIEW === 'settings') rerender(); });
+}
+function almSettings() {
+  var h = '<div class="tp-sect"><span>Almanac</span></div><div class="glass pad">';
+  if (!CLOUD.on()) return h + '<p class="small muted mb0">Sign in first, then you can show your due dates in Almanac.</p></div>';
+  if (ALM.on == null && !ALM.busy) setTimeout(function () { almCall('status', function (j) { ALM.on = !!j.on; ALM.used = j.used; }); }, 0);
+  if (ALM.err) h += '<div class="tp-err">' + esc(ALM.err) + '</div>';
+  if (ALM.code) return h + '<p class="small" style="margin-top:0">Type or paste this code in Almanac: <b>Settings › Tally</b>. It’s shown only once.</p><p class="alm-code" style="font:700 19px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.04em;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;margin:6px 0 12px">' + esc(ALM.code) + '</p><div class="acts"><button class="tp-btn tp-ghost" data-act="almCopy">Copy code</button><button class="tp-btn" data-act="almDone">Done</button></div></div>';
+  h += '<p class="small" style="margin-top:0">' + (ALM.on ? '<b>Linked.</b> Almanac shows when your bills and card payments are due.' + (ALM.used ? '' : ' It hasn’t used the code yet.') : 'Show when your bills and card payments are due in Almanac, your planner.') + ' It sees each one’s name, date and amount. It can’t see balances, income or spending, and it can’t change anything here.</p>';
+  return h + '<div class="acts">' + (ALM.on ? '<button class="tp-btn tp-ghost" data-act="almOff" data-label="Turn off">Turn off</button>' : '') + '<button class="tp-btn' + (ALM.on ? ' tp-ghost' : '') + '" data-act="almNew"' + (ALM.busy ? ' disabled' : '') + '>' + (ALM.on ? 'Make a new code' : 'Link Almanac') + '</button></div></div>';
+}
+ACT.almNew = function () { almCall('new', function (j) { ALM.on = true; ALM.used = null; ALM.code = j.code; }); };
+ACT.almOff = function (d, el) { armDelete(el, function () { almCall('off', function () { ALM.on = false; ALM.code = ''; }); }); };
+ACT.almDone = function () { ALM.code = ''; rerender(); };
+ACT.almCopy = function () { try { navigator.clipboard.writeText(ALM.code).then(function () { toast('Code copied.'); }, function () { toast('Couldn’t copy. Press and hold the code instead.'); }); } catch (e) { toast('Couldn’t copy. Press and hold the code instead.'); } };
+var _settingsAlm = PAGES.settings;
+PAGES.settings = function () { var h = _settingsAlm(), at = h.indexOf('<div class="tp-sect"><span>Bank connection</span>'); return at >= 0 ? h.slice(0, at) + almSettings() + h.slice(at) : h + almSettings(); };
 PUSH.init();
 setTimeout(function () { if (location.hash && /^#[a-z]+(\/[a-z0-9]+){0,2}$/.test(location.hash)) { var h = location.hash; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} goHash(h); } }, 400);
 
