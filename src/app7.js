@@ -62,7 +62,7 @@ function duoFlat(main) {
   var chat = main.querySelector(':scope > .chat'), id = main.querySelector(':scope > .glass + .chat') && chat.previousElementSibling; if (chat && id && id.classList.contains('glass') && !chat.children.length) chat.appendChild(id); main.classList.remove('duo'); main.style.removeProperty('--cols');
 }
 function duoMark() {
-  var main = document.querySelector('#app > main.tp-wrap'); DUO.anc = null; if (!main || !window.scrollY) return;
+  var main = document.querySelector('#app > main.tp-wrap'); DUO.anc = null; if (!main || !pageY()) return;
   [].slice.call(main.querySelectorAll('.duo-col > *, :scope > *')).some(function (el) { if (el.classList.contains('duo-cols')) return false; var r = el.getBoundingClientRect(); if (r.bottom > 8 && r.height) { DUO.anc = el; DUO.aTop = r.top; return true; } return false; });
 }
 addEventListener('scroll', function () { if (!DUO.rs) { clearTimeout(DUO.st); DUO.st = setTimeout(duoMark, 120); } }, { passive: true });
@@ -74,7 +74,7 @@ function duoLayout() {
   var anchor = DUO.anc && DUO.anc.isConnected && main.contains(DUO.anc) ? DUO.anc : null, aTop = DUO.aTop || 0;
   duoFlat(main);
   document.documentElement.dataset.band = duoBand();
-  if (n < 2) { if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
+  if (n < 2) { if (anchor && anchor.isConnected && pageY()) pageTo(pageY() + anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
   var blocks = duoBlocks(main); if (blocks.length < 2) return;
   n = Math.min(n, blocks.length); /* never an empty column */
   var i = 0; [].slice.call(main.children).forEach(function (el) { el.dataset.duoI = i++; });
@@ -94,7 +94,7 @@ function duoLayout() {
   if (n === 3 && big > 2 * (sum - big)) { n = 2; main.style.setProperty('--cols', 2); wrap.removeChild(cols.pop()); }
   /* a tiny block beside one big one (Calendar's month switcher) would leave a near-empty column: keep one column */
   var form0 = blocks.length === 2 && hs[0] < 200 && !blocks[0][0].classList.contains('tp-sect') && blocks[0].some(function (el) { return el.querySelector && el.querySelector('input:not([type=hidden]),textarea'); }) && VIEW !== 'ask'; /* an Add box alone beside its list (To-do, Music, Shop) */
-  if (form0 || (blocks.length === 2 && Math.min(hs[0], hs[1]) < 0.15 * Math.max(hs[0], hs[1]))) { duoFlat(main); if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
+  if (form0 || (blocks.length === 2 && Math.min(hs[0], hs[1]) < 0.15 * Math.max(hs[0], hs[1]))) { duoFlat(main); if (anchor && anchor.isConnected && pageY()) pageTo(pageY() + anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
   /* two ways to fill the columns, keep whichever ends more even:
      in reading order (each column takes its share, then the next), or each block to the shortest column so far */
   var plan = function (shortest) {
@@ -110,9 +110,9 @@ function duoLayout() {
   blocks.forEach(function (b, k) { b.forEach(function (el) { cols[best.at[k]].appendChild(el); }); });
   /* the right column moves down only as far as it needs to clear the iPhone clock pill, and only if it starts beside it */
   var ph = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pill-h')) || 0, lc = cols[cols.length - 1];
-  lc.style.paddingTop = ph ? Math.max(0, Math.round(ph + 8 - (lc.getBoundingClientRect().top + window.scrollY))) + 'px' : '';
+  lc.style.paddingTop = ph ? Math.max(0, Math.round(ph + 8 - (lc.getBoundingClientRect().top + pageY()))) + 'px' : '';
   duoSects(main);
-  if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop);
+  if (anchor && anchor.isConnected && pageY()) pageTo(pageY() + anchor.getBoundingClientRect().top - aTop);
   duoMark();
 }
 /* a section title whose buttons no longer fit beside it in a pane: the title takes the first line and the buttons
@@ -140,18 +140,33 @@ addEventListener('load', function () { setTimeout(function () { duoSync(); }, 30
 
 /* the Duo's clock pill and top band. screen.* reads 466x678 on the Duo in every position.
    Folded (466 wide, upright): the pill runs down the right edge, 84 wide, keep the top 245 clear. That strip takes taps.
-   Open (home-screen app): iOS keeps a band about 82 tall across the top with the clock in it, and taps in that band
-   never reach the page (WebKit bug 261053). Sometimes the page runs under the band (full height: 951 upright, 669
-   sideways) and sometimes it already starts below it (82 shorter). --band is the part of the band that lies over
-   the page, worked out from the real height, and everything tappable starts below it. Nothing sits beside the
-   open pill, so --pill-w and --pill-h are only set when folded. */
+   Open (home-screen app): iOS keeps a band 82 tall across the top with the clock in it, and taps in that band never
+   reach the page (WebKit bug 261053). The page always runs under it, so --band is always 82 and everything tappable
+   starts below it. Never work it out from innerHeight: iOS reports a height 82 short while the page is short (see
+   screenTall), and the header then slid up under the clock. Nothing sits beside the open pill, so --pill-w and
+   --pill-h are only set when folded. */
+/* the Duo's real screen height for each width it can have: closed, Split View, open upright, open sideways, closed sideways */
+var DUOH = { 466: 678, 469: 669, 669: 951, 951: 669, 678: 466, 594: 466 };
+/* how far the clock reaches in from the top, measured on a hidden element because script can't read env() */
+var topEdge = document.createElement('i'); topEdge.setAttribute('aria-hidden', 'true');
+topEdge.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)';
+document.documentElement.appendChild(topEdge);
+/* the whole screen's height, for a Home Screen app on an iPhone whose clock lies across the top of the page. 0 when it
+   doesn't apply or can't be told: more than 99 away from innerHeight is a size on its way to being another one. */
+function screenTall(W, H, duo, lo, hi) {
+  if (navigator.standalone !== true || !((parseFloat(getComputedStyle(topEdge).paddingTop) || 0) >= 20)) return 0;
+  var f = duo ? DUOH[W] || 0 : W > H ? lo : hi;
+  return f >= H && f - H < 100 ? f : 0;
+}
 function duoPill() {
   var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678;
   var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   var W = duoW(), H = innerHeight, w = 0, h = 0, band = 0, fold = duo && W === lo && H > W, side = duo && sa && !fold && W > H;
   if (fold) { w = 84; h = 245; }
-  else if (duo && sa && W >= 640) band = Math.max(0, 82 - Math.max(0, (W > H ? 669 : 951) - H));
-  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.style.setProperty('--band', band + 'px');
+  else if (duo && sa && (W === 669 || W === 951)) band = 82; /* open; closed and sideways is 678 or 594 wide and has no band */
+  var r = document.documentElement;
+  /* the keyboard can shrink innerHeight too: while typing, the height stays as it was unless the phone turned or folded */
+  if (!duoTyping() || DUO.fullW !== W) { DUO.fullW = W; r.style.setProperty('--full', screenTall(W, H, duo, lo, hi) + 'px'); } r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.style.setProperty('--band', band + 'px');
   r.classList.toggle('pill', fold || (duo && sa)); r.classList.toggle('pillfold', fold); r.classList.toggle('pillside', side && W >= 760);
 }
 /* everything the layout depends on, as one string: when it changes, the rail and the columns are redone */
@@ -170,7 +185,8 @@ function duoSync() {
   try { if (VIEW === 'home' && typeof fcvDraw === 'function' && document.getElementById('fcvsc')) fcvDraw(); } catch (e) {}
   return true;
 }
-duoPill(); addEventListener('resize', duoPill);
+duoPill(); ['resize', 'pageshow', 'orientationchange'].forEach(function (n) { addEventListener(n, duoPill); }); /* and again on duoVh's timers, for sizes iOS corrects late */
+document.addEventListener('focusout', function () { setTimeout(duoPill, 400); }); /* once the keyboard has gone */
 /* folded: the header's right-hand buttons move into a column in the strip under the pill (top 245, 84 wide),
    and only the blocks that sit beside that column stop 84 short; everything below runs the full width.
    They go back into the header when the phone opens or turns. */
@@ -233,22 +249,23 @@ function duoVh() {
 (function () {
   var lastY = 0, away = false, set = function (v) { if (v === away) return; away = v; document.documentElement.classList.toggle('bars-away', v); };
   document.addEventListener('scroll', function (e) {
+    if (HELD != null) return; /* the page is pinned behind a full-screen view: its scroll reads 0, and it hasn't moved */
     if (!document.documentElement.classList.contains('pillfold')) { set(false); return; }
     var t = e.target, el = t === document ? document.scrollingElement : t, y = el ? el.scrollTop : 0;
     if (t !== document) { lastY = y; return; } /* inner scroll boxes don't move the page bars */
     if (y < 160) set(false); else if (y - lastY > 6) set(true); else if (lastY - y > 6) set(false);
     if (Math.abs(y - lastY) > 6 || y < 160) lastY = y;
   }, { capture: true, passive: true });
-  var _ar = afterRender; afterRender = function () { var r = _ar.apply(this, arguments); set(false); lastY = window.scrollY; return r; };
+  var _ar = afterRender; afterRender = function () { var r = _ar.apply(this, arguments); set(false); lastY = pageY(); return r; };
   addEventListener('resize', function () { if (!document.documentElement.classList.contains('pillfold')) set(false); });
 })();
 
-/* open sideways: iOS may keep the top ~82 px for itself (the dark band with the clock), so the page starts lower
-   than the screen. Start the right-edge column just under the clock pill in page terms, and size its buttons
-   so the header icons and the tabs below them never overlap, whatever height iOS gives the page. */
+/* open sideways: the right-edge column starts just under the clock pill, always 116 from the top (the page runs under
+   the band, see duoPill). The bottom of the column hangs off the bottom of the view, so its buttons are sized from the
+   height iOS gives the page right now: the header icons and the tabs below them never overlap. */
 function duoSide() {
   var r = document.documentElement; if (!r.classList.contains('pillside')) return;
-  var H = innerHeight, off = Math.max(0, 669 - H), top = Math.max(10, 116 - off);
+  var H = innerHeight, top = 116;
   var n = document.querySelectorAll('.duorail > *').length, m = document.documentElement.getAttribute('data-root') === 'hub' ? 0 : document.querySelectorAll('#app > .nav > button').length;
   var gap = 4, room = H - top - 12 - 16 - 8 - gap * (n + m); /* 16 between the two groups, 8 for the bar's padding */
   var b = Math.max(32, Math.min(44, Math.floor(room / Math.max(1, n + m))));

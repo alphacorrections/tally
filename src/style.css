@@ -1241,8 +1241,12 @@ html.pillfold .tp-wrap:not(.duo)>.top+*,html.pillfold .tgnav{margin-right:0}
 html.pillfold .tp-wrap .searchrow{max-width:none}
 html.pillfold .tp-sheet .tp-sx{max-height:calc(100dvh - 250px)}
 html.pillfold .bellpop{left:12px;right:96px;width:auto;top:66px}
+/* iOS makes a Home Screen app one clock strip shorter while its page is shorter than the screen: a gap at the bottom,
+   with nothing drawn in it (WebKit bug 301108). So the page is always as tall as the screen. --full is the screen's own
+   height, from app7.js; 0 in a Safari tab, on a computer and wherever the clock isn't across the top. */
+html{min-height:max(100%,var(--full,0px))}
 /* the page fills the real screen height even when iOS's dvh is stale after a fold or turn */
-.tp-page{min-height:max(100dvh,var(--ih,0px))}
+.tp-page{min-height:max(100dvh,var(--ih,0px),var(--full,0px))}
 /* folded Together: the section tabs run down the strip under the clock, icon over label */
 .duorail .tgnav{flex-direction:column;width:76px;margin:0;padding:3px;gap:2px;border-radius:16px}
 .duorail .tgnav button{flex:none;width:100%;min-height:44px;padding:4px 0 3px;font-size:10px}
@@ -1268,8 +1272,8 @@ html.pill body::after{display:none}
 #app > .nav,#app > .ckfab{transition:transform .22s ease}
 html.bars-away #app > .nav,html.bars-away #app > .ckfab{transform:translateY(calc(100% + 40px))}
 /* Duo home-screen app, open: iOS keeps a band about 82 tall across the top, and taps there never reach the page.
-   --band (app7.js) is the part of that band lying over the page: 82 when the page runs under it, 0 when the page
-   already starts below it. The header, pop-ups and full-screen bars all start under it. Folded, --band is 0. */
+   --band (app7.js) is 82 whenever it's open. The header, pop-ups and full-screen bars all start under it.
+   Folded, --band is 0. */
 html.pill .tp-wrap{padding-top:calc(14px + var(--band,0px))}
 html.pill:not(.pillfold):not(.pillside) .bellpop{top:calc(var(--band,0px) + 66px)}
 html.pill:not(.pillfold):not(.pillside) .tp-sheet .tp-sx{max-height:calc(100dvh - var(--band,0px) - 16px)}
@@ -1299,7 +1303,8 @@ html.pill .lyrbar{padding-top:calc(12px + var(--band,0px));padding-right:calc(14
 .lyrbar .ibtn{width:44px;height:44px;flex:none}
 .lyrbar .lyrsz{font:700 15px var(--tp-font)}
 .lyrtext{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 22px calc(40px + env(safe-area-inset-bottom,0px));white-space:pre-wrap;line-height:1.5;font-weight:500;max-width:760px;width:100%;margin:0 auto;box-sizing:border-box}
-html.lyr-open body{overflow:hidden}
+/* the page behind is pinned at its scroll position (holdPage, app2), never overflow:hidden */
+html.lyr-open body{position:fixed;left:0;right:0}
 .lyrbar .sp{flex:1}
 /* folded: the first lines wrap around the clock pill instead of running under it */
 html.pillfold .lyrtext::before{content:"";float:right;width:62px;height:180px}

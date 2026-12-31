@@ -1261,8 +1261,12 @@ html.pillfold .tp-wrap:not(.duo)>.top+*,html.pillfold .tgnav{margin-right:0}
 html.pillfold .tp-wrap .searchrow{max-width:none}
 html.pillfold .tp-sheet .tp-sx{max-height:calc(100dvh - 250px)}
 html.pillfold .bellpop{left:12px;right:96px;width:auto;top:66px}
+/* iOS makes a Home Screen app one clock strip shorter while its page is shorter than the screen: a gap at the bottom,
+   with nothing drawn in it (WebKit bug 301108). So the page is always as tall as the screen. --full is the screen's own
+   height, from app7.js; 0 in a Safari tab, on a computer and wherever the clock isn't across the top. */
+html{min-height:max(100%,var(--full,0px))}
 /* the page fills the real screen height even when iOS's dvh is stale after a fold or turn */
-.tp-page{min-height:max(100dvh,var(--ih,0px))}
+.tp-page{min-height:max(100dvh,var(--ih,0px),var(--full,0px))}
 /* folded Together: the section tabs run down the strip under the clock, icon over label */
 .duorail .tgnav{flex-direction:column;width:76px;margin:0;padding:3px;gap:2px;border-radius:16px}
 .duorail .tgnav button{flex:none;width:100%;min-height:44px;padding:4px 0 3px;font-size:10px}
@@ -1288,8 +1292,8 @@ html.pill body::after{display:none}
 #app > .nav,#app > .ckfab{transition:transform .22s ease}
 html.bars-away #app > .nav,html.bars-away #app > .ckfab{transform:translateY(calc(100% + 40px))}
 /* Duo home-screen app, open: iOS keeps a band about 82 tall across the top, and taps there never reach the page.
-   --band (app7.js) is the part of that band lying over the page: 82 when the page runs under it, 0 when the page
-   already starts below it. The header, pop-ups and full-screen bars all start under it. Folded, --band is 0. */
+   --band (app7.js) is 82 whenever it's open. The header, pop-ups and full-screen bars all start under it.
+   Folded, --band is 0. */
 html.pill .tp-wrap{padding-top:calc(14px + var(--band,0px))}
 html.pill:not(.pillfold):not(.pillside) .bellpop{top:calc(var(--band,0px) + 66px)}
 html.pill:not(.pillfold):not(.pillside) .tp-sheet .tp-sx{max-height:calc(100dvh - var(--band,0px) - 16px)}
@@ -1319,7 +1323,8 @@ html.pill .lyrbar{padding-top:calc(12px + var(--band,0px));padding-right:calc(14
 .lyrbar .ibtn{width:44px;height:44px;flex:none}
 .lyrbar .lyrsz{font:700 15px var(--tp-font)}
 .lyrtext{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 22px calc(40px + env(safe-area-inset-bottom,0px));white-space:pre-wrap;line-height:1.5;font-weight:500;max-width:760px;width:100%;margin:0 auto;box-sizing:border-box}
-html.lyr-open body{overflow:hidden}
+/* the page behind is pinned at its scroll position (holdPage, app2), never overflow:hidden */
+html.lyr-open body{position:fixed;left:0;right:0}
 .lyrbar .sp{flex:1}
 /* folded: the first lines wrap around the clock pill instead of running under it */
 html.pillfold .lyrtext::before{content:"";float:right;width:62px;height:180px}
@@ -1458,7 +1463,7 @@ em .trend svg{width:11px;height:11px}
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.29.1';
+var APP_VERSION = '2026.12.31.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -2749,16 +2754,29 @@ function topBar(title, sub, back) {
   if (VIEW === 'home') h += '<div class="dotsrow"><span class="small">' + esc(syncLine()) + '</span><div class="dots" role="group" aria-label="Theme color">' + PALS.map(function (p) { return '<button data-act="pal" data-a="' + p.id + '" class="' + (UI.pal === p.id ? 'on' : '') + '" style="background:' + p.sw + '" aria-label="' + esc(p.name) + '" aria-pressed="' + (UI.pal === p.id) + '"></button>'; }).join('') + '</div></div>';
   return h;
 }
+/* The page behind a full-screen view (lyrics, the forecast) is pinned where it was scrolled to, and put back when the
+   view closes. Hiding the page's overflow instead makes iOS slide everything fixed to the screen up by the amount
+   scrolled, in a Home Screen app (WebKit bug 259568). While pinned, window.scrollY reads 0: HELD has the real place, so
+   anything that needs the page's scroll uses pageY() and pageTo(). A pinned body doesn't count as page height, which
+   is what --full on <html> is for (screenTall, app7). */
+var HELD = null;
+function pageY() { return HELD == null ? window.scrollY : HELD; }
+function pageTo(y) { if (HELD == null) { window.scrollTo(0, y); return; } HELD = Math.max(0, y); document.body.style.top = -HELD + 'px'; }
+function holdPage(on) {
+  var r = document.documentElement; if (on === (HELD != null)) return;
+  if (on) { HELD = window.scrollY; document.body.style.top = -HELD + 'px'; r.classList.add('lyr-open'); return; }
+  var y = HELD; HELD = null; r.classList.remove('lyr-open'); document.body.style.top = ''; window.scrollTo(0, y);
+}
 function render() {
   var app = document.getElementById('app');
   if (!S.profile.name) { app.innerHTML = wizard(); afterRender(); return; }
-  var keep = window.scrollY, inFlow = VIEW === 'checkin';
+  var keep = pageY(), inFlow = VIEW === 'checkin';
   app.innerHTML = '<main class="tp-wrap' + (inFlow ? ' ckflow' : '') + '">' + (PAGES[VIEW] || PAGES.home)() + '</main>' +
     (inFlow ? '' : '<nav class="nav" aria-label="Sections">' + NAV.map(function (t) {
       if (t.plus) return '<button class="plus" data-act="quickAdd" aria-label="Log a purchase">' + TP.svg('plus') + '</button>';
       return '<button data-act="go" data-a="' + t.id + '" class="' + (VIEW === t.id ? 'on' : '') + '"' + (VIEW === t.id ? ' aria-current="page"' : '') + '>' + TP.svg(t.icon) + t.name + '</button>';
     }).join('') + '</nav>' + (VIEW === 'home' || VIEW === 'accounts' || VIEW === 'cards' || VIEW === 'bills' || VIEW === 'spending' || VIEW === 'explore' ? '<button class="ckfab' + (checkinDue() ? ' due' : '') + '" data-act="checkinStart" aria-label="Weekly check-in">' + TP.svg('check') + '<span>Check in</span></button>' : ''));
-  afterRender(); window.scrollTo(0, render._keep ? keep : 0); render._keep = false;
+  afterRender(); pageTo(render._keep ? keep : 0); render._keep = false;
 }
 function rerender() { render._keep = true; render(); }
 function afterRender() {
@@ -7590,13 +7608,13 @@ ACT.songLyrRead = function () {
     '<button class="ibtn lyrsz" data-x="dn" aria-label="Smaller text">A−</button><button class="ibtn lyrsz" data-x="up" aria-label="Bigger text">A+</button></div>' +
     '<div class="lyrtext">' + (txt.trim() ? esc(txt) : '<span class="muted">No lyrics yet.</span>') + '</div>';
   var body = el.querySelector('.lyrtext'), lock = null, set = function () { body.style.fontSize = size + 'px'; };
-  set(); document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
+  set(); document.body.appendChild(el); holdPage(true);
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { lock = l; }).catch(function () {}); } catch (e) {}
   var key = function (e) { if (e.key === 'Escape') LYRV.close(); };
   el.addEventListener('click', function (e) { var b = e.target.closest('[data-x]'); if (!b) return; var x = b.getAttribute('data-x');
     if (x === 'close') LYRV.close(); else { size = Math.max(16, Math.min(56, size + (x === 'up' ? 3 : -3))); localStorage.setItem('tally.lyrsize', size); set(); } });
   document.addEventListener('keydown', key);
-  LYRV = { close: function () { el.remove(); document.documentElement.classList.remove('lyr-open'); document.removeEventListener('keydown', key); try { if (lock) lock.release(); } catch (e) {} LYRV = null; } };
+  LYRV = { close: function () { el.remove(); holdPage(false); document.removeEventListener('keydown', key); try { if (lock) lock.release(); } catch (e) {} LYRV = null; } };
 };
 
 /* ---------- forecast, full screen: a scrolling chart (two years), the summary follows what's in view,
@@ -7622,7 +7640,7 @@ ACT.fcFull = function () {
     '<div class="fcf-st"><div><small>Lowest</small><b id="fcf_lo"></b><small id="fcf_lod"></small></div><div><small>Days below $0</small><b id="fcf_bz"></b><small id="fcf_bzs"></small></div><div><small>At the end</small><b id="fcf_en"></b><small id="fcf_end"></small></div></div>' +
     '<div class="fcf-mo small" id="fcf_mo" hidden></div><p class="small muted" id="fcf_unc" hidden></p><div class="fcf-rd small" id="fcf_rd" aria-live="polite">Tap the chart to see a day.</div></div>' +
     '<div class="fcf-ls"><div class="tp-sect"><span>Day by day</span><span class="sp"></span><span class="small muted" id="fcf_lsn"></span></div><div class="glass" id="fcf_ls"></div></div></div>';
-  document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
+  document.body.appendChild(el); holdPage(true);
   var $ = function (id) { return document.getElementById(id); }, sv = $('fcf_sv'), sc = $('fcf_sc'), ch = $('fcf_ch'), ya = $('fcf_y'); sv.checked = showSav;
   var px = 4, H = 240, T = 10, B = 22, AX = 46, a = 0, b = 90, raf = 0;
   /* worked out once per forecast, not on every scroll frame: what the cards add (UN) and the typical-month box (MO) */
@@ -7759,7 +7777,7 @@ ACT.fcFull = function () {
   sv.addEventListener('change', function () { localStorage.setItem('tally.fcsav', sv.checked ? '1' : '0'); draw(); if (pick != null) read(); });
   var rs = function () { clearTimeout(FCF && FCF.t); if (FCF) FCF.t = setTimeout(function () { var day = a; size(); sc.scrollLeft = day * px; redraw(); }, 120); }, key = function (e) { if (e.key === 'Escape') FCF.close(); };
   addEventListener('resize', rs); document.addEventListener('keydown', key);
-  FCF = { el: el, redo: function () { var day = a; calc(); size(); sc.scrollLeft = day * px; redraw(); }, close: function () { el.remove(); document.documentElement.classList.remove('lyr-open'); removeEventListener('resize', rs); document.removeEventListener('keydown', key); FCF = null; } };
+  FCF = { el: el, redo: function () { var day = a; calc(); size(); sc.scrollLeft = day * px; redraw(); }, close: function () { el.remove(); holdPage(false); removeEventListener('resize', rs); document.removeEventListener('keydown', key); FCF = null; } };
   all();
 };
 /* new bank numbers while it's open: redo it */
@@ -8859,7 +8877,7 @@ function duoFlat(main) {
   var chat = main.querySelector(':scope > .chat'), id = main.querySelector(':scope > .glass + .chat') && chat.previousElementSibling; if (chat && id && id.classList.contains('glass') && !chat.children.length) chat.appendChild(id); main.classList.remove('duo'); main.style.removeProperty('--cols');
 }
 function duoMark() {
-  var main = document.querySelector('#app > main.tp-wrap'); DUO.anc = null; if (!main || !window.scrollY) return;
+  var main = document.querySelector('#app > main.tp-wrap'); DUO.anc = null; if (!main || !pageY()) return;
   [].slice.call(main.querySelectorAll('.duo-col > *, :scope > *')).some(function (el) { if (el.classList.contains('duo-cols')) return false; var r = el.getBoundingClientRect(); if (r.bottom > 8 && r.height) { DUO.anc = el; DUO.aTop = r.top; return true; } return false; });
 }
 addEventListener('scroll', function () { if (!DUO.rs) { clearTimeout(DUO.st); DUO.st = setTimeout(duoMark, 120); } }, { passive: true });
@@ -8871,7 +8889,7 @@ function duoLayout() {
   var anchor = DUO.anc && DUO.anc.isConnected && main.contains(DUO.anc) ? DUO.anc : null, aTop = DUO.aTop || 0;
   duoFlat(main);
   document.documentElement.dataset.band = duoBand();
-  if (n < 2) { if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
+  if (n < 2) { if (anchor && anchor.isConnected && pageY()) pageTo(pageY() + anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
   var blocks = duoBlocks(main); if (blocks.length < 2) return;
   n = Math.min(n, blocks.length); /* never an empty column */
   var i = 0; [].slice.call(main.children).forEach(function (el) { el.dataset.duoI = i++; });
@@ -8891,7 +8909,7 @@ function duoLayout() {
   if (n === 3 && big > 2 * (sum - big)) { n = 2; main.style.setProperty('--cols', 2); wrap.removeChild(cols.pop()); }
   /* a tiny block beside one big one (Calendar's month switcher) would leave a near-empty column: keep one column */
   var form0 = blocks.length === 2 && hs[0] < 200 && !blocks[0][0].classList.contains('tp-sect') && blocks[0].some(function (el) { return el.querySelector && el.querySelector('input:not([type=hidden]),textarea'); }) && VIEW !== 'ask'; /* an Add box alone beside its list (To-do, Music, Shop) */
-  if (form0 || (blocks.length === 2 && Math.min(hs[0], hs[1]) < 0.15 * Math.max(hs[0], hs[1]))) { duoFlat(main); if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
+  if (form0 || (blocks.length === 2 && Math.min(hs[0], hs[1]) < 0.15 * Math.max(hs[0], hs[1]))) { duoFlat(main); if (anchor && anchor.isConnected && pageY()) pageTo(pageY() + anchor.getBoundingClientRect().top - aTop); duoMark(); return; }
   /* two ways to fill the columns, keep whichever ends more even:
      in reading order (each column takes its share, then the next), or each block to the shortest column so far */
   var plan = function (shortest) {
@@ -8907,9 +8925,9 @@ function duoLayout() {
   blocks.forEach(function (b, k) { b.forEach(function (el) { cols[best.at[k]].appendChild(el); }); });
   /* the right column moves down only as far as it needs to clear the iPhone clock pill, and only if it starts beside it */
   var ph = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pill-h')) || 0, lc = cols[cols.length - 1];
-  lc.style.paddingTop = ph ? Math.max(0, Math.round(ph + 8 - (lc.getBoundingClientRect().top + window.scrollY))) + 'px' : '';
+  lc.style.paddingTop = ph ? Math.max(0, Math.round(ph + 8 - (lc.getBoundingClientRect().top + pageY()))) + 'px' : '';
   duoSects(main);
-  if (anchor && anchor.isConnected && window.scrollY) window.scrollBy(0, anchor.getBoundingClientRect().top - aTop);
+  if (anchor && anchor.isConnected && pageY()) pageTo(pageY() + anchor.getBoundingClientRect().top - aTop);
   duoMark();
 }
 /* a section title whose buttons no longer fit beside it in a pane: the title takes the first line and the buttons
@@ -8937,18 +8955,33 @@ addEventListener('load', function () { setTimeout(function () { duoSync(); }, 30
 
 /* the Duo's clock pill and top band. screen.* reads 466x678 on the Duo in every position.
    Folded (466 wide, upright): the pill runs down the right edge, 84 wide, keep the top 245 clear. That strip takes taps.
-   Open (home-screen app): iOS keeps a band about 82 tall across the top with the clock in it, and taps in that band
-   never reach the page (WebKit bug 261053). Sometimes the page runs under the band (full height: 951 upright, 669
-   sideways) and sometimes it already starts below it (82 shorter). --band is the part of the band that lies over
-   the page, worked out from the real height, and everything tappable starts below it. Nothing sits beside the
-   open pill, so --pill-w and --pill-h are only set when folded. */
+   Open (home-screen app): iOS keeps a band 82 tall across the top with the clock in it, and taps in that band never
+   reach the page (WebKit bug 261053). The page always runs under it, so --band is always 82 and everything tappable
+   starts below it. Never work it out from innerHeight: iOS reports a height 82 short while the page is short (see
+   screenTall), and the header then slid up under the clock. Nothing sits beside the open pill, so --pill-w and
+   --pill-h are only set when folded. */
+/* the Duo's real screen height for each width it can have: closed, Split View, open upright, open sideways, closed sideways */
+var DUOH = { 466: 678, 469: 669, 669: 951, 951: 669, 678: 466, 594: 466 };
+/* how far the clock reaches in from the top, measured on a hidden element because script can't read env() */
+var topEdge = document.createElement('i'); topEdge.setAttribute('aria-hidden', 'true');
+topEdge.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)';
+document.documentElement.appendChild(topEdge);
+/* the whole screen's height, for a Home Screen app on an iPhone whose clock lies across the top of the page. 0 when it
+   doesn't apply or can't be told: more than 99 away from innerHeight is a size on its way to being another one. */
+function screenTall(W, H, duo, lo, hi) {
+  if (navigator.standalone !== true || !((parseFloat(getComputedStyle(topEdge).paddingTop) || 0) >= 20)) return 0;
+  var f = duo ? DUOH[W] || 0 : W > H ? lo : hi;
+  return f >= H && f - H < 100 ? f : 0;
+}
 function duoPill() {
   var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678;
   var sa = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   var W = duoW(), H = innerHeight, w = 0, h = 0, band = 0, fold = duo && W === lo && H > W, side = duo && sa && !fold && W > H;
   if (fold) { w = 84; h = 245; }
-  else if (duo && sa && W >= 640) band = Math.max(0, 82 - Math.max(0, (W > H ? 669 : 951) - H));
-  var r = document.documentElement; r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.style.setProperty('--band', band + 'px');
+  else if (duo && sa && (W === 669 || W === 951)) band = 82; /* open; closed and sideways is 678 or 594 wide and has no band */
+  var r = document.documentElement;
+  /* the keyboard can shrink innerHeight too: while typing, the height stays as it was unless the phone turned or folded */
+  if (!duoTyping() || DUO.fullW !== W) { DUO.fullW = W; r.style.setProperty('--full', screenTall(W, H, duo, lo, hi) + 'px'); } r.style.setProperty('--pill-w', w + 'px'); r.style.setProperty('--pill-h', h + 'px'); r.style.setProperty('--band', band + 'px');
   r.classList.toggle('pill', fold || (duo && sa)); r.classList.toggle('pillfold', fold); r.classList.toggle('pillside', side && W >= 760);
 }
 /* everything the layout depends on, as one string: when it changes, the rail and the columns are redone */
@@ -8967,7 +9000,8 @@ function duoSync() {
   try { if (VIEW === 'home' && typeof fcvDraw === 'function' && document.getElementById('fcvsc')) fcvDraw(); } catch (e) {}
   return true;
 }
-duoPill(); addEventListener('resize', duoPill);
+duoPill(); ['resize', 'pageshow', 'orientationchange'].forEach(function (n) { addEventListener(n, duoPill); }); /* and again on duoVh's timers, for sizes iOS corrects late */
+document.addEventListener('focusout', function () { setTimeout(duoPill, 400); }); /* once the keyboard has gone */
 /* folded: the header's right-hand buttons move into a column in the strip under the pill (top 245, 84 wide),
    and only the blocks that sit beside that column stop 84 short; everything below runs the full width.
    They go back into the header when the phone opens or turns. */
@@ -9030,22 +9064,23 @@ function duoVh() {
 (function () {
   var lastY = 0, away = false, set = function (v) { if (v === away) return; away = v; document.documentElement.classList.toggle('bars-away', v); };
   document.addEventListener('scroll', function (e) {
+    if (HELD != null) return; /* the page is pinned behind a full-screen view: its scroll reads 0, and it hasn't moved */
     if (!document.documentElement.classList.contains('pillfold')) { set(false); return; }
     var t = e.target, el = t === document ? document.scrollingElement : t, y = el ? el.scrollTop : 0;
     if (t !== document) { lastY = y; return; } /* inner scroll boxes don't move the page bars */
     if (y < 160) set(false); else if (y - lastY > 6) set(true); else if (lastY - y > 6) set(false);
     if (Math.abs(y - lastY) > 6 || y < 160) lastY = y;
   }, { capture: true, passive: true });
-  var _ar = afterRender; afterRender = function () { var r = _ar.apply(this, arguments); set(false); lastY = window.scrollY; return r; };
+  var _ar = afterRender; afterRender = function () { var r = _ar.apply(this, arguments); set(false); lastY = pageY(); return r; };
   addEventListener('resize', function () { if (!document.documentElement.classList.contains('pillfold')) set(false); });
 })();
 
-/* open sideways: iOS may keep the top ~82 px for itself (the dark band with the clock), so the page starts lower
-   than the screen. Start the right-edge column just under the clock pill in page terms, and size its buttons
-   so the header icons and the tabs below them never overlap, whatever height iOS gives the page. */
+/* open sideways: the right-edge column starts just under the clock pill, always 116 from the top (the page runs under
+   the band, see duoPill). The bottom of the column hangs off the bottom of the view, so its buttons are sized from the
+   height iOS gives the page right now: the header icons and the tabs below them never overlap. */
 function duoSide() {
   var r = document.documentElement; if (!r.classList.contains('pillside')) return;
-  var H = innerHeight, off = Math.max(0, 669 - H), top = Math.max(10, 116 - off);
+  var H = innerHeight, top = 116;
   var n = document.querySelectorAll('.duorail > *').length, m = document.documentElement.getAttribute('data-root') === 'hub' ? 0 : document.querySelectorAll('#app > .nav > button').length;
   var gap = 4, room = H - top - 12 - 16 - 8 - gap * (n + m); /* 16 between the two groups, 8 for the bar's padding */
   var b = Math.max(32, Math.min(44, Math.floor(room / Math.max(1, n + m))));

@@ -3061,13 +3061,13 @@ ACT.songLyrRead = function () {
     '<button class="ibtn lyrsz" data-x="dn" aria-label="Smaller text">A−</button><button class="ibtn lyrsz" data-x="up" aria-label="Bigger text">A+</button></div>' +
     '<div class="lyrtext">' + (txt.trim() ? esc(txt) : '<span class="muted">No lyrics yet.</span>') + '</div>';
   var body = el.querySelector('.lyrtext'), lock = null, set = function () { body.style.fontSize = size + 'px'; };
-  set(); document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
+  set(); document.body.appendChild(el); holdPage(true);
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { lock = l; }).catch(function () {}); } catch (e) {}
   var key = function (e) { if (e.key === 'Escape') LYRV.close(); };
   el.addEventListener('click', function (e) { var b = e.target.closest('[data-x]'); if (!b) return; var x = b.getAttribute('data-x');
     if (x === 'close') LYRV.close(); else { size = Math.max(16, Math.min(56, size + (x === 'up' ? 3 : -3))); localStorage.setItem('tally.lyrsize', size); set(); } });
   document.addEventListener('keydown', key);
-  LYRV = { close: function () { el.remove(); document.documentElement.classList.remove('lyr-open'); document.removeEventListener('keydown', key); try { if (lock) lock.release(); } catch (e) {} LYRV = null; } };
+  LYRV = { close: function () { el.remove(); holdPage(false); document.removeEventListener('keydown', key); try { if (lock) lock.release(); } catch (e) {} LYRV = null; } };
 };
 
 /* ---------- forecast, full screen: a scrolling chart (two years), the summary follows what's in view,
@@ -3093,7 +3093,7 @@ ACT.fcFull = function () {
     '<div class="fcf-st"><div><small>Lowest</small><b id="fcf_lo"></b><small id="fcf_lod"></small></div><div><small>Days below $0</small><b id="fcf_bz"></b><small id="fcf_bzs"></small></div><div><small>At the end</small><b id="fcf_en"></b><small id="fcf_end"></small></div></div>' +
     '<div class="fcf-mo small" id="fcf_mo" hidden></div><p class="small muted" id="fcf_unc" hidden></p><div class="fcf-rd small" id="fcf_rd" aria-live="polite">Tap the chart to see a day.</div></div>' +
     '<div class="fcf-ls"><div class="tp-sect"><span>Day by day</span><span class="sp"></span><span class="small muted" id="fcf_lsn"></span></div><div class="glass" id="fcf_ls"></div></div></div>';
-  document.body.appendChild(el); document.documentElement.classList.add('lyr-open');
+  document.body.appendChild(el); holdPage(true);
   var $ = function (id) { return document.getElementById(id); }, sv = $('fcf_sv'), sc = $('fcf_sc'), ch = $('fcf_ch'), ya = $('fcf_y'); sv.checked = showSav;
   var px = 4, H = 240, T = 10, B = 22, AX = 46, a = 0, b = 90, raf = 0;
   /* worked out once per forecast, not on every scroll frame: what the cards add (UN) and the typical-month box (MO) */
@@ -3230,7 +3230,7 @@ ACT.fcFull = function () {
   sv.addEventListener('change', function () { localStorage.setItem('tally.fcsav', sv.checked ? '1' : '0'); draw(); if (pick != null) read(); });
   var rs = function () { clearTimeout(FCF && FCF.t); if (FCF) FCF.t = setTimeout(function () { var day = a; size(); sc.scrollLeft = day * px; redraw(); }, 120); }, key = function (e) { if (e.key === 'Escape') FCF.close(); };
   addEventListener('resize', rs); document.addEventListener('keydown', key);
-  FCF = { el: el, redo: function () { var day = a; calc(); size(); sc.scrollLeft = day * px; redraw(); }, close: function () { el.remove(); document.documentElement.classList.remove('lyr-open'); removeEventListener('resize', rs); document.removeEventListener('keydown', key); FCF = null; } };
+  FCF = { el: el, redo: function () { var day = a; calc(); size(); sc.scrollLeft = day * px; redraw(); }, close: function () { el.remove(); holdPage(false); removeEventListener('resize', rs); document.removeEventListener('keydown', key); FCF = null; } };
   all();
 };
 /* new bank numbers while it's open: redo it */

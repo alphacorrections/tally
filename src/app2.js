@@ -362,16 +362,29 @@ function topBar(title, sub, back) {
   if (VIEW === 'home') h += '<div class="dotsrow"><span class="small">' + esc(syncLine()) + '</span><div class="dots" role="group" aria-label="Theme color">' + PALS.map(function (p) { return '<button data-act="pal" data-a="' + p.id + '" class="' + (UI.pal === p.id ? 'on' : '') + '" style="background:' + p.sw + '" aria-label="' + esc(p.name) + '" aria-pressed="' + (UI.pal === p.id) + '"></button>'; }).join('') + '</div></div>';
   return h;
 }
+/* The page behind a full-screen view (lyrics, the forecast) is pinned where it was scrolled to, and put back when the
+   view closes. Hiding the page's overflow instead makes iOS slide everything fixed to the screen up by the amount
+   scrolled, in a Home Screen app (WebKit bug 259568). While pinned, window.scrollY reads 0: HELD has the real place, so
+   anything that needs the page's scroll uses pageY() and pageTo(). A pinned body doesn't count as page height, which
+   is what --full on <html> is for (screenTall, app7). */
+var HELD = null;
+function pageY() { return HELD == null ? window.scrollY : HELD; }
+function pageTo(y) { if (HELD == null) { window.scrollTo(0, y); return; } HELD = Math.max(0, y); document.body.style.top = -HELD + 'px'; }
+function holdPage(on) {
+  var r = document.documentElement; if (on === (HELD != null)) return;
+  if (on) { HELD = window.scrollY; document.body.style.top = -HELD + 'px'; r.classList.add('lyr-open'); return; }
+  var y = HELD; HELD = null; r.classList.remove('lyr-open'); document.body.style.top = ''; window.scrollTo(0, y);
+}
 function render() {
   var app = document.getElementById('app');
   if (!S.profile.name) { app.innerHTML = wizard(); afterRender(); return; }
-  var keep = window.scrollY, inFlow = VIEW === 'checkin';
+  var keep = pageY(), inFlow = VIEW === 'checkin';
   app.innerHTML = '<main class="tp-wrap' + (inFlow ? ' ckflow' : '') + '">' + (PAGES[VIEW] || PAGES.home)() + '</main>' +
     (inFlow ? '' : '<nav class="nav" aria-label="Sections">' + NAV.map(function (t) {
       if (t.plus) return '<button class="plus" data-act="quickAdd" aria-label="Log a purchase">' + TP.svg('plus') + '</button>';
       return '<button data-act="go" data-a="' + t.id + '" class="' + (VIEW === t.id ? 'on' : '') + '"' + (VIEW === t.id ? ' aria-current="page"' : '') + '>' + TP.svg(t.icon) + t.name + '</button>';
     }).join('') + '</nav>' + (VIEW === 'home' || VIEW === 'accounts' || VIEW === 'cards' || VIEW === 'bills' || VIEW === 'spending' || VIEW === 'explore' ? '<button class="ckfab' + (checkinDue() ? ' due' : '') + '" data-act="checkinStart" aria-label="Weekly check-in">' + TP.svg('check') + '<span>Check in</span></button>' : ''));
-  afterRender(); window.scrollTo(0, render._keep ? keep : 0); render._keep = false;
+  afterRender(); pageTo(render._keep ? keep : 0); render._keep = false;
 }
 function rerender() { render._keep = true; render(); }
 function afterRender() {
