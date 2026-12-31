@@ -40,10 +40,10 @@ def act_clash(js):
 
 def build():
     js = '\n'.join(read(f) for f in JS_FILES)
-    if '</script' in js.lower():
+    if '</script' in (js + read('safe.js')).lower():
         sys.exit('src/*.js contains "</script", which would end the page script early')
     act_clash(js)
-    html = read('shell.html').replace('/*CSS*/', read('style.css')).replace('/*JS*/', js)
+    html = read('shell.html').replace('/*CSS*/', read('style.css')).replace('/*SAFE*/', read('safe.js')).replace('/*JS*/', js)
     m = re.search(r"APP_VERSION = '([^']+)'", js)
     if not m:
         sys.exit('APP_VERSION not found in src/app1.js')

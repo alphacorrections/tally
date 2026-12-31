@@ -56,14 +56,14 @@ export function billDates(b: any, from: string, to: string): string[] {
 /* every bill and one-time expense from (inclusive) to (exclusive) */
 export function billEvents(s: any, from: string, to: string): BillEv[] {
   const out: BillEv[] = [];
-  (s.bills || []).forEach((b: any) => {
+  (Array.isArray(s.bills) ? s.bills.filter(Boolean) : []).forEach((b: any) => {
     billDates(b, from, to).forEach((d) => {
       const a = billOn(b, d);
       if (a === undefined) return;
       out.push({ d, name: String(b.name || "Bill"), a, yearly: b.freq === "y" });
     });
   });
-  (s.oneoffs || []).forEach((x: any) => {
+  (Array.isArray(s.oneoffs) ? s.oneoffs.filter(Boolean) : []).forEach((x: any) => {
     if (!x || x.dir === "in" || !YMD.test(x.date || "") || !(+x.amount > 0)) return;
     if (x.date >= from && x.date < to) out.push({ d: x.date, name: String(x.name || "One-time"), a: +x.amount, yearly: false, once: true });
   });

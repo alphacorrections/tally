@@ -8,6 +8,7 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  workflow_call: # the deploy workflow runs these same checks first
 
 permissions:
   contents: read
@@ -26,6 +27,13 @@ jobs:
           cat src/app1.js src/app2.js src/app3.js src/app4.js src/app5.js src/app6.js src/app7.js src/boot.js > /tmp/app.js
           node --check /tmp/app.js
           node --check sw.js
+          node --check src/safe.js
+
+      - name: App opens
+        run: |
+          python3 -m venv /tmp/pw && /tmp/pw/bin/pip install -q playwright==1.56.0
+          /tmp/pw/bin/playwright install --with-deps chromium > /dev/null
+          /tmp/pw/bin/python tests/opens.py
 
       - uses: denoland/setup-deno@v2
         with:

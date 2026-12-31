@@ -1,10 +1,10 @@
 // Markets for Explore: quotes, the weekly 30-year mortgage rate, and headlines. Each source fails on its own.
-import { cors, json, shortIn, tzOf, userOf } from "../_shared/util.ts";
+import { cors, fetchT, json, shortIn, tzOf, userOf } from "../_shared/util.ts";
 
 const UA = { "User-Agent": "Mozilla/5.0 (Tally personal budget app)" };
 
 async function yahoo(sym: string, tz: string) {
-  const r = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + "?range=1d&interval=1d", { headers: UA });
+  const r = await fetchT("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + "?range=1d&interval=1d", 6000, { headers: UA });
   if (!r.ok) throw new Error("yahoo " + r.status);
   const m = (await r.json())?.chart?.result?.[0]?.meta;
   const price = m && +m.regularMarketPrice, prev = m && +(m.chartPreviousClose || m.previousClose);
@@ -13,7 +13,7 @@ async function yahoo(sym: string, tz: string) {
 }
 async function stooq(sym: string) {
   try {
-    const txt = await (await fetch("https://stooq.com/q/l/?s=" + encodeURIComponent(sym.toLowerCase()) + ".us&f=sd2t2ohlcv&h&e=csv")).text();
+    const txt = await (await fetchT("https://stooq.com/q/l/?s=" + encodeURIComponent(sym.toLowerCase()) + ".us&f=sd2t2ohlcv&h&e=csv", 6000)).text();
     const row = txt.trim().split("\n")[1].split(","), open = parseFloat(row[3]), close = parseFloat(row[6]);
     if (!isFinite(close)) throw new Error("no data");
     return { sym, price: close, pct: isFinite(open) && open ? (close - open) / open * 100 : null, date: row[1] };
@@ -22,7 +22,7 @@ async function stooq(sym: string) {
   }
 }
 async function mortgage() {
-  const txt = await (await fetch("https://fred.stlouisfed.org/graph/fredgraph.csv?id=MORTGAGE30US", { headers: UA })).text();
+  const txt = await (await fetchT("https://fred.stlouisfed.org/graph/fredgraph.csv?id=MORTGAGE30US", 10_000, { headers: UA })).text();
   const rows = txt.trim().split("\n").map((l) => l.trim()).filter((l) => /^\d{4}-\d{2}-\d{2},[\d.]+$/.test(l));
   if (rows.length < 2) throw new Error("no data");
   const a = rows[rows.length - 1].split(","), b = rows[rows.length - 2].split(",");
@@ -33,7 +33,7 @@ async function mortgage() {
 }
 const ent = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").trim();
 async function news(topic: string, n: number, tz: string) {
-  const xml = await (await fetch("https://news.google.com/rss/search?q=" + encodeURIComponent(topic) + "&hl=en-US&gl=US&ceid=US:en", { headers: UA })).text();
+  const xml = await (await fetchT("https://news.google.com/rss/search?q=" + encodeURIComponent(topic) + "&hl=en-US&gl=US&ceid=US:en", 8000, { headers: UA })).text();
   const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, n);
   return items.map((m) => {
     const it = m[1], tag = (t: string) => { const x = new RegExp("<" + t + "[^>]*>([\\s\\S]*?)</" + t + ">").exec(it); return x ? ent(x[1]) : ""; };

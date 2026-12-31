@@ -3,7 +3,7 @@
 // in their own time zone, at most once a day. Called from the app with {"test":true}: sends one now to the caller.
 // Mail goes out through SMTP (Gmail app password) set as function secrets SMTP_USER and SMTP_PASS.
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
-import { cors, dayIn, db, json, tickOk, userOf } from "../_shared/util.ts";
+import { cors, dayIn, db, json, log, tickOk, userOf, why } from "../_shared/util.ts";
 import { billEvents } from "../_shared/bills.ts";
 import { cardPayAmt } from "../_shared/cards.ts";
 
@@ -22,8 +22,8 @@ function upcoming(s: any, todayStr: string, days: number): Ev[] {
   for (let k = -1; k <= 2; k++) {
     const base = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + k, 1)), y = base.getUTCFullYear(), mo = base.getUTCMonth();
     // deno-lint-ignore no-explicit-any
-    (s.cards || []).forEach((c: any) => {
-      if (c.off) return;
+    (Array.isArray(s.cards) ? s.cards : []).forEach((c: any) => {
+      if (!c || c.off) return;
       if (c.stmtDay) out.push({ d: clamp(y, mo, +c.stmtDay), t: c.name + " statement closes", a: null, note: "Pay it down before this to lower what gets reported" });
       if (c.dueDay) {
         const dd = clamp(y, mo, +c.dueDay), st = ((s.statements || {})[ym(dd)] || {})[c.id];
@@ -65,10 +65,14 @@ async function send(to: string, m: { subject: string; html: string; plain: strin
   const client = new SMTPClient({
     connection: { hostname: Deno.env.get("SMTP_HOST") || "smtp.gmail.com", port: +(Deno.env.get("SMTP_PORT") || 465), tls: true, auth: { username: user, password: pass } },
   });
+  /* the mail library has no time limit of its own */
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("The mail server didn’t answer in 20 seconds.")), 20_000); });
   try {
-    await client.send({ from: "Tally <" + user + ">", to, subject: m.subject, content: m.plain, html: m.html });
+    await Promise.race([client.send({ from: "Tally <" + user + ">", to, subject: m.subject, content: m.plain, html: m.html }), limit]);
   } finally {
-    await client.close();
+    clearTimeout(t);
+    try { await Promise.race([client.close(), new Promise((r) => setTimeout(r, 2000))]); } catch { /* already closed */ }
   }
 }
 
@@ -99,19 +103,21 @@ Deno.serve(async (req) => {
                              from public.docs d join auth.users u on u.id = d.user_id
                             where coalesce(d.state->'profile'->'remind'->>'on', 'true') <> 'false'`;
     let sent = 0;
-    const errors: string[] = [];
+    const errors: string[] = [], t0 = Date.now();
     for (const r of rows) {
-      const rm = (r.state.profile && r.state.profile.remind) || {}, now = localNow(r.tz);
-      const want = rm.day == null ? 0 : +rm.day, wantH = rm.hour == null ? 9 : +rm.hour;
-      const last = r.last_remind ? new Date(r.last_remind).toISOString().slice(0, 10) : "";
-      if (now.dow !== want || now.hour < wantH || last === now.day || !r.email) continue;
+      if (Date.now() - t0 > 100_000) { errors.push("out of time"); break; } /* the rest go out with the next hourly run */
       try {
+        const rm = (r.state && r.state.profile && r.state.profile.remind) || {}, now = localNow(r.tz);
+        const want = rm.day == null ? 0 : +rm.day, wantH = rm.hour == null ? 9 : +rm.hour;
+        const last = r.last_remind ? new Date(r.last_remind).toISOString().slice(0, 10) : "";
+        if (now.dow !== want || now.hour < wantH || last === now.day || !r.email) continue;
         await send(r.email, build(r.state, now.day, r.app_url));
         await sql`update public.docs set last_remind = ${now.day} where user_id = ${r.user_id}`;
         sent++;
-      } catch (e) { errors.push((e as Error).message); }
+      } catch (e) { errors.push(why(e)); }
     }
-    if (errors.length) console.error("remind tick", errors);
+    if (errors.length) log("error", "remind_failed", { errors });
+    await sql`insert into public.job_runs (job, ok, ms, detail) values ('remind', ${!errors.length}, ${Date.now() - t0}, ${sql.json({ sent, errors })})`;
     return json({ ok: true, sent });
   } catch (e) {
     console.error("remind", e);

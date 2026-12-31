@@ -1,0 +1,26 @@
+name: Health
+
+# Twice a day: is the site up, and are the hourly jobs on the server still finishing?
+# A failed run here makes GitHub email you. That's the alarm, and it lives outside the thing it watches.
+on:
+  schedule:
+    - cron: "37 13,23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The site answers
+        run: |
+          curl -fsS --max-time 20 --retry 3 --retry-delay 10 --retry-all-errors https://alphacorrections.github.io/tally/version.json
+          curl -fsS --max-time 30 --retry 3 --retry-delay 10 --retry-all-errors https://alphacorrections.github.io/tally/ | grep -q "APP_VERSION = "
+      - name: The server's hourly jobs are running
+        run: |
+          code=$(curl -sS -o /tmp/h.json -w '%{http_code}' --max-time 30 --retry 3 --retry-delay 20 --retry-connrefused -X POST -H 'Content-Type: application/json' -d '{"action":"health"}' https://xklfnsqypmsqvcernpwq.supabase.co/functions/v1/push) || code=000
+          cat /tmp/h.json 2>/dev/null; echo
+          if [ "$code" != 200 ]; then echo "::error::Health check answered $code: $(cat /tmp/h.json 2>/dev/null | head -c 400)"; exit 1; fi

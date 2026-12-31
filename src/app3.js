@@ -540,7 +540,7 @@ var BANK = {
       if (!j.connected) { self.err = CLOUD.on() ? 'Your bank isn’t connected to your account yet.' : 'Not connected in your Sheet script.'; return; }
       self.data = j; lsSet(LS_BANK, j);
       /* wait for the account pull first, so bank numbers never land on a copy that's about to be replaced */
-      return (Sync._pulling || Promise.resolve()).then(function () { if (Sync.blocked || (CLOUD.on() && !Sync.pulled)) return; self.apply(); });
+      return (Sync._pulling || Promise.resolve()).then(function () { if (Sync.blocked || (CLOUD.on() && !Sync.pulled)) return; self.apply(); if (j.warn) self.err = j.warn; });
     }).catch(function (e) { self.busy = false; self.err = e.message || 'Offline'; });
   },
   map: function () { return (S.profile.bank && S.profile.bank.map) || {}; },
@@ -552,6 +552,7 @@ var BANK = {
     if (!sn) { var l = lastSnap(); sn = { date: td, bal: l ? JSON.parse(JSON.stringify(l.bal || {})) : {}, cards: l && l.cards ? JSON.parse(JSON.stringify(l.cards)) : {}, cc: null, score: '', note: 'From your bank', auto: 'bank' }; Object.keys(sn.bal).forEach(function (k) { sn.bal[k] = acctBal(k); }); S.cards.forEach(function (c) { if (sn.cards[c.id] != null) sn.cards[c.id] = cardBal(c); }); S.snaps.push(sn); }
     /* several bank accounts can feed one Tally account: add them up */
     var sums = {};
+    d.accounts = d.accounts.filter(function (a) { return a && a.id && isFinite(+a.bal) && a.bal != null; }); d.accounts.forEach(function (a) { if (!Array.isArray(a.txns)) a.txns = []; });
     d.accounts.forEach(function (a) { var t = mp[a.id]; if (!t || t.indexOf('new:') === 0) return; sums[t] = r2((sums[t] || 0) + (t.indexOf('c:') === 0 || isLoanSrc(t) ? Math.abs(a.bal) : a.bal)); });
     Object.keys(sums).forEach(function (t) {
       if (typedHolds(t)) return; /* you typed this after the bank last sent numbers for it: yours stays until the bank catches up */
@@ -573,7 +574,7 @@ var BANK = {
     var have = {}; S.txns.forEach(function (x) { if (x.ext) have[x.ext] = 1; });
     d.accounts.forEach(function (a) {
       var src = mp[a.id]; if (!src) return;
-      a.txns.forEach(function (t) {
+      (Array.isArray(a.txns) ? a.txns : []).forEach(function (t) {
         var key = a.id + ':' + t.id; if (have[key] || t.amt >= 0 || t.date < since) return;
         if (bankSkip(t.desc, src)) return;
         var amt = r2(-t.amt);

@@ -14,7 +14,10 @@
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src-attr 'none'">
 <title>Tally</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script>
+/* Fonts load on the side: if Google's font server is slow, Tally opens in the phone's own font instead of waiting. */
+(function(){var l=document.createElement('link');l.rel='stylesheet';l.media='print';l.addEventListener('load',function(){l.media='all';});l.href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap';document.head.appendChild(l);})();
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='.22' y1='-.1' x2='.78' y2='1.1'%3E%3Cstop offset='0' stop-color='%237444C4'/%3E%3Cstop offset='1' stop-color='%233D1E6D'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='22' fill='url(%23g)'/%3E%3Cpath d='M14 28H86' stroke='%23CDB6F7' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M14 50H86' stroke='%23CDB6F7' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M14 72H86' stroke='%23CDB6F7' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='30' cy='28' r='10.5' fill='%237FE8CF'/%3E%3Ccircle cx='63' cy='28' r='5.5' fill='%23fff'/%3E%3Ccircle cx='76' cy='28' r='5.5' fill='%23fff'/%3E%3Ccircle cx='24' cy='50' r='5.5' fill='%23fff'/%3E%3Ccircle cx='37' cy='50' r='5.5' fill='%23fff'/%3E%3Ccircle cx='66' cy='50' r='10.5' fill='%23fff'/%3E%3Ccircle cx='22' cy='72' r='5.5' fill='%23fff'/%3E%3Ccircle cx='44' cy='72' r='10.5' fill='%23fff'/%3E%3Ccircle cx='76' cy='72' r='5.5' fill='%23fff'/%3E%3C/svg%3E">
 <script>try{var u=JSON.parse(localStorage.getItem('tally.ui')||'{}');var m=u.mode==='light'||u.mode==='dark'?u.mode:(u.mode==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):'dark');document.documentElement.setAttribute('data-pal',u.pal||'forest');document.documentElement.setAttribute('data-theme',m);}catch(e){}</script>
 <style>
@@ -1461,15 +1464,56 @@ em .trend svg{width:11px;height:11px}
 <div id="app"><div class="tp-loading"><span class="tp-mk"></span><span>Loading…</span></div></div>
 <noscript><p style="padding:24px">Tally needs JavaScript turned on.</p></noscript>
 <script>
+/* If Tally can't open, say so and offer a way out, instead of a blank screen.
+   In its own script tag, before the app and using nothing from it, so it still runs when the app's script doesn't. */
+window.SAFE = (function () {
+  var up = false, errs = [];
+  function note(m) {
+    errs.push({ at: new Date().toISOString(), m: String(m).slice(0, 200) });
+    try { var l = JSON.parse(localStorage.getItem('tally.errs') || '[]'); localStorage.setItem('tally.errs', JSON.stringify(l.concat(errs.slice(-1)).slice(-20))); } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e.message) { note(e.message + ' @' + (e.lineno || 0)); if (!up) setTimeout(show, 50); } });
+  addEventListener('unhandledrejection', function (e) { note((e.reason && e.reason.message) || e.reason || 'promise'); });
+  function raw() { try { return localStorage.getItem('tally.state.v1') || localStorage.getItem('tally.state.broken') || ''; } catch (e) { return ''; } }
+  function btn(t, f) { var b = document.createElement('button'); b.className = 'tp-btn tp-block'; b.style.marginTop = '10px'; b.textContent = t; b.addEventListener('click', f); return b; }
+  function show() {
+    if (up || document.getElementById('safe')) return;
+    var app = document.getElementById('app') || document.body, d = document.createElement('div'); d.id = 'safe'; d.className = 'glass pad';
+    d.style.cssText = 'max-width:440px;margin:calc(90px + env(safe-area-inset-top)) auto 0;padding:22px';
+    d.innerHTML = '<h2 style="margin:0 0 8px">Tally couldn\u2019t open</h2><p style="margin:0 0 8px">Your data is still on this phone. Nothing was erased.</p>';
+    d.appendChild(btn('Try again', function () { location.replace(location.pathname + '?r=' + Date.now()); }));
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) d.appendChild(btn('Open the last version that worked', function () { location.replace(location.pathname + '?lastgood=1'); }));
+    if (raw()) d.appendChild(btn('Save a copy of my data', function () {
+      var f = new Blob([raw()], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = 'tally-backup-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove();
+    }));
+    var p = document.createElement('p'); p.className = 'small muted'; p.style.margin = '14px 0 0'; p.textContent = 'What went wrong: ' + ((errs[0] && errs[0].m) || 'it didn\u2019t start'); d.appendChild(p);
+    app.innerHTML = ''; app.appendChild(d);
+  }
+  addEventListener('DOMContentLoaded', function () { setTimeout(show, 3000); }); /* the whole page has arrived by now, so a slow connection doesn't set this off */
+  return { ok: function (v) {
+    up = true;
+    /* tell the service worker this build opened, so it can be the copy used when the site can't be reached */
+    if (navigator.serviceWorker) navigator.serviceWorker.ready.then(function (r) { if (r.active) r.active.postMessage({ good: v }); }).catch(function () {});
+  }, show: show };
+})();
+
+</script>
+<script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.31.1';
+var APP_VERSION = '2026.12.31.2';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
 var MEM = {};
 function lsGet(k) { try { var v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch (e) { return MEM[k] == null ? null : MEM[k]; } }
-function lsSet(k, v) { MEM[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function lsSet(k, v) { MEM[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+/* every request has an end: a server that never answers becomes an ordinary "try again" instead of a spinner */
+function fetchT(url, opts, ms) {
+  var ac = window.AbortController ? new AbortController() : null, t, o = opts || {}; if (ac) o.signal = ac.signal;
+  var slow = new Promise(function (_, no) { t = setTimeout(function () { no(new Error('No answer from the server. Try again.')); if (ac) ac.abort(); }, ms || 20000); });
+  return { go: function (read) { return Promise.race([fetch(url, o).then(read), slow]).then(function (v) { clearTimeout(t); return v; }, function (e) { clearTimeout(t); throw e; }); } };
+}
 function lsDel(k) { delete MEM[k]; try { localStorage.removeItem(k); } catch (e) {} }
 
 /* ---------- small helpers ---------- */
@@ -1579,9 +1623,16 @@ if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addEve
 function blankState() {
   return { v: 2, updatedAt: '', profile: { name: '', weekStart: 1, pay: { amt: '', every: 7, next: '' }, remind: { on: true, day: 0, hour: 9 }, funPct: 10 }, accounts: [], cards: [], bills: [], weeks: [], statements: {}, snaps: [], txns: [], incomes: [], goals: [], watch: [], topics: [], ideas: [], affirm: [], affirmOn: true };
 }
+/* before anything damaged is replaced, the copy on this phone is set aside once, exactly as it was */
+function keepBroken() { try { var raw = localStorage.getItem(LS_STATE); if (raw && !localStorage.getItem('tally.state.broken')) localStorage.setItem('tally.state.broken', raw); } catch (e) {} }
 function normalize(s) {
   var b = blankState(); s = s || {};
-  Object.keys(b).forEach(function (k) { if (s[k] == null) s[k] = b[k]; });
+  /* a list that isn't a list, or a hole in one, would crash every screen that reads it */
+  Object.keys(b).forEach(function (k) {
+    if (s[k] == null) s[k] = b[k];
+    else if (Array.isArray(b[k])) { if (!Array.isArray(s[k])) { keepBroken(); s[k] = b[k]; } else if (s[k].some(function (x) { return x == null; })) s[k] = s[k].filter(function (x) { return x != null; }); }
+    else if (typeof b[k] === 'object' && (typeof s[k] !== 'object' || Array.isArray(s[k]))) { keepBroken(); s[k] = b[k]; }
+  });
   if (!s.profile) s.profile = { name: '', weekStart: 1 };
   if (s.profile.weekStart == null) s.profile.weekStart = 1;
   if (!s.profile.pay) s.profile.pay = { amt: '', every: 7, next: '' };
@@ -1592,14 +1643,22 @@ function normalize(s) {
   s.snaps.sort(function (a, c) { return a.date < c.date ? -1 : a.date > c.date ? 1 : 0; });
   return s;
 }
+try { JSON.parse(localStorage.getItem(LS_STATE)); } catch (e) { keepBroken(); }
 var S = normalize(lsGet(LS_STATE));
 var META = lsGet(LS_META) || { dirty: false, lastSync: '' };
 function save(quiet) {
   S.updatedAt = new Date().toISOString();
-  lsSet(LS_STATE, S);
+  /* phone out of room: drop the copies Tally can download again, then try once more */
+  var kept = lsSet(LS_STATE, S); if (!kept) { [LS_MKT, 'tally.bank'].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} }); kept = lsSet(LS_STATE, S); }
   META.dirty = true; lsSet(LS_META, META);
+  if (!kept) noRoom();
   Sync.schedule();
   if (!quiet && window.render) render();
+}
+
+function noRoom() {
+  if (Date.now() - (noRoom.at || 0) < 60000 || !window.toast) return; noRoom.at = Date.now();
+  toast(CLOUD.on() ? 'This phone is out of storage, so Tally can’t keep a copy here. Leave Tally open until it says it’s synced, then free up space.' : 'This phone is out of storage. That change will be lost when Tally closes. Free up space, then make it again.');
 }
 
 /* ---------- derived numbers ---------- */
@@ -1765,9 +1824,9 @@ var CLOUD = {
   on: function () { return !!(this.s && this.s.rt); },
   email: function () { return (this.s && this.s.email) || ''; },
   keep: function () { lsSet(LS_CLOUD, this.s); },
-  raw: function (method, path, body, at, prefer) {
+  raw: function (method, path, body, at, prefer, ms) {
     var h = { apikey: this.key, 'Content-Type': 'application/json' }; if (at) h.Authorization = 'Bearer ' + at; if (prefer) h.Prefer = prefer;
-    return fetch(this.url + path, { method: method, headers: h, body: body == null ? undefined : JSON.stringify(body) }).then(function (r) {
+    return fetchT(this.url + path, { method: method, headers: h, body: body == null ? undefined : JSON.stringify(body) }, ms).go(function (r) {
       return r.text().then(function (t) {
         var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
         if (!r.ok) { var e2 = new Error((j && (j.msg || j.message || j.error_description || j.error)) || ('Error ' + r.status)); e2.status = r.status; e2.code = j && (j.error_code || j.code); throw e2; }
@@ -1789,14 +1848,15 @@ var CLOUD = {
     if (self.s.exp - Date.now() > 90000) return Promise.resolve(self.s.at);
     if (!self._ref) self._ref = self.raw('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: self.s.rt }).then(function (j) { self._ref = null; self.take(j); return self.s.at; }, function (e) {
       self._ref = null;
-      if (e.status >= 400 && e.status < 500) { self.lost = true; self.s.rt = ''; self.keep(); e.message = 'Signed out. Sign in again in Settings.'; }
+      /* only a real "no" signs you out. "Too many requests" or a timeout is a reason to try later, not to need a new code. */
+      if (e.status === 400 || e.status === 401 || e.status === 403) { self.lost = true; self.s.rt = ''; self.keep(); e.message = 'Signed out. Sign in again in Settings.'; }
       throw e;
     });
     return self._ref;
   },
-  api: function (method, path, body, prefer) { var self = this; return self.token().then(function (at) { return self.raw(method, path, body, at, prefer); }); },
+  api: function (method, path, body, prefer, ms) { var self = this; return self.token().then(function (at) { return self.raw(method, path, body, at, prefer, ms); }); },
   rpc: function (fn, args) { return this.api('POST', '/rest/v1/rpc/' + fn, args || {}); },
-  fn: function (name, body) { return this.api('POST', '/functions/v1/' + name, body || {}); },
+  fn: function (name, body) { return this.api('POST', '/functions/v1/' + name, body || {}, null, name === 'assistant' || name === 'bank' ? 150000 : 30000); }, /* these two can be slow and still work */
   signOut: function () { var at = this.s && this.s.at, em = this.email(); if (at) this.raw('POST', '/auth/v1/logout', {}, at).catch(function () {}); this.s = { email: em }; this.keep(); }
 };
 function tzName() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'; } catch (e) { return 'America/New_York'; } }
@@ -1826,7 +1886,8 @@ var Sync = {
     if (CLOUD.on() && !self.pulled) { self.set('bad', 'Not loaded from your account yet'); return Promise.resolve(); }
     if (self.blocked) { self.set('bad', 'Two versions: pick one'); return Promise.resolve(); }
     self.set('busy');
-    var sent = S.updatedAt;
+    var sent = S.updatedAt; clearTimeout(self.again);
+    META.tried = [].concat(META.tried || [], sent).slice(-12); lsSet(LS_META, META); /* if an answer gets lost on the way back, start() knows that copy is our own */
     /* saved only if the account still holds the copy this device last saw (META.lastSync) */
     var keep = !!self.keepNext, go = CLOUD.on() ? CLOUD.rpc('doc_save', { doc: S, stamp: S.updatedAt || '', prev: META.lastSync || '', tz: tzName(), app_url: appUrl(), keep: keep })
       : fetch(self.cfg.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'save', key: self.cfg.key, state: S, appUrl: appUrl() }) }).then(function (r) { return r.json(); });
@@ -1835,8 +1896,15 @@ var Sync = {
         if (CLOUD.on() && j && j.ok === false) { self.set('busy'); return self.start(); } /* changed on another device: pull first, never overwrite */
         if (!j || !j.ok) throw new Error((j && j.error) || 'Save failed');
         if (keep) self.keepNext = false;
-        META.lastSync = sent; if (S.updatedAt === sent) META.dirty = false; lsSet(LS_META, META); self.set('ok');
-      }).catch(function (e) { self.set('bad', e.message || 'Offline'); });
+        META.lastSync = sent; if (S.updatedAt === sent) { META.dirty = false; META.tried = []; } lsSet(LS_META, META); self.tries = 0; self.set('ok');
+      }).catch(function (e) {
+        if (CLOUD.on() && !META.dirty && META.lastSync === S.updatedAt) { self.set('ok'); return; } /* an old try gave up after a newer one already saved everything */
+        self.set('bad', e.message || 'Offline');
+        /* try again by itself: about 5 seconds, then 10, 20… up to 5 minutes, spread out so two phones don't land together */
+        if (!CLOUD.on() || e.status === 400 || e.status === 401 || e.status === 403) return;
+        self.tries = Math.min(7, (self.tries || 0) + 1);
+        self.again = setTimeout(function () { if (META.dirty && self.status === 'bad' && !self.blocked) self.push(); }, Math.min(300000, 5000 * Math.pow(2, self.tries - 1)) * (0.75 + Math.random() * 0.5));
+      });
   },
   schedule: function () {
     var self = this; if (!self.on()) return;
@@ -1850,6 +1918,7 @@ var Sync = {
       if (CLOUD.on()) self.pulled = true; self.pullErr = '';
       var remote = j.state;
       if (!remote || !remote.updatedAt) { if (S.profile.name) return self.push(); self.set('ok'); return; }
+      if ([].concat(META.tried || []).indexOf(remote.updatedAt) >= 0) META.lastSync = remote.updatedAt; /* our own save, whose answer never made it back */
       if (remote.updatedAt === S.updatedAt) { META.dirty = false; META.lastSync = remote.updatedAt; lsSet(LS_META, META); self.set('ok'); return; }
       if (!S.profile.name || (!META.dirty && remote.updatedAt !== META.lastSync) || (!META.dirty && remote.updatedAt > S.updatedAt)) { self.adopt(remote); return; }
       if (remote.updatedAt === META.lastSync) return self.push();
@@ -4379,7 +4448,7 @@ var BANK = {
       if (!j.connected) { self.err = CLOUD.on() ? 'Your bank isn’t connected to your account yet.' : 'Not connected in your Sheet script.'; return; }
       self.data = j; lsSet(LS_BANK, j);
       /* wait for the account pull first, so bank numbers never land on a copy that's about to be replaced */
-      return (Sync._pulling || Promise.resolve()).then(function () { if (Sync.blocked || (CLOUD.on() && !Sync.pulled)) return; self.apply(); });
+      return (Sync._pulling || Promise.resolve()).then(function () { if (Sync.blocked || (CLOUD.on() && !Sync.pulled)) return; self.apply(); if (j.warn) self.err = j.warn; });
     }).catch(function (e) { self.busy = false; self.err = e.message || 'Offline'; });
   },
   map: function () { return (S.profile.bank && S.profile.bank.map) || {}; },
@@ -4391,6 +4460,7 @@ var BANK = {
     if (!sn) { var l = lastSnap(); sn = { date: td, bal: l ? JSON.parse(JSON.stringify(l.bal || {})) : {}, cards: l && l.cards ? JSON.parse(JSON.stringify(l.cards)) : {}, cc: null, score: '', note: 'From your bank', auto: 'bank' }; Object.keys(sn.bal).forEach(function (k) { sn.bal[k] = acctBal(k); }); S.cards.forEach(function (c) { if (sn.cards[c.id] != null) sn.cards[c.id] = cardBal(c); }); S.snaps.push(sn); }
     /* several bank accounts can feed one Tally account: add them up */
     var sums = {};
+    d.accounts = d.accounts.filter(function (a) { return a && a.id && isFinite(+a.bal) && a.bal != null; }); d.accounts.forEach(function (a) { if (!Array.isArray(a.txns)) a.txns = []; });
     d.accounts.forEach(function (a) { var t = mp[a.id]; if (!t || t.indexOf('new:') === 0) return; sums[t] = r2((sums[t] || 0) + (t.indexOf('c:') === 0 || isLoanSrc(t) ? Math.abs(a.bal) : a.bal)); });
     Object.keys(sums).forEach(function (t) {
       if (typedHolds(t)) return; /* you typed this after the bank last sent numbers for it: yours stays until the bank catches up */
@@ -4412,7 +4482,7 @@ var BANK = {
     var have = {}; S.txns.forEach(function (x) { if (x.ext) have[x.ext] = 1; });
     d.accounts.forEach(function (a) {
       var src = mp[a.id]; if (!src) return;
-      a.txns.forEach(function (t) {
+      (Array.isArray(a.txns) ? a.txns : []).forEach(function (t) {
         var key = a.id + ':' + t.id; if (have[key] || t.amt >= 0 || t.date < since) return;
         if (bankSkip(t.desc, src)) return;
         var amt = r2(-t.amt);
@@ -9387,6 +9457,7 @@ setTimeout(checkUpdate, 2500);
 /* ---------- boot ---------- */
 applyLook();
 render();
+if (window.SAFE) SAFE.ok(APP_VERSION); /* the first screen is up: this build works on this phone */
 window._lastPull = Date.now();
 Sync.start();
 shBoot();

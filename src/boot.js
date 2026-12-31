@@ -17,6 +17,7 @@ setTimeout(checkUpdate, 2500);
 /* ---------- boot ---------- */
 applyLook();
 render();
+if (window.SAFE) SAFE.ok(APP_VERSION); /* the first screen is up: this build works on this phone */
 window._lastPull = Date.now();
 Sync.start();
 shBoot();

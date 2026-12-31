@@ -2,7 +2,7 @@
 // The access link is stored server-side in bank_links and never goes back to the app.
 // SimpleFIN asks apps to stay under 24 requests a day, so results are cached for 2 hours
 // and a forced refresh is allowed at most every 15 minutes.
-import { cors, db, dayIn, json, tzOf, userOf } from "../_shared/util.ts";
+import { cors, db, dayIn, fetchT, json, log, tzOf, userOf, why } from "../_shared/util.ts";
 import { pull } from "../_shared/simplefin.ts";
 
 const HOUR = 3600_000;
@@ -15,13 +15,13 @@ async function claim(uid: string, token: string) {
   let url = "";
   try { url = atob(token.trim()).trim(); } catch { /* not base64 */ }
   if (!simplefinUrl(url)) return { ok: false, error: "That doesn’t look like a SimpleFIN setup token." };
-  const r = await fetch(url, { method: "POST" });
+  const r = await fetchT(url, 30_000, { method: "POST" });
   if (r.status === 403) return { ok: false, error: "That token was already used or doesn’t exist. Make a new one in SimpleFIN." };
   if (r.status >= 300) return { ok: false, error: "SimpleFIN said " + r.status };
   const access = (await r.text()).trim();
   if (!/^https:\/\/[^:/@]+:[^@]+@/.test(access)) return { ok: false, error: "SimpleFIN sent back something unexpected. Make a new token and try again." };
   await db()`insert into public.bank_links (user_id, access_url) values (${uid}, ${access})
-             on conflict (user_id) do update set access_url = excluded.access_url, cache = null, cached_at = null, pulled_at = null`;
+             on conflict (user_id) do update set access_url = excluded.access_url, cache = null, cached_at = null, pulled_at = null, fails = 0, retry_at = null`;
   try { return await pull(uid, true); } catch (e) { return { ok: true, connected: true, note: "Connected. First pull failed: " + (e as Error).message }; }
 }
 
@@ -42,7 +42,10 @@ async function history(uid: string, days: number) {
   const accts: Record<string, any> = {}, conns: Record<string, string> = {}, errors: string[] = [];
   while (end > stop && steps < 5) {
     const start = Math.max(stop, end - 90 * DAY);
-    const r = await fetch(base + "/accounts?version=2&start-date=" + start + "&end-date=" + end, { headers: auth });
+    /* five steps have to fit in the 150 seconds a function gets; keep what came back if one step stalls */
+    let r: Response;
+    try { r = await fetchT(base + "/accounts?version=2&start-date=" + start + "&end-date=" + end, 25_000, { headers: auth }); }
+    catch (e) { errors.push(why(e)); break; }
     steps++;
     if (r.status === 402) return { ok: false, error: "SimpleFIN subscription needs payment." };
     if (r.status === 403) return { ok: false, error: "SimpleFIN turned this connection off. Reconnect with a new token." };
@@ -79,6 +82,7 @@ Deno.serve(async (req) => {
     if (action === "history") return json(await history(user.id, +body.days || 365));
     return json(await pull(user.id, !!body.force));
   } catch (e) {
-    return json({ ok: false, error: String((e as Error)?.message || e) });
+    log("error", "bank", { why: why(e) });
+    return json({ ok: false, error: why(e) });
   }
 });

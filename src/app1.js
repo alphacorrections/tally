@@ -1,12 +1,18 @@
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.31.1';
+var APP_VERSION = '2026.12.31.2';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
 var MEM = {};
 function lsGet(k) { try { var v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch (e) { return MEM[k] == null ? null : MEM[k]; } }
-function lsSet(k, v) { MEM[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function lsSet(k, v) { MEM[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+/* every request has an end: a server that never answers becomes an ordinary "try again" instead of a spinner */
+function fetchT(url, opts, ms) {
+  var ac = window.AbortController ? new AbortController() : null, t, o = opts || {}; if (ac) o.signal = ac.signal;
+  var slow = new Promise(function (_, no) { t = setTimeout(function () { no(new Error('No answer from the server. Try again.')); if (ac) ac.abort(); }, ms || 20000); });
+  return { go: function (read) { return Promise.race([fetch(url, o).then(read), slow]).then(function (v) { clearTimeout(t); return v; }, function (e) { clearTimeout(t); throw e; }); } };
+}
 function lsDel(k) { delete MEM[k]; try { localStorage.removeItem(k); } catch (e) {} }
 
 /* ---------- small helpers ---------- */
@@ -116,9 +122,16 @@ if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addEve
 function blankState() {
   return { v: 2, updatedAt: '', profile: { name: '', weekStart: 1, pay: { amt: '', every: 7, next: '' }, remind: { on: true, day: 0, hour: 9 }, funPct: 10 }, accounts: [], cards: [], bills: [], weeks: [], statements: {}, snaps: [], txns: [], incomes: [], goals: [], watch: [], topics: [], ideas: [], affirm: [], affirmOn: true };
 }
+/* before anything damaged is replaced, the copy on this phone is set aside once, exactly as it was */
+function keepBroken() { try { var raw = localStorage.getItem(LS_STATE); if (raw && !localStorage.getItem('tally.state.broken')) localStorage.setItem('tally.state.broken', raw); } catch (e) {} }
 function normalize(s) {
   var b = blankState(); s = s || {};
-  Object.keys(b).forEach(function (k) { if (s[k] == null) s[k] = b[k]; });
+  /* a list that isn't a list, or a hole in one, would crash every screen that reads it */
+  Object.keys(b).forEach(function (k) {
+    if (s[k] == null) s[k] = b[k];
+    else if (Array.isArray(b[k])) { if (!Array.isArray(s[k])) { keepBroken(); s[k] = b[k]; } else if (s[k].some(function (x) { return x == null; })) s[k] = s[k].filter(function (x) { return x != null; }); }
+    else if (typeof b[k] === 'object' && (typeof s[k] !== 'object' || Array.isArray(s[k]))) { keepBroken(); s[k] = b[k]; }
+  });
   if (!s.profile) s.profile = { name: '', weekStart: 1 };
   if (s.profile.weekStart == null) s.profile.weekStart = 1;
   if (!s.profile.pay) s.profile.pay = { amt: '', every: 7, next: '' };
@@ -129,14 +142,22 @@ function normalize(s) {
   s.snaps.sort(function (a, c) { return a.date < c.date ? -1 : a.date > c.date ? 1 : 0; });
   return s;
 }
+try { JSON.parse(localStorage.getItem(LS_STATE)); } catch (e) { keepBroken(); }
 var S = normalize(lsGet(LS_STATE));
 var META = lsGet(LS_META) || { dirty: false, lastSync: '' };
 function save(quiet) {
   S.updatedAt = new Date().toISOString();
-  lsSet(LS_STATE, S);
+  /* phone out of room: drop the copies Tally can download again, then try once more */
+  var kept = lsSet(LS_STATE, S); if (!kept) { [LS_MKT, 'tally.bank'].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} }); kept = lsSet(LS_STATE, S); }
   META.dirty = true; lsSet(LS_META, META);
+  if (!kept) noRoom();
   Sync.schedule();
   if (!quiet && window.render) render();
+}
+
+function noRoom() {
+  if (Date.now() - (noRoom.at || 0) < 60000 || !window.toast) return; noRoom.at = Date.now();
+  toast(CLOUD.on() ? 'This phone is out of storage, so Tally can’t keep a copy here. Leave Tally open until it says it’s synced, then free up space.' : 'This phone is out of storage. That change will be lost when Tally closes. Free up space, then make it again.');
 }
 
 /* ---------- derived numbers ---------- */
@@ -302,9 +323,9 @@ var CLOUD = {
   on: function () { return !!(this.s && this.s.rt); },
   email: function () { return (this.s && this.s.email) || ''; },
   keep: function () { lsSet(LS_CLOUD, this.s); },
-  raw: function (method, path, body, at, prefer) {
+  raw: function (method, path, body, at, prefer, ms) {
     var h = { apikey: this.key, 'Content-Type': 'application/json' }; if (at) h.Authorization = 'Bearer ' + at; if (prefer) h.Prefer = prefer;
-    return fetch(this.url + path, { method: method, headers: h, body: body == null ? undefined : JSON.stringify(body) }).then(function (r) {
+    return fetchT(this.url + path, { method: method, headers: h, body: body == null ? undefined : JSON.stringify(body) }, ms).go(function (r) {
       return r.text().then(function (t) {
         var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
         if (!r.ok) { var e2 = new Error((j && (j.msg || j.message || j.error_description || j.error)) || ('Error ' + r.status)); e2.status = r.status; e2.code = j && (j.error_code || j.code); throw e2; }
@@ -326,14 +347,15 @@ var CLOUD = {
     if (self.s.exp - Date.now() > 90000) return Promise.resolve(self.s.at);
     if (!self._ref) self._ref = self.raw('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: self.s.rt }).then(function (j) { self._ref = null; self.take(j); return self.s.at; }, function (e) {
       self._ref = null;
-      if (e.status >= 400 && e.status < 500) { self.lost = true; self.s.rt = ''; self.keep(); e.message = 'Signed out. Sign in again in Settings.'; }
+      /* only a real "no" signs you out. "Too many requests" or a timeout is a reason to try later, not to need a new code. */
+      if (e.status === 400 || e.status === 401 || e.status === 403) { self.lost = true; self.s.rt = ''; self.keep(); e.message = 'Signed out. Sign in again in Settings.'; }
       throw e;
     });
     return self._ref;
   },
-  api: function (method, path, body, prefer) { var self = this; return self.token().then(function (at) { return self.raw(method, path, body, at, prefer); }); },
+  api: function (method, path, body, prefer, ms) { var self = this; return self.token().then(function (at) { return self.raw(method, path, body, at, prefer, ms); }); },
   rpc: function (fn, args) { return this.api('POST', '/rest/v1/rpc/' + fn, args || {}); },
-  fn: function (name, body) { return this.api('POST', '/functions/v1/' + name, body || {}); },
+  fn: function (name, body) { return this.api('POST', '/functions/v1/' + name, body || {}, null, name === 'assistant' || name === 'bank' ? 150000 : 30000); }, /* these two can be slow and still work */
   signOut: function () { var at = this.s && this.s.at, em = this.email(); if (at) this.raw('POST', '/auth/v1/logout', {}, at).catch(function () {}); this.s = { email: em }; this.keep(); }
 };
 function tzName() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'; } catch (e) { return 'America/New_York'; } }
@@ -363,7 +385,8 @@ var Sync = {
     if (CLOUD.on() && !self.pulled) { self.set('bad', 'Not loaded from your account yet'); return Promise.resolve(); }
     if (self.blocked) { self.set('bad', 'Two versions: pick one'); return Promise.resolve(); }
     self.set('busy');
-    var sent = S.updatedAt;
+    var sent = S.updatedAt; clearTimeout(self.again);
+    META.tried = [].concat(META.tried || [], sent).slice(-12); lsSet(LS_META, META); /* if an answer gets lost on the way back, start() knows that copy is our own */
     /* saved only if the account still holds the copy this device last saw (META.lastSync) */
     var keep = !!self.keepNext, go = CLOUD.on() ? CLOUD.rpc('doc_save', { doc: S, stamp: S.updatedAt || '', prev: META.lastSync || '', tz: tzName(), app_url: appUrl(), keep: keep })
       : fetch(self.cfg.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'save', key: self.cfg.key, state: S, appUrl: appUrl() }) }).then(function (r) { return r.json(); });
@@ -372,8 +395,15 @@ var Sync = {
         if (CLOUD.on() && j && j.ok === false) { self.set('busy'); return self.start(); } /* changed on another device: pull first, never overwrite */
         if (!j || !j.ok) throw new Error((j && j.error) || 'Save failed');
         if (keep) self.keepNext = false;
-        META.lastSync = sent; if (S.updatedAt === sent) META.dirty = false; lsSet(LS_META, META); self.set('ok');
-      }).catch(function (e) { self.set('bad', e.message || 'Offline'); });
+        META.lastSync = sent; if (S.updatedAt === sent) { META.dirty = false; META.tried = []; } lsSet(LS_META, META); self.tries = 0; self.set('ok');
+      }).catch(function (e) {
+        if (CLOUD.on() && !META.dirty && META.lastSync === S.updatedAt) { self.set('ok'); return; } /* an old try gave up after a newer one already saved everything */
+        self.set('bad', e.message || 'Offline');
+        /* try again by itself: about 5 seconds, then 10, 20… up to 5 minutes, spread out so two phones don't land together */
+        if (!CLOUD.on() || e.status === 400 || e.status === 401 || e.status === 403) return;
+        self.tries = Math.min(7, (self.tries || 0) + 1);
+        self.again = setTimeout(function () { if (META.dirty && self.status === 'bad' && !self.blocked) self.push(); }, Math.min(300000, 5000 * Math.pow(2, self.tries - 1)) * (0.75 + Math.random() * 0.5));
+      });
   },
   schedule: function () {
     var self = this; if (!self.on()) return;
@@ -387,6 +417,7 @@ var Sync = {
       if (CLOUD.on()) self.pulled = true; self.pullErr = '';
       var remote = j.state;
       if (!remote || !remote.updatedAt) { if (S.profile.name) return self.push(); self.set('ok'); return; }
+      if ([].concat(META.tried || []).indexOf(remote.updatedAt) >= 0) META.lastSync = remote.updatedAt; /* our own save, whose answer never made it back */
       if (remote.updatedAt === S.updatedAt) { META.dirty = false; META.lastSync = remote.updatedAt; lsSet(LS_META, META); self.set('ok'); return; }
       if (!S.profile.name || (!META.dirty && remote.updatedAt !== META.lastSync) || (!META.dirty && remote.updatedAt > S.updatedAt)) { self.adopt(remote); return; }
       if (remote.updatedAt === META.lastSync) return self.push();

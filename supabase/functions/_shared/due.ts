@@ -16,7 +16,7 @@ export function dueList(s: any, from: string, to: string): Due[] {
     if (m > 12) { m = 1; y++; }
     const ym = y + "-" + String(m).padStart(2, "0"), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
     if (ym + "-01" >= to) break;
-    (s.cards || []).forEach((c: any) => {
+    (Array.isArray(s.cards) ? s.cards.filter(Boolean) : []).forEach((c: any) => {
       if (!c || c.off || !(+c.dueDay > 0)) return;
       const d = ym + "-" + String(Math.min(+c.dueDay, last)).padStart(2, "0"); if (d < from || d >= to) return;
       const st = ((s.statements || {})[ym] || {})[c.id];

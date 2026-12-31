@@ -1,1 +1,1 @@
-{"version": "2026.12.31.1", "note": "Home Screen app fixes for iPhone. Short pages fill the whole screen, with no gap at the bottom. On the open Duo, buttons at the top always start below the clock, where taps work. The full-screen forecast and lyrics keep the page behind them still, and closing them puts you back where you were."}
+{"version": "2026.12.31.2", "note": "Home Screen app fixes for iPhone: no gap at the bottom, and the top buttons stay clear of the clock. Tally also opens when the site can\u2019t be reached, and a slow bank no longer holds up reminders."}
