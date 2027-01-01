@@ -1433,3 +1433,197 @@ em .trend svg{width:11px;height:11px}
 .s2all>summary svg{width:16px;height:16px;transition:transform .2s}
 .s2all[open]>summary svg{transform:rotate(90deg)}
 .s2all[open]>summary{border-bottom:1px solid var(--tp-line)}
+
+/* ---------- the studio (record, sing over, remix): the whole screen ----------
+   One column on a phone: header, wave lanes, lyrics, controls, the record button.
+   Open Duo, upright (640+ wide): lanes across the top, lyrics in the left pane, controls in the right, gap on the fold.
+   Open Duo, sideways (html.pillside): propped up like a laptop. The top half is all lyrics, and everything you touch
+   is on the bottom half. The top half's first 82px never take a tap (the clock band), so nothing tappable is up there. */
+.stu{position:fixed;inset:0;z-index:300;height:100dvh;box-sizing:border-box;color:var(--tp-ink);background:linear-gradient(160deg,var(--g1),var(--g2) 62%,var(--g3));
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-areas:"top" "waves" "lyr" "panel" "bar";gap:8px;
+  padding:calc(10px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;overflow:hidden;--ln:54px}
+.stu *{box-sizing:border-box}
+.stu-top{grid-area:top;display:flex;align-items:center;gap:8px;min-width:0;min-height:48px}
+.stu-top .ibtn{width:44px;height:44px;flex:none}
+.stu-ttl{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.stu-ttl b{font:700 19px/1.2 var(--tp-display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stu-ttl span{font-size:13px;color:var(--tp-ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stu-ttl .tp-input{min-height:44px;padding:8px 12px;-webkit-user-select:text;user-select:text}
+.stu-sz{display:none;gap:6px;flex:none}
+.stu-lbtn{flex:none;text-transform:none;letter-spacing:0;min-height:44px}
+.stu-lbtn[aria-pressed="true"]{background:var(--tp-btn);color:var(--tp-btn-ink);border-color:transparent}
+.stu-waves{grid-area:waves;min-width:0;border-radius:18px;background:var(--tp-deep);padding:10px 12px 5px}
+.stu-wv{display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:8px}
+.stu-lbl{display:flex;flex-direction:column;gap:6px}
+.stu-lbl span{height:var(--ln);display:flex;align-items:center;font:700 11.5px/1 var(--tp-font);color:var(--tp-ink2)}
+.stu-lbl .v{color:var(--hi)}
+.stu-lanes{position:relative;display:flex;flex-direction:column;gap:6px;touch-action:none;cursor:pointer}
+.stu-lane{position:relative;height:var(--ln)}
+.stu-lane canvas{display:block;width:100%;height:100%}
+.stu-lane>em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-style:normal;font-size:13.5px;color:var(--tp-ink2);pointer-events:none;padding:0 8px}
+.stu-lane>em:empty{display:none}
+.stu-head{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;border-radius:1px;background:var(--tp-ink);pointer-events:none;display:none}
+.stu-ruler{display:flex;justify-content:space-between;font-size:11px;line-height:1;color:var(--tp-ink2);font-variant-numeric:tabular-nums;padding:5px 0 0 42px}
+.stu[data-st="line"] .stu-waves{box-shadow:inset 0 0 0 1.5px var(--hi)}
+.stu[data-st="line"] .stu-lanes{cursor:ew-resize}
+.stu-lyr{grid-area:lyr;min-height:0;min-width:0;display:flex;flex-direction:column;border-radius:18px;background:var(--tp-deep);overflow:hidden}
+.stu-lh{display:flex;align-items:center;gap:6px;padding:4px 4px 0 14px;flex:none}
+.stu-lh b{font:700 14px var(--tp-display)}
+.stu-lh .sp{flex:1}
+.stu-lh .ibtn,.stu-sz .ibtn{width:44px;height:44px;flex:none;font:700 15px var(--tp-font)}
+.stu-lt{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:6px 16px 22px;white-space:pre-wrap;overflow-wrap:break-word;line-height:1.35;font-weight:600;font-size:22px;outline:0;
+  -webkit-mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 26px),transparent)}
+.stu-lt .muted{display:block;font-size:15px;font-weight:500;line-height:1.45;white-space:normal;max-width:32ch}
+/* a song with no lyrics yet: the note sits in the middle, and the size buttons have nothing to size */
+.stu.nolyr .stu-lh .ibtn,.stu.nolyr .stu-sz{display:none}
+.stu.nolyr .stu-lh{min-height:44px}
+.stu.nolyr .stu-lt{display:flex;align-items:center;justify-content:center;text-align:center;-webkit-mask-image:none;mask-image:none}
+.stu-panel{grid-area:panel;min-height:0;min-width:0;border-radius:18px;background:var(--tp-card);border:1px solid var(--tp-line2);padding:10px 14px 12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;overscroll-behavior:contain}
+.stu-panel .tp-label{margin:0 0 4px}
+.stu-panel .ovrr{margin:0;height:30px;display:block}
+.stu-panel .seg button{min-height:44px;padding:6px}
+.stu-f{min-width:0}
+.stu-2up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px}
+.stu-2up.one{grid-template-columns:minmax(0,1fr)}
+.stu-4{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.stu-4 .tp-btn{padding-left:6px;padding-right:6px;text-transform:none;letter-spacing:0;white-space:nowrap}
+.stu-hint{margin:0}
+.stu-au{display:block;width:100%;height:44px}
+.stu-msg{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:64px;text-align:center}
+.stu-msg .recmeter{width:70%}
+.stu-big{font:700 64px/1 var(--tp-display);font-variant-numeric:tabular-nums}
+.stu-now{display:flex;align-items:center;gap:14px}
+.stu-clock{display:flex;flex-direction:column;flex:none}
+.stu-clock .recclock{font-size:36px;line-height:1;font-variant-numeric:tabular-nums}
+.stu-lv{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.stu-lv .recmeter{width:100%;height:8px;border-radius:4px}
+.stu-lv .ok{color:var(--ok)}.stu-lv .warn{color:var(--tp-ink2)}.stu-lv .bad{color:var(--bad);font-weight:650}
+.stu-tries{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:1px}
+.stu-tries::-webkit-scrollbar{display:none}
+.stu-tries .chip{flex:none;white-space:nowrap;min-height:44px;border-style:solid}
+.stu-tries .chip.on{background:var(--tp-btn);color:var(--tp-btn-ink);border-color:transparent}
+.stu-ck{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;cursor:pointer}
+.stu-ck input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--hi)}
+.stu-shift{font:700 22px/1.1 var(--tp-display);text-align:center;font-variant-numeric:tabular-nums}
+.stu-bar{grid-area:bar;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;min-width:0}
+.stu-bar>:first-child{justify-self:start}.stu-bar>:last-child{justify-self:end}
+.stu-bar .stu-side{min-height:54px;min-width:88px;border-radius:18px;text-transform:none;letter-spacing:0;padding:10px 8px;white-space:nowrap}
+.stu-bar .recbtn.ghost{border-color:transparent;visibility:hidden}
+.stu-bar .recbtn:disabled{opacity:.45}
+.stu-bar .tp-btn:disabled{opacity:.45}
+.stu .ibtn:focus-visible,.stu .tp-btn:focus-visible,.stu .recbtn:focus-visible,.stu .chip:focus-visible,.stu .seg button:focus-visible,.stu input:focus-visible,.stu-lt:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+/* the Duo as a Home Screen app: everything tappable starts under the clock band when it's open. Folded, the header,
+   the lanes and the Lyrics heading stop short of the clock pill (84 wide, 245 tall), and the words start below it. */
+html.pill .stu{padding-top:calc(10px + var(--band,0px))}
+html.pillfold .stu{padding-right:14px}
+html.pillfold .stu-top,html.pillfold .stu-waves,html.pillfold .stu-lh{margin-right:calc(var(--pill-w,84px) - 6px)}
+html.pillfold .stu:not(.bed){--ln:98px}
+/* one column: lining up needs the lanes, not the lyrics, so the lanes grow and the lyrics step aside */
+@media (max-width:639px){
+  .stu[data-st="line"]{grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"top" "waves" "panel" "bar";--ln:clamp(72px,13vh,120px)}
+  .stu[data-st="line"] .stu-lyr{display:none}
+  .stu[data-st="line"] .stu-panel{justify-content:center;gap:12px}
+}
+/* a small or short phone: tighter */
+@media (max-height:700px) and (max-width:639px){
+  .stu{--ln:46px}
+  .stu-bar .recbtn{width:72px;height:72px}.stu-bar .recbtn i{width:52px;height:52px}.stu-bar .recbtn.on i{width:26px;height:26px}
+  .stu-big{font-size:52px}
+  .stu-panel .tries .tp-label{display:none}
+  .stu-lt{padding-bottom:16px}
+}
+@media (max-width:379px){ .stu-bar .stu-side{min-width:76px} .stu-2up{gap:8px} }
+/* two panes: lyrics left, controls right, lanes across the top. 28px between the panes puts the gap on the Duo's fold. */
+@media (min-width:640px){
+  .stu{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"top top" "waves waves" "lyr panel" "lyr bar";column-gap:28px;row-gap:10px;--ln:70px;
+    padding-left:max(14px,env(safe-area-inset-left,0px),calc((100vw - 1040px) / 2));padding-right:max(14px,env(safe-area-inset-right,0px),calc((100vw - 1040px) / 2))}
+  .stu-waves{padding:12px 14px 6px}
+  .stu-panel{padding:16px;gap:16px}
+  .stu-2up{grid-template-columns:minmax(0,1fr);gap:16px}
+  .stu-now{flex-direction:column;align-items:stretch;gap:16px;text-align:center}
+  .stu-clock{align-items:center}
+  .stu-clock .recclock{font-size:72px}
+  .stu-lv{align-items:center}
+  .stu-lv .recmeter{height:12px;border-radius:6px}
+  .stu-big{font-size:120px}
+  .stu-shift{font-size:30px;padding:6px 0}
+  .stu-bar{min-height:118px}
+  .stu-bar .recbtn{width:100px;height:100px;border-width:5px}.stu-bar .recbtn i{width:74px;height:74px}.stu-bar .recbtn.on i{width:38px;height:38px;border-radius:9px}
+  .stu-bar .stu-side{min-height:60px}
+  .stu-lt{font-size:24px;padding:8px 18px 26px}
+}
+/* wide but short (a phone on its side, the closed Duo turned): lyrics down the left, the rest stacked on the right */
+@media (min-width:640px) and (max-height:520px){
+  .stu{grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"lyr top" "lyr waves" "lyr panel" "lyr bar";row-gap:6px;--ln:34px;padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+  .stu-waves{padding:8px 10px 4px}
+  .stu-panel{padding:8px 12px;gap:8px}
+  .stu-now{flex-direction:row;align-items:center;gap:14px;text-align:left}
+  .stu-clock{align-items:flex-start}.stu-clock .recclock{font-size:30px}
+  .stu-lv{align-items:stretch}
+  .stu-big{font-size:44px}
+  .stu-2up{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px}
+  .stu-bar{min-height:0}
+  .stu-bar .recbtn{width:64px;height:64px;border-width:4px}.stu-bar .recbtn i{width:46px;height:46px}.stu-bar .recbtn.on i{width:24px;height:24px;border-radius:6px}
+  .stu-bar .stu-side{min-height:48px}
+  html.pill .stu{padding-top:calc(6px + var(--band,0px))}
+  /* lining up: the lyrics step aside, the lanes run the full width, and the controls sit in one strip under them */
+  .stu[data-st="line"]{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"top top" "waves waves" "panel bar";column-gap:14px;--ln:44px}
+  .stu[data-st="line"] .stu-lyr{display:none}
+  .stu[data-st="line"] .stu-panel{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;gap:8px 14px}
+  .stu[data-st="line"] .stu-4{grid-column:1/-1}
+  .stu[data-st="line"] .stu-hint.two{display:none}
+  .stu[data-st="line"] .stu-hint{grid-column:2;grid-row:1;align-self:center}
+  .stu[data-st="line"] .stu-shift{font-size:22px;padding:0 6px 0 2px;text-align:left;white-space:nowrap;grid-row:1;align-self:center}
+  .stu[data-st="line"] .stu-bar{grid-template-columns:auto auto;align-self:end}
+  .stu[data-st="line"] .stu-bar .recbtn.ghost{display:none}
+}
+/* a phone on its side: every row counts. Smaller lanes, and the mix controls in two rows. */
+@media (min-width:640px) and (max-height:420px){
+  .stu{--ln:24px}
+  .stu[data-st="line"]{--ln:38px}
+  .stu[data-st="line"] .stu-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .stu-panel .tries .tp-label{display:none}
+  .stu.bed[data-st="mix"] .stu-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:6px 12px}
+  .stu.bed[data-st="mix"] .stu-panel .tries{grid-column:1;grid-row:1}
+  .stu.bed[data-st="mix"] .stu-panel .stu-ck{grid-column:2;grid-row:1;max-width:168px;font-size:13px;line-height:1.25}
+  .stu.bed[data-st="mix"] .stu-panel .vols{grid-column:1/-1;grid-row:2}
+  .stu[data-st="ready"] .stu-hint{font-size:12px;line-height:1.3}
+}
+/* propped up like a laptop. 328px is half of the Duo's 669 less half the gap, so the gap sits on the fold. */
+html.pillside .stu{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:328px auto auto minmax(0,1fr);grid-template-areas:"lyr lyr" "top top" "waves waves" "panel bar";row-gap:8px;column-gap:14px;--ln:34px;padding-top:0;padding-left:16px;padding-right:16px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+html.pillside .stu-lyr{background:none;border-radius:0}
+html.pillside .stu-lh{display:none}
+html.pillside .stu-sz{display:flex}
+html.pillside .stu-lt{font-size:34px;line-height:1.3;padding:20px 96px 34px 26px;font-family:var(--tp-display);font-weight:650}
+html.pillside .stu-top{min-height:44px;margin-top:6px}
+html.pillside .stu-waves{padding:8px 12px 4px}
+html.pillside .stu-lanes,html.pillside .stu-lbl{gap:4px}
+html.pillside .stu-panel{padding:8px 14px;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:6px 18px}
+html.pillside .stu-panel .tp-label{margin-bottom:2px}
+html.pillside .stu-2up{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 18px}
+html.pillside .stu-2up.one{grid-template-columns:minmax(0,1fr)}
+html.pillside .stu.bed[data-st="rec"] .stu-panel{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+html.pillside .stu[data-st="mix"].bed .stu-panel{grid-template-columns:minmax(0,1fr) auto}
+html.pillside .stu[data-st="mix"] .stu-panel .vols{grid-column:1/-1;grid-row:2}
+html.pillside .stu[data-st="mix"] .stu-panel .tries{grid-column:1;grid-row:1}
+html.pillside .stu[data-st="mix"] .stu-panel .stu-ck{grid-column:2;grid-row:1}
+html.pillside .stu-panel .tries .tp-label{display:none}
+html.pillside .stu[data-st="line"]{--ln:50px} /* taller lanes to drag in; the controls under them are one strip */
+html.pillside .stu[data-st="line"] .stu-panel{grid-template-columns:auto minmax(0,1fr)}
+html.pillside .stu[data-st="line"] .stu-4{grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr))}
+html.pillside .stu[data-st="line"] .stu-hint.two{display:none}
+html.pillside .stu[data-st="line"] .stu-hint{grid-column:2;grid-row:1}
+html.pillside .stu-now{flex-direction:row;align-items:center;gap:16px;text-align:left}
+html.pillside .stu-clock{align-items:flex-start}
+html.pillside .stu-clock .recclock{font-size:44px}
+html.pillside .stu-lv{align-items:stretch}
+html.pillside .stu-lv .recmeter{height:10px}
+html.pillside .stu-msg{flex-direction:row;gap:16px;min-height:0}
+html.pillside .stu-big{font-size:64px}
+html.pillside .stu-shift{font-size:22px;padding:0 6px 0 2px;text-align:left;white-space:nowrap;grid-row:1}
+html.pillside .stu-bar{min-height:0;grid-template-columns:auto auto auto;gap:14px}
+html.pillside .stu-bar .recbtn{width:88px;height:88px;border-width:5px}html.pillside .stu-bar .recbtn i{width:64px;height:64px}html.pillside .stu-bar .recbtn.on i{width:34px;height:34px;border-radius:8px}
+html.pillside .stu-bar .stu-side{min-height:56px;min-width:104px}
+html.pillside .stu-bar>span:not(.recbtn){width:104px}
+@media (prefers-reduced-motion: reduce){ .stu .recbtn.on i{animation:none} }

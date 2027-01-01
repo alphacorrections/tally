@@ -1457,6 +1457,200 @@ em .trend svg{width:11px;height:11px}
 .s2all[open]>summary svg{transform:rotate(90deg)}
 .s2all[open]>summary{border-bottom:1px solid var(--tp-line)}
 
+/* ---------- the studio (record, sing over, remix): the whole screen ----------
+   One column on a phone: header, wave lanes, lyrics, controls, the record button.
+   Open Duo, upright (640+ wide): lanes across the top, lyrics in the left pane, controls in the right, gap on the fold.
+   Open Duo, sideways (html.pillside): propped up like a laptop. The top half is all lyrics, and everything you touch
+   is on the bottom half. The top half's first 82px never take a tap (the clock band), so nothing tappable is up there. */
+.stu{position:fixed;inset:0;z-index:300;height:100dvh;box-sizing:border-box;color:var(--tp-ink);background:linear-gradient(160deg,var(--g1),var(--g2) 62%,var(--g3));
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-areas:"top" "waves" "lyr" "panel" "bar";gap:8px;
+  padding:calc(10px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;overflow:hidden;--ln:54px}
+.stu *{box-sizing:border-box}
+.stu-top{grid-area:top;display:flex;align-items:center;gap:8px;min-width:0;min-height:48px}
+.stu-top .ibtn{width:44px;height:44px;flex:none}
+.stu-ttl{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.stu-ttl b{font:700 19px/1.2 var(--tp-display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stu-ttl span{font-size:13px;color:var(--tp-ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stu-ttl .tp-input{min-height:44px;padding:8px 12px;-webkit-user-select:text;user-select:text}
+.stu-sz{display:none;gap:6px;flex:none}
+.stu-lbtn{flex:none;text-transform:none;letter-spacing:0;min-height:44px}
+.stu-lbtn[aria-pressed="true"]{background:var(--tp-btn);color:var(--tp-btn-ink);border-color:transparent}
+.stu-waves{grid-area:waves;min-width:0;border-radius:18px;background:var(--tp-deep);padding:10px 12px 5px}
+.stu-wv{display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:8px}
+.stu-lbl{display:flex;flex-direction:column;gap:6px}
+.stu-lbl span{height:var(--ln);display:flex;align-items:center;font:700 11.5px/1 var(--tp-font);color:var(--tp-ink2)}
+.stu-lbl .v{color:var(--hi)}
+.stu-lanes{position:relative;display:flex;flex-direction:column;gap:6px;touch-action:none;cursor:pointer}
+.stu-lane{position:relative;height:var(--ln)}
+.stu-lane canvas{display:block;width:100%;height:100%}
+.stu-lane>em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-style:normal;font-size:13.5px;color:var(--tp-ink2);pointer-events:none;padding:0 8px}
+.stu-lane>em:empty{display:none}
+.stu-head{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;border-radius:1px;background:var(--tp-ink);pointer-events:none;display:none}
+.stu-ruler{display:flex;justify-content:space-between;font-size:11px;line-height:1;color:var(--tp-ink2);font-variant-numeric:tabular-nums;padding:5px 0 0 42px}
+.stu[data-st="line"] .stu-waves{box-shadow:inset 0 0 0 1.5px var(--hi)}
+.stu[data-st="line"] .stu-lanes{cursor:ew-resize}
+.stu-lyr{grid-area:lyr;min-height:0;min-width:0;display:flex;flex-direction:column;border-radius:18px;background:var(--tp-deep);overflow:hidden}
+.stu-lh{display:flex;align-items:center;gap:6px;padding:4px 4px 0 14px;flex:none}
+.stu-lh b{font:700 14px var(--tp-display)}
+.stu-lh .sp{flex:1}
+.stu-lh .ibtn,.stu-sz .ibtn{width:44px;height:44px;flex:none;font:700 15px var(--tp-font)}
+.stu-lt{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:6px 16px 22px;white-space:pre-wrap;overflow-wrap:break-word;line-height:1.35;font-weight:600;font-size:22px;outline:0;
+  -webkit-mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 26px),transparent)}
+.stu-lt .muted{display:block;font-size:15px;font-weight:500;line-height:1.45;white-space:normal;max-width:32ch}
+/* a song with no lyrics yet: the note sits in the middle, and the size buttons have nothing to size */
+.stu.nolyr .stu-lh .ibtn,.stu.nolyr .stu-sz{display:none}
+.stu.nolyr .stu-lh{min-height:44px}
+.stu.nolyr .stu-lt{display:flex;align-items:center;justify-content:center;text-align:center;-webkit-mask-image:none;mask-image:none}
+.stu-panel{grid-area:panel;min-height:0;min-width:0;border-radius:18px;background:var(--tp-card);border:1px solid var(--tp-line2);padding:10px 14px 12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;overscroll-behavior:contain}
+.stu-panel .tp-label{margin:0 0 4px}
+.stu-panel .ovrr{margin:0;height:30px;display:block}
+.stu-panel .seg button{min-height:44px;padding:6px}
+.stu-f{min-width:0}
+.stu-2up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px}
+.stu-2up.one{grid-template-columns:minmax(0,1fr)}
+.stu-4{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.stu-4 .tp-btn{padding-left:6px;padding-right:6px;text-transform:none;letter-spacing:0;white-space:nowrap}
+.stu-hint{margin:0}
+.stu-au{display:block;width:100%;height:44px}
+.stu-msg{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:64px;text-align:center}
+.stu-msg .recmeter{width:70%}
+.stu-big{font:700 64px/1 var(--tp-display);font-variant-numeric:tabular-nums}
+.stu-now{display:flex;align-items:center;gap:14px}
+.stu-clock{display:flex;flex-direction:column;flex:none}
+.stu-clock .recclock{font-size:36px;line-height:1;font-variant-numeric:tabular-nums}
+.stu-lv{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.stu-lv .recmeter{width:100%;height:8px;border-radius:4px}
+.stu-lv .ok{color:var(--ok)}.stu-lv .warn{color:var(--tp-ink2)}.stu-lv .bad{color:var(--bad);font-weight:650}
+.stu-tries{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:1px}
+.stu-tries::-webkit-scrollbar{display:none}
+.stu-tries .chip{flex:none;white-space:nowrap;min-height:44px;border-style:solid}
+.stu-tries .chip.on{background:var(--tp-btn);color:var(--tp-btn-ink);border-color:transparent}
+.stu-ck{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;cursor:pointer}
+.stu-ck input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--hi)}
+.stu-shift{font:700 22px/1.1 var(--tp-display);text-align:center;font-variant-numeric:tabular-nums}
+.stu-bar{grid-area:bar;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;min-width:0}
+.stu-bar>:first-child{justify-self:start}.stu-bar>:last-child{justify-self:end}
+.stu-bar .stu-side{min-height:54px;min-width:88px;border-radius:18px;text-transform:none;letter-spacing:0;padding:10px 8px;white-space:nowrap}
+.stu-bar .recbtn.ghost{border-color:transparent;visibility:hidden}
+.stu-bar .recbtn:disabled{opacity:.45}
+.stu-bar .tp-btn:disabled{opacity:.45}
+.stu .ibtn:focus-visible,.stu .tp-btn:focus-visible,.stu .recbtn:focus-visible,.stu .chip:focus-visible,.stu .seg button:focus-visible,.stu input:focus-visible,.stu-lt:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+/* the Duo as a Home Screen app: everything tappable starts under the clock band when it's open. Folded, the header,
+   the lanes and the Lyrics heading stop short of the clock pill (84 wide, 245 tall), and the words start below it. */
+html.pill .stu{padding-top:calc(10px + var(--band,0px))}
+html.pillfold .stu{padding-right:14px}
+html.pillfold .stu-top,html.pillfold .stu-waves,html.pillfold .stu-lh{margin-right:calc(var(--pill-w,84px) - 6px)}
+html.pillfold .stu:not(.bed){--ln:98px}
+/* one column: lining up needs the lanes, not the lyrics, so the lanes grow and the lyrics step aside */
+@media (max-width:639px){
+  .stu[data-st="line"]{grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"top" "waves" "panel" "bar";--ln:clamp(72px,13vh,120px)}
+  .stu[data-st="line"] .stu-lyr{display:none}
+  .stu[data-st="line"] .stu-panel{justify-content:center;gap:12px}
+}
+/* a small or short phone: tighter */
+@media (max-height:700px) and (max-width:639px){
+  .stu{--ln:46px}
+  .stu-bar .recbtn{width:72px;height:72px}.stu-bar .recbtn i{width:52px;height:52px}.stu-bar .recbtn.on i{width:26px;height:26px}
+  .stu-big{font-size:52px}
+  .stu-panel .tries .tp-label{display:none}
+  .stu-lt{padding-bottom:16px}
+}
+@media (max-width:379px){ .stu-bar .stu-side{min-width:76px} .stu-2up{gap:8px} }
+/* two panes: lyrics left, controls right, lanes across the top. 28px between the panes puts the gap on the Duo's fold. */
+@media (min-width:640px){
+  .stu{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"top top" "waves waves" "lyr panel" "lyr bar";column-gap:28px;row-gap:10px;--ln:70px;
+    padding-left:max(14px,env(safe-area-inset-left,0px),calc((100vw - 1040px) / 2));padding-right:max(14px,env(safe-area-inset-right,0px),calc((100vw - 1040px) / 2))}
+  .stu-waves{padding:12px 14px 6px}
+  .stu-panel{padding:16px;gap:16px}
+  .stu-2up{grid-template-columns:minmax(0,1fr);gap:16px}
+  .stu-now{flex-direction:column;align-items:stretch;gap:16px;text-align:center}
+  .stu-clock{align-items:center}
+  .stu-clock .recclock{font-size:72px}
+  .stu-lv{align-items:center}
+  .stu-lv .recmeter{height:12px;border-radius:6px}
+  .stu-big{font-size:120px}
+  .stu-shift{font-size:30px;padding:6px 0}
+  .stu-bar{min-height:118px}
+  .stu-bar .recbtn{width:100px;height:100px;border-width:5px}.stu-bar .recbtn i{width:74px;height:74px}.stu-bar .recbtn.on i{width:38px;height:38px;border-radius:9px}
+  .stu-bar .stu-side{min-height:60px}
+  .stu-lt{font-size:24px;padding:8px 18px 26px}
+}
+/* wide but short (a phone on its side, the closed Duo turned): lyrics down the left, the rest stacked on the right */
+@media (min-width:640px) and (max-height:520px){
+  .stu{grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"lyr top" "lyr waves" "lyr panel" "lyr bar";row-gap:6px;--ln:34px;padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+  .stu-waves{padding:8px 10px 4px}
+  .stu-panel{padding:8px 12px;gap:8px}
+  .stu-now{flex-direction:row;align-items:center;gap:14px;text-align:left}
+  .stu-clock{align-items:flex-start}.stu-clock .recclock{font-size:30px}
+  .stu-lv{align-items:stretch}
+  .stu-big{font-size:44px}
+  .stu-2up{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px}
+  .stu-bar{min-height:0}
+  .stu-bar .recbtn{width:64px;height:64px;border-width:4px}.stu-bar .recbtn i{width:46px;height:46px}.stu-bar .recbtn.on i{width:24px;height:24px;border-radius:6px}
+  .stu-bar .stu-side{min-height:48px}
+  html.pill .stu{padding-top:calc(6px + var(--band,0px))}
+  /* lining up: the lyrics step aside, the lanes run the full width, and the controls sit in one strip under them */
+  .stu[data-st="line"]{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"top top" "waves waves" "panel bar";column-gap:14px;--ln:44px}
+  .stu[data-st="line"] .stu-lyr{display:none}
+  .stu[data-st="line"] .stu-panel{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;gap:8px 14px}
+  .stu[data-st="line"] .stu-4{grid-column:1/-1}
+  .stu[data-st="line"] .stu-hint.two{display:none}
+  .stu[data-st="line"] .stu-hint{grid-column:2;grid-row:1;align-self:center}
+  .stu[data-st="line"] .stu-shift{font-size:22px;padding:0 6px 0 2px;text-align:left;white-space:nowrap;grid-row:1;align-self:center}
+  .stu[data-st="line"] .stu-bar{grid-template-columns:auto auto;align-self:end}
+  .stu[data-st="line"] .stu-bar .recbtn.ghost{display:none}
+}
+/* a phone on its side: every row counts. Smaller lanes, and the mix controls in two rows. */
+@media (min-width:640px) and (max-height:420px){
+  .stu{--ln:24px}
+  .stu[data-st="line"]{--ln:38px}
+  .stu[data-st="line"] .stu-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .stu-panel .tries .tp-label{display:none}
+  .stu.bed[data-st="mix"] .stu-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:6px 12px}
+  .stu.bed[data-st="mix"] .stu-panel .tries{grid-column:1;grid-row:1}
+  .stu.bed[data-st="mix"] .stu-panel .stu-ck{grid-column:2;grid-row:1;max-width:168px;font-size:13px;line-height:1.25}
+  .stu.bed[data-st="mix"] .stu-panel .vols{grid-column:1/-1;grid-row:2}
+  .stu[data-st="ready"] .stu-hint{font-size:12px;line-height:1.3}
+}
+/* propped up like a laptop. 328px is half of the Duo's 669 less half the gap, so the gap sits on the fold. */
+html.pillside .stu{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:328px auto auto minmax(0,1fr);grid-template-areas:"lyr lyr" "top top" "waves waves" "panel bar";row-gap:8px;column-gap:14px;--ln:34px;padding-top:0;padding-left:16px;padding-right:16px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+html.pillside .stu-lyr{background:none;border-radius:0}
+html.pillside .stu-lh{display:none}
+html.pillside .stu-sz{display:flex}
+html.pillside .stu-lt{font-size:34px;line-height:1.3;padding:20px 96px 34px 26px;font-family:var(--tp-display);font-weight:650}
+html.pillside .stu-top{min-height:44px;margin-top:6px}
+html.pillside .stu-waves{padding:8px 12px 4px}
+html.pillside .stu-lanes,html.pillside .stu-lbl{gap:4px}
+html.pillside .stu-panel{padding:8px 14px;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:6px 18px}
+html.pillside .stu-panel .tp-label{margin-bottom:2px}
+html.pillside .stu-2up{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 18px}
+html.pillside .stu-2up.one{grid-template-columns:minmax(0,1fr)}
+html.pillside .stu.bed[data-st="rec"] .stu-panel{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+html.pillside .stu[data-st="mix"].bed .stu-panel{grid-template-columns:minmax(0,1fr) auto}
+html.pillside .stu[data-st="mix"] .stu-panel .vols{grid-column:1/-1;grid-row:2}
+html.pillside .stu[data-st="mix"] .stu-panel .tries{grid-column:1;grid-row:1}
+html.pillside .stu[data-st="mix"] .stu-panel .stu-ck{grid-column:2;grid-row:1}
+html.pillside .stu-panel .tries .tp-label{display:none}
+html.pillside .stu[data-st="line"]{--ln:50px} /* taller lanes to drag in; the controls under them are one strip */
+html.pillside .stu[data-st="line"] .stu-panel{grid-template-columns:auto minmax(0,1fr)}
+html.pillside .stu[data-st="line"] .stu-4{grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr))}
+html.pillside .stu[data-st="line"] .stu-hint.two{display:none}
+html.pillside .stu[data-st="line"] .stu-hint{grid-column:2;grid-row:1}
+html.pillside .stu-now{flex-direction:row;align-items:center;gap:16px;text-align:left}
+html.pillside .stu-clock{align-items:flex-start}
+html.pillside .stu-clock .recclock{font-size:44px}
+html.pillside .stu-lv{align-items:stretch}
+html.pillside .stu-lv .recmeter{height:10px}
+html.pillside .stu-msg{flex-direction:row;gap:16px;min-height:0}
+html.pillside .stu-big{font-size:64px}
+html.pillside .stu-shift{font-size:22px;padding:0 6px 0 2px;text-align:left;white-space:nowrap;grid-row:1}
+html.pillside .stu-bar{min-height:0;grid-template-columns:auto auto auto;gap:14px}
+html.pillside .stu-bar .recbtn{width:88px;height:88px;border-width:5px}html.pillside .stu-bar .recbtn i{width:64px;height:64px}html.pillside .stu-bar .recbtn.on i{width:34px;height:34px;border-radius:8px}
+html.pillside .stu-bar .stu-side{min-height:56px;min-width:104px}
+html.pillside .stu-bar>span:not(.recbtn){width:104px}
+@media (prefers-reduced-motion: reduce){ .stu .recbtn.on i{animation:none} }
+
 </style>
 </head>
 <body class="tp-page">
@@ -1501,7 +1695,7 @@ window.SAFE = (function () {
 <script>
 /* Tally — core: helpers, state, sync, charts. No numbers live in this file; data stays in the browser (and your own Google Sheet if you connect one). */
 'use strict';
-var APP_VERSION = '2026.12.31.2';
+var APP_VERSION = '2027.01.01.1';
 var LS_STATE = 'tally.state.v1', LS_UI = 'tally.ui', LS_SYNC = 'tally.sync', LS_META = 'tally.meta', LS_MKT = 'tally.market';
 
 /* ---------- storage (safe) ---------- */
@@ -6570,9 +6764,9 @@ function songPage(s) {
   else if (!files.length && !up) h += '<div class="empty">No takes yet. Add a voice memo, a demo or a bounce. Files over 50 MB are turned into a high-quality MP3 first.</div>';
   if (up) h += '<div class="tp-row static"><span class="tp-tile">' + TP.svg('music') + '</span><span class="tp-t"><b>' + esc(up) + '</b><span id="sgupmsg">' + esc(SONGUPMSG[s.id] || 'Uploading…') + '</span></span></div>';
   h += files.map(function (f) {
-    var url = SONGBLOB[f.path], who = f.by === SH.cfg.me ? 'You' : shPerson(f.by).name;
-    return '<div class="take"><div class="flex" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><span class="tp-t"><b>' + esc(f.label || f.name) + '</b><span>' + esc(who) + ' · ' + esc(agoTxt(f.at)) + ' · ' + fileSize(f.size) + '</span></span><button class="ibtn" data-act="takeMenu" data-id="' + esc(f.id) + '" aria-label="Options for ' + esc(f.label || f.name) + '">' + TP.svg('more') + '</button></div>' +
-      (url ? '<audio controls playsinline preload="auto" data-path="' + esc(f.path) + '" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + '<div class="takeacts">' + (recOK() ? '<button class="tp-btn tp-ghost tp-sm overbtn" data-act="takeOver" data-id="' + esc(f.id) + '"><i class="recdot"></i>Sing over this</button>' : '') + (songAudioOK() ? '<button class="tp-btn tp-ghost tp-sm" data-act="takeTrim" data-id="' + esc(f.id) + '">Trim</button>' : '') + '<button class="tp-btn tp-ghost tp-sm' + (SHARE[f.id] ? ' on' : '') + '" data-act="takeShare" data-id="' + esc(f.id) + '">' + (SHARE[f.id] ? 'Send' : 'Share') + '</button></div></div>';
+    var url = SONGBLOB[f.path], who = f.by === SH.cfg.me ? 'You' : shPerson(f.by).name, bed = f.over ? (s.files || []).filter(function (x) { return x.id === f.over; })[0] : null;
+    return '<div class="take"><div class="flex" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><span class="tp-t"><b>' + esc(f.label || f.name) + '</b><span>' + esc(who) + ' · ' + esc(agoTxt(f.at)) + ' · ' + fileSize(f.size) + (bed ? ' · over ' + esc(bed.label || bed.name) : '') + '</span></span><button class="ibtn" data-act="takeMenu" data-id="' + esc(f.id) + '" aria-label="Options for ' + esc(f.label || f.name) + '">' + TP.svg('more') + '</button></div>' +
+      (url ? '<audio controls playsinline preload="auto" data-path="' + esc(f.path) + '" src="' + esc(url.u) + '" style="width:100%;margin-top:8px"></audio>' : '<button class="tp-btn tp-ghost tp-sm" data-act="takePlay" data-id="' + esc(f.id) + '" style="margin-top:8px">▶ Play</button>') + '<div class="takeacts">' + (recOK() ? '<button class="tp-btn tp-ghost tp-sm overbtn" data-act="takeOver" data-id="' + esc(f.id) + '"><i class="recdot"></i>Sing over this</button>' : '') + (bed && f.mix && f.mix.v && songAudioOK() && stuOK() ? '<button class="tp-btn tp-ghost tp-sm" data-act="takeRemix" data-id="' + esc(f.id) + '">Remix</button>' : '') + (songAudioOK() ? '<button class="tp-btn tp-ghost tp-sm" data-act="takeTrim" data-id="' + esc(f.id) + '">Trim</button>' : '') + '<button class="tp-btn tp-ghost tp-sm' + (SHARE[f.id] ? ' on' : '') + '" data-act="takeShare" data-id="' + esc(f.id) + '">' + (SHARE[f.id] ? 'Send' : 'Share') + '</button></div></div>';
   }).join('');
   h += '</div>';
   h += '<div class="tp-sect"><span>Lyrics</span><span class="sp"></span><span class="small muted" id="sg_lsaved">' + (s.lyricsBy ? 'Last edit: ' + esc(s.lyricsBy === SH.cfg.me ? 'you' : shPerson(s.lyricsBy).name) + ', ' + esc(agoTxt(s.lyricsAt)) : '') + '</span><button class="linkbtn" data-act="songLyrRead" style="margin-left:12px">Full screen</button></div><div class="glass pad"><textarea class="tp-input lyrics" id="sg_lyrics" rows="12" placeholder="Verse 1…" aria-label="Lyrics">' + esc(s.lyrics || '') + '</textarea></div>';
@@ -6644,15 +6838,19 @@ document.addEventListener('change', function (e) {
 });
 /* uploads files (picked or recorded) as takes on a song, one after another */
 function songUploadFiles(sid, fl, done) {
+  var bad = []; /* names of the files that didn't make it, for done() */
   (function next() {
-    var f = fl.shift(); if (!f) { delete SONGUP[sid]; render._keep = true; render(); if (done) done(); return; }
+    var f = fl.shift(); if (!f) { delete SONGUP[sid]; render._keep = true; render(); if (done) done(bad); return; }
     var ext = (String(f.name).split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5), type = /^audio\//.test(f.type) ? String(f.type).split(';')[0] : AUDIOTYPE[ext] || 'audio/mpeg', fid = 'f' + uid(), path = SH.cfg.sid + '/' + sid + '/' + fid + (ext ? '.' + ext : '');
-    SONGUP[sid] = f.name; render._keep = true; render();
+    var shown = f.rec && f.label ? f.label : f.name; /* a recording goes by the name you gave it, not its file name */
+    SONGUP[sid] = shown; render._keep = true; render();
     songStore('POST', 'object/songs/' + path, new Blob([f], { type: type }), type).then(function () {
-      var cur = songById(sid); if (!cur) return; cur.files = (cur.files || []).concat([{ id: fid, name: String(f.name).slice(0, 120), label: (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, '')).slice(0, 80), path: path, rec: f.rec ? 1 : undefined, secs: f.secs || undefined, over: f.over || undefined, size: f.size, type: type, at: new Date().toISOString(), by: SH.cfg.me }]); cur.by = SH.cfg.me; if (!f.quiet) songMark(cur, (f.over ? 'sang over a take: ' : f.rec ? 'recorded ' : 'added a take: ') + (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, '')).slice(0, 40)); shTouch('songs', cur); toast('Added ' + f.name + '.'); next();
-    }).catch(function (err) { toast('Couldn’t upload ' + f.name + ': ' + err.message); next(); });
+      var cur = songById(sid); if (!cur) { bad.push(f.name); toast('That song was deleted, so ' + shown + ' wasn’t added.'); next(); return; } cur.files = (cur.files || []).concat([{ id: fid, name: String(f.name).slice(0, 120), label: (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, '')).slice(0, 80), path: path, rec: f.rec ? 1 : undefined, secs: f.secs || undefined, over: f.over || undefined, mix: f.mix || undefined, size: f.size, type: type, at: new Date().toISOString(), by: SH.cfg.me }]); cur.by = SH.cfg.me; if (!f.quiet) songMark(cur, (f.over ? 'sang over a take: ' : f.rec ? 'recorded ' : 'added a take: ') + (f.label || String(f.name).replace(/\.[a-z0-9]+$/i, '')).slice(0, 40)); shTouch('songs', cur); toast('Added ' + shown + '.'); next();
+    }).catch(function (err) { bad.push(f.name); toast('Couldn’t upload ' + shown + ': ' + err.message); next(); });
   })();
 }
+/* a take's file, and the voice kept with a mix for remixing */
+function takePaths(f) { return f.mix && f.mix.v && f.mix.v.path ? [f.path, f.mix.v.path] : [f.path]; }
 function takeById(id) { var s = songById(SONG); return s ? (s.files || []).filter(function (f) { return f.id === id; })[0] : null; }
 function takeLink(f) { var c = SONGURL[f.path]; if (c && c.t > Date.now()) return Promise.resolve(c.u); return songStore('POST', 'object/sign/songs/' + f.path, { expiresIn: 3600 }).then(function (j) { var u = CLOUD.url + '/storage/v1' + (j.signedURL || j.signedUrl); SONGURL[f.path] = { u: u, t: Date.now() + 3300000 }; return u; }); }
 ACT.takePlay = function (d, el) {
@@ -6664,8 +6862,8 @@ ACT.takePlay = function (d, el) {
 ACT.takeMenu = function (d) { var f = takeById(d.id); if (!f) return; sheet(sxHead(f.label || f.name) + '<p class="small muted" style="margin-top:0">' + esc(f.name) + ' · ' + fileSize(f.size) + '</p>' + textField('tk_label', 'Name', f.label || '', 'e.g. Chorus idea, demo 2') + '<div class="acts" style="flex-wrap:wrap"><button class="tp-btn tp-ghost" data-act="takeDel" data-id="' + esc(f.id) + '" data-label="Delete this take">Delete</button><button class="tp-btn tp-ghost" data-act="takeGet" data-id="' + esc(f.id) + '">Download</button>' + (songAudioOK() ? '<button class="tp-btn tp-ghost" data-act="takeSides" data-id="' + esc(f.id) + '">Sound in one ear? Fix it</button>' : '') + '<button class="tp-btn" data-act="takeSave" data-id="' + esc(f.id) + '">Save</button></div>'); };
 ACT.takeSave = function (d) { var s = songById(SONG), f = takeById(d.id); if (!s || !f) return; var nl = val('tk_label').trim().slice(0, 80) || f.name; if (nl !== f.label) { f.label = nl; songMark(s, 'renamed a take to ' + nl); } shTouch('songs', s); closeSheet(); render._keep = true; render(); };
 ACT.takeGet = function (d) { var f = takeById(d.id); if (!f) return; takeLink(f).then(function (u) { var a = document.createElement('a'); a.href = u + '&download=' + encodeURIComponent(f.name); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }).catch(function (e) { toast(e.message); }); };
-ACT.takeDel = function (d, el) { armDelete(el, function () { var s = songById(SONG), f = takeById(d.id); if (!s || !f) return; songStore('DELETE', 'object/songs/' + f.path).catch(function () {}).then(function () { s.files = (s.files || []).filter(function (x) { return x.id !== f.id; }); songMark(s, 'removed a take'); shTouch('songs', s); closeSheet(); render._keep = true; render(); toast('Deleted.'); }); }); };
-ACT.songDel = function (d, el) { armDelete(el, function () { var s = songById(SONG); if (!s) return; var paths = (s.files || []).map(function (f) { return f.path; }); (paths.length ? songStore('DELETE', 'object/songs', { prefixes: paths }).catch(function () {}) : Promise.resolve()).then(function () { s.del = true; s.files = []; shTouch('songs', s); SONG = null; render(); toast('Song deleted.'); }); }); };
+ACT.takeDel = function (d, el) { armDelete(el, function () { var s = songById(SONG), f = takeById(d.id); if (!s || !f) return; songStore('DELETE', 'object/songs', { prefixes: takePaths(f) }).catch(function () {}).then(function () { s.files = (s.files || []).filter(function (x) { return x.id !== f.id; }); songMark(s, 'removed a take'); shTouch('songs', s); closeSheet(); render._keep = true; render(); toast('Deleted.'); }); }); };
+ACT.songDel = function (d, el) { armDelete(el, function () { var s = songById(SONG); if (!s) return; var paths = [].concat.apply([], (s.files || []).map(takePaths)); (paths.length ? songStore('DELETE', 'object/songs', { prefixes: paths }).catch(function () {}) : Promise.resolve()).then(function () { s.del = true; s.files = []; shTouch('songs', s); SONG = null; render(); toast('Song deleted.'); }); }); };
 /* the music note tab in Together */
 var _together22 = PAGES.together;
 PAGES.together = function () {
@@ -6737,76 +6935,13 @@ render = function () {
   return r;
 };
 
-/* ---------- record a take straight into a song ----------
+/* ---------- recording: what the studio (further down) needs from the browser ----------
    Uses the phone's microphone through the browser (MediaRecorder). On iPhone it records AAC (.m4a);
    on Chrome it records Opus (.webm). Keep the app open while recording: iPhone stops web apps in the background. */
-var REC = null;
 function recOK() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); }
 function recType() { var c = ['audio/mp4', 'audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']; for (var i = 0; i < c.length; i++) { try { if (MediaRecorder.isTypeSupported(c[i])) return c[i]; } catch (e) {} } return ''; }
-function recClock(ms) { var s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-var REC_MAX = 30 * 60000;
-ACT.recOpen = function () {
-  var s = songById(SONG); if (!s) return;
-  if (!recOK()) { toast('This browser can’t record. Record in Voice Memos and use + Add audio.'); return; }
-  REC = { sid: s.id, state: 'idle' };
-  sheet(sxHead('Record a take') + '<p class="small muted" style="margin-top:0">For ' + esc(s.title || 'this song') + '. Keep Tally open while you record; locking the phone or switching apps stops it.</p><div id="recbox"></div>');
-  recPaint();
-};
-function recPaint() {
-  var box = document.getElementById('recbox'); if (!box || !REC) return; var st = REC.state, h = '';
-  if (st === 'idle') h = '<div class="recbig"><button class="recbtn" data-act="recStart" aria-label="Start recording"><i></i></button><div class="small muted">Tap to start</div></div>';
-  else if (st === 'asking') h = '<div class="recbig"><div class="small muted">Allow the microphone when your phone asks.</div></div>';
-  else if (st === 'rec') h = '<div class="recbig"><div class="recclock" id="recclock">' + recClock(Date.now() - REC.t0) + '</div><div class="recmeter"><i id="reclevel"></i></div><button class="recbtn on" data-act="recStop" aria-label="Stop recording"><i></i></button><div class="small muted">Recording · tap to stop</div></div>';
-  else if (st === 'done') h = '<audio controls playsinline src="' + REC.url + '" style="width:100%;margin:6px 0 12px"></audio>' + textField('rec_name', 'Name', REC.name, 'e.g. Chorus idea') + '<p class="small muted">' + recClock(REC.ms) + ' · ' + fileSize(REC.blob.size) + '</p><div class="acts"><button class="tp-btn tp-ghost" data-act="recAgain">Record again</button><button class="tp-btn" data-act="recSave">Save to song</button></div>';
-  else if (st === 'saving') h = '<div class="recbig"><div class="small muted">Saving…</div></div>';
-  box.innerHTML = h;
-}
 function micOpen() { MICON = 1; audioMode('play-and-record'); return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).catch(function (e) { micDone(); throw e; }); }
 function micDone() { if (!MICON) return; MICON = 0; audioMode('playback'); }
-function recRelease() { micDone();
-  if (!REC) return; try { clearInterval(REC.tick); } catch (e) {} try { REC.stream && REC.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} try { REC.ctx && REC.ctx.close(); } catch (e) {} try { REC.lock && REC.lock.release(); } catch (e) {}
-  REC.stream = REC.ctx = REC.lock = null;
-}
-ACT.recStart = function () {
-  if (!REC) return; REC.state = 'asking'; recPaint();
-  micOpen().then(function (stream) {
-    if (!REC) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-    var type = recType(), mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 128000 } : undefined); } catch (e) { mr = new MediaRecorder(stream); }
-    REC.stream = stream; REC.mr = mr; REC.chunks = []; REC.type = (mr.mimeType || type || 'audio/mp4').split(';')[0];
-    var mine = REC; mr.ondataavailable = function (ev) { if (ev.data && ev.data.size && mine.chunks) mine.chunks.push(ev.data); };
-    mr.onstop = function () {
-      if (!REC || REC !== mine || REC.cancel) return; REC.ms = Date.now() - REC.t0; REC.blob = new Blob(REC.chunks, { type: REC.type }); recRelease();
-      if (!REC.blob.size) { REC.state = 'idle'; recPaint(); toast('Nothing was recorded. Try again.'); return; }
-      REC.url = URL.createObjectURL(REC.blob); REC.fix = recSides(REC); var d = new Date(); REC.name = 'Idea ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); REC.state = 'done'; recPaint();
-    };
-    mr.start(1000); REC.t0 = Date.now(); REC.state = 'rec'; recPaint();
-    try { var C = window.AudioContext || window.webkitAudioContext, ctx = new C(), an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an); REC.ctx = ctx; REC.an = an; REC.buf = new Uint8Array(an.fftSize); } catch (e) {}
-    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (REC) REC.lock = l; }).catch(function () {}); } catch (e) {}
-    REC.tick = setInterval(function () {
-      if (!REC || REC.state !== 'rec') return; var el = Date.now() - REC.t0, c = document.getElementById('recclock'); if (c) c.textContent = recClock(el);
-      if (REC.an) { REC.an.getByteTimeDomainData(REC.buf); var pk = 0; for (var i = 0; i < REC.buf.length; i++) pk = Math.max(pk, Math.abs(REC.buf[i] - 128)); var lv = document.getElementById('reclevel'); if (lv) lv.style.width = Math.min(100, pk / 128 * 140).toFixed(0) + '%'; }
-      if (el >= REC_MAX) { ACT.recStop(); toast('Stopped at 30 minutes.'); }
-    }, 100);
-  }).catch(function (e) {
-    if (!REC) return; REC.state = 'idle'; recPaint();
-    toast(/denied|NotAllowed|Permission/i.test(String(e && (e.name + e.message))) ? 'Tally needs the microphone. Allow it in Settings, Safari, Microphone, then try again.' : 'Couldn’t start recording: ' + (e && e.message || e));
-  });
-};
-ACT.recStop = function () { if (!REC || !REC.mr || REC.state !== 'rec') return; REC.state = 'saving'; recPaint(); try { REC.mr.stop(); } catch (e) {} };
-ACT.recAgain = function () { if (REC && REC.url) URL.revokeObjectURL(REC.url); REC = { sid: REC.sid, state: 'idle' }; ACT.recStart(); };
-ACT.recSave = function () {
-  if (!REC || !REC.blob) return;
-  if (REC.fix && !REC.fixed) { var r0 = REC, nm = val('rec_name'); r0.state = 'saving'; recPaint(); r0.fix.then(function () { if (REC !== r0) return; r0.fixed = true; r0.state = 'done'; recPaint(); var el = document.getElementById('rec_name'); if (el) el.value = nm; ACT.recSave(); }); return; }
-  var name = val('rec_name').trim() || REC.name, ext = /mpeg|mp3/.test(REC.type) ? 'mp3' : /mp4|m4a|aac/.test(REC.type) ? 'm4a' : /webm/.test(REC.type) ? 'webm' : /ogg/.test(REC.type) ? 'ogg' : 'm4a';
-  if (REC.blob.size > 52428800) { toast('That recording is over 50 MB. Record it in shorter parts.'); return; }
-  var f = new File([REC.blob], name.replace(/[^\w ,.-]+/g, '').slice(0, 60) + '.' + ext, { type: REC.type }); f.label = name.slice(0, 80); f.rec = true; f.secs = Math.round(REC.ms / 1000);
-  var sid = REC.sid, url = REC.url; REC.state = 'saving'; recPaint();
-  songUploadFiles(sid, [f], function () { URL.revokeObjectURL(url); REC = null; closeSheet(); });
-};
-var _close25 = closeSheet;
-closeSheet = function () { if (REC && document.getElementById('recbox')) { if (REC.state === 'saving' && REC.blob) return; REC.cancel = true; try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) {} recRelease(); if (REC.url) URL.revokeObjectURL(REC.url); REC = null; } return _close25.apply(this, arguments); };
-/* a stray tap outside the recorder doesn't throw a recording away; the X still does */
-document.addEventListener('click', function (e) { if (e.target && e.target.id === 'sheet' && REC && document.getElementById('recbox') && (REC.state === 'rec' || REC.state === 'done' || REC.state === 'saving')) { e.stopPropagation(); toast(REC.state === 'rec' ? 'Still recording. Tap stop first.' : 'Save it to the song, or tap X to throw it away.'); } }, true);
 
 /* ---------- Tally AI can change almost anything, with a tap to confirm ----------
    Three action types cover most of the app: "edit" (change fields on one thing), "remove" (delete one thing),
@@ -6908,100 +7043,514 @@ function aiAddPlan(a) {
 }
 function aiAny(a) { return a.type === 'edit' || a.type === 'remove' ? aiPlan(a) : aiAddPlan(a); }
 
-/* ---------- sing over a take: the track plays in your headphones while you record, then both are mixed into a new take ----------
-   The mix is made on the phone (Web Audio), saved as an MP3 (lamejs, vendor/lamejs) and uploaded like any take.
-   Phones add a delay between playing and recording, so the voice is lined up by an estimate plus a "line up" slider
-   that's remembered on this phone. */
-var OVR = null;
-function ovrNudge(v) { try { if (v == null) return +localStorage.getItem('tally.ovrNudge') || 0; localStorage.setItem('tally.ovrNudge', String(v)); } catch (e) { return 0; } }
-function ovrTime(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+/* ---------- the studio: record a take, sing over one, or remix one, on the whole screen ----------
+   One screen for all three. The track's waveform sits on top with your voice under it, the song's lyrics beside
+   them, a count-in, and every try is kept until you leave. The mix is made on the phone (Web Audio), saved as an
+   MP3 (lamejs, vendor/lamejs) and uploaded like any take. A saved mix also keeps your voice as its own file
+   (f.mix.v, not listed as a take), so Remix can change the balance or the line-up later.
+   Timing: phones add a delay between playing and recording. Each try remembers how far into its recording the
+   track's first moment is (lead, an estimate). "Line up" adds a shift in ms on top: plus moves the voice later,
+   minus earlier. The shift is remembered on this phone, because it depends on the headphones.
+   A try is unpacked into memory to draw and play it (about 23 MB a minute). A plain take over 10 minutes, or one the
+   phone can't unpack, is never thrown away: it stays as recorded, plays in a plain player, and saves as it is. */
+var STU = null, STU_Z = 4, STU_MAX = 30 * 60, STU_BIG = 10 * 60;
 var LAME = null;
 function lameLoad() { if (window.lamejs && window.lamejs.Mp3Encoder) return Promise.resolve(window.lamejs); if (LAME) return LAME; LAME = new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = 'vendor/lamejs/lame.min.js'; sc.onload = function () { window.lamejs && window.lamejs.Mp3Encoder ? res(window.lamejs) : rej(new Error('MP3 encoder didn’t load')); }; sc.onerror = function () { LAME = null; rej(new Error('MP3 encoder didn’t load')); }; document.head.appendChild(sc); }); return LAME; }
+function stuOK() { return !!((window.AudioContext || window.webkitAudioContext) && window.OfflineAudioContext); }
+function stuLS(k, v) { try { if (v === undefined) return localStorage.getItem('tally.stu.' + k); localStorage.setItem('tally.stu.' + k, String(v)); } catch (e) {} return null; }
+function stuNum(k, def, lo, hi) { var v = stuLS(k); v = v == null || v === '' || isNaN(+v) ? def : +v; return Math.max(lo, Math.min(hi, v)); }
+/* the shift remembered on this phone. The old slider's labels were backwards: what it stored as "later" moved the
+   voice earlier. A number saved by it is carried over with its sign flipped, so the sound stays as it was set. */
+function stuShift0() { var s = stuLS('shift'); if (s != null && s !== '' && !isNaN(+s)) return +s; var old = 0; try { old = +localStorage.getItem('tally.ovrNudge') || 0; } catch (e) {} return old ? -old : 0; }
+function stuTime(s, tenths) { s = Math.max(0, s || 0); var m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + (tenths ? r.toFixed(1) : Math.floor(r)); }
+function stuLap() { return document.documentElement.classList.contains('pillside'); }
+function stuShiftTxt(n) { return n === 0 ? 'As recorded' : Math.abs(n) + ' ms ' + (n < 0 ? 'earlier' : 'later'); }
+
+ACT.recOpen = function () {
+  var s = songById(SONG); if (!s) return;
+  if (!recOK() || !(window.AudioContext || window.webkitAudioContext)) { toast('This browser can’t record. Record in Voice Memos and use + Add audio.'); return; }
+  stuOpen(s, null, null);
+};
 ACT.takeOver = function (d) {
-  var s = songById(SONG), f = takeById(d.id), C = window.AudioContext || window.webkitAudioContext; if (!s || !f) return;
-  if (!recOK() || !C || !window.OfflineAudioContext) { toast('This browser can’t record over a take.'); return; }
-  closeSheet(); OVR = { sid: s.id, f: f, state: 'loading', ctx: new C(), gT: 0.85, gV: 1, nudge: ovrNudge() };
-  sheet(sxHead('Sing over this') + '<p class="small muted" style="margin-top:0">Over <b>' + esc(f.label || f.name) + '</b>. Wear headphones so the track isn’t recorded twice. Wired ones line up best; AirPods work with a little delay you can fix after.</p><div id="ovrbox"></div>');
-  ovrPaint();
-  takeLink(f).then(function (u) { return fetch(u); }).then(function (r) { if (!r.ok) throw new Error('Couldn’t load the take (' + r.status + ')'); return r.arrayBuffer(); })
-    .then(function (ab) { return new Promise(function (res, rej) { OVR.ctx.decodeAudioData(ab, res, rej); }); })
-    .then(function (buf) { if (!OVR) return; OVR.bed = buf; OVR.state = 'ready'; ovrPaint(); })
-    .catch(function (e) { if (!OVR) return; OVR.state = 'err'; OVR.err = (e && e.message) || 'This file type can’t be played here'; ovrPaint(); });
+  var s = songById(SONG), f = takeById(d.id); if (!s || !f) return;
+  if (!recOK() || !stuOK()) { toast('This browser can’t record over a take.'); return; }
+  closeSheet(); stuOpen(s, f, null);
 };
-function ovrPaint() {
-  var box = document.getElementById('ovrbox'); if (!box || !OVR) return; var o = OVR, h = '';
-  if (o.state === 'loading') h = '<div class="recbig"><div class="small muted">Loading the track…</div></div>';
-  else if (o.state === 'err') h = '<div class="tp-err">' + esc(o.err) + '</div>';
-  else if (o.state === 'ready' || o.state === 'asking') h = '<div class="recbig"><button class="recbtn" data-act="ovrStart" aria-label="Start: the track plays and you record"><i></i></button><div class="small muted">' + (o.state === 'asking' ? 'Allow the microphone when your phone asks.' : 'Tap to start. The track (' + ovrTime(o.bed.duration) + ') plays and you sing.') + '</div></div>';
-  else if (o.state === 'rec') h = '<div class="recbig"><div class="recclock" id="ovrclock">0:00</div><div class="small muted">of ' + ovrTime(o.bed.duration) + '</div><div class="recmeter"><i id="ovrlevel"></i></div><button class="recbtn on" data-act="ovrStop" aria-label="Stop"><i></i></button><div class="small muted">Recording · stops when the track ends</div></div>';
-  else if (o.state === 'prep') h = '<div class="recbig"><div class="small muted">Getting your take ready…</div></div>';
-  else if (o.state === 'done') h = '<div class="flex" style="justify-content:center;margin:4px 0 10px"><button class="tp-btn tp-sm" data-act="ovrPlay">' + (o.play ? '■ Stop' : '▶ Play the mix') + '</button></div>' +
-    '<label class="tp-label" for="ovr_t">Track volume</label><input type="range" id="ovr_t" min="0" max="150" value="' + Math.round(o.gT * 100) + '" class="ovrr">' +
-    '<label class="tp-label" for="ovr_v">Voice volume</label><input type="range" id="ovr_v" min="0" max="200" value="' + Math.round(o.gV * 100) + '" class="ovrr">' +
-    '<label class="tp-label" for="ovr_n">Line up: voice <span id="ovr_nv">' + ovrNudgeTxt(o.nudge) + '</span></label><input type="range" id="ovr_n" min="-300" max="300" step="5" value="' + o.nudge + '" class="ovrr"><p class="small muted" style="margin:2px 0 8px">If your voice sounds late against the track, slide left. Tally remembers this for next time.</p>' +
-    textField('ovr_name', 'Name', o.name, 'e.g. Melody idea 2') + '<label class="tp-opt"><input type="checkbox" id="ovr_solo"' + (o.solo ? ' checked' : '') + '><span><b>Also save my voice by itself</b><span>As a separate take, without the track.</span></span></label>' +
-    '<div class="acts"><button class="tp-btn tp-ghost" data-act="ovrAgain">Record again</button><button class="tp-btn" data-act="ovrSave">Save to song</button></div>';
-  else if (o.state === 'saving') h = '<div class="recbig"><div class="small muted" id="ovrmsg">' + esc(o.msg || 'Mixing…') + '</div><div class="recmeter"><i id="ovrprog" style="width:' + (o.pct || 0) + '%"></i></div></div>';
-  box.innerHTML = h;
+ACT.takeRemix = function (d) {
+  var s = songById(SONG), f = takeById(d.id), bed = f && f.over ? takeById(f.over) : null; if (!s || !f) return;
+  if (!f.mix || !f.mix.v || !bed) { toast('The track this was sung over is gone, so it can’t be remixed.'); return; }
+  if (!stuOK()) { toast('This browser can’t remix a take.'); return; }
+  closeSheet(); stuOpen(s, bed, f);
+};
+
+function stuOpen(s, f, of) {
+  if (STU) stuClose();
+  try { songLyricsSave(); } catch (e) {}
+  var C = window.AudioContext || window.webkitAudioContext, ta = document.getElementById('sg_lyrics'), mx = (of && of.mix) || null;
+  var o = STU = { sid: s.id, title: s.title || 'Untitled', f: f || null, of: of || null, ctx: new C(), st: f ? 'loading' : 'ready', tries: [], pick: -1, voice: null, bed: null, bedPk: null,
+    ear: stuNum('ear', 85, 0, 150) / 100, gT: mx && mx.gT >= 0 ? Math.min(1.5, +mx.gT) : 0.85, gV: mx && mx.gV >= 0 ? Math.min(2, +mx.gV) : 1, shift: stuShift0(),
+    count: stuNum(f ? 'count' : 'count0', f ? 3 : 0, 0, 3) ? 3 : 0, pos: 0, saved: 0, name: '', solo: false, line: false, z0: 0, zn: [1, 1], lyOff: 0, lyHand: 0, busy: false };
+  try { o.earG = o.ctx.createGain(); o.earG.gain.value = o.ear; o.earG.connect(o.ctx.destination); } catch (e) {}
+  var txt = ta ? ta.value : s.lyrics || '', el = o.el = document.createElement('div');
+  el.className = 'stu' + (f ? ' bed' : '') + (txt.trim() ? '' : ' nolyr'); el.id = 'studio'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', of ? 'Remix a take' : f ? 'Sing over a take' : 'Record a take');
+  el.innerHTML = '<div class="stu-top"><button class="ibtn" data-x="close" aria-label="Close">' + TP.svg('close', 2.2) + '</button><div class="stu-ttl" id="stu_ttl"></div>' +
+    '<div class="stu-sz"><button class="ibtn" data-x="dn" aria-label="Smaller lyrics">A−</button><button class="ibtn" data-x="up" aria-label="Bigger lyrics">A+</button></div>' +
+    '<button class="tp-btn tp-ghost tp-sm stu-lbtn" data-x="line" id="stu_line" hidden>Line up</button></div>' +
+    '<div class="stu-waves" id="stu_waves"><div class="stu-wv"><div class="stu-lbl" aria-hidden="true">' + (f ? '<span>Track</span>' : '') + '<span class="v">Voice</span></div><div class="stu-lanes" id="stu_lanes">' + (f ? '<div class="stu-lane"><canvas id="stu_ct" aria-hidden="true"></canvas></div>' : '') + '<div class="stu-lane v"><canvas id="stu_cv" aria-hidden="true"></canvas><em id="stu_vmsg"></em></div><i class="stu-head" id="stu_head"></i></div></div>' +
+    '<div class="stu-ruler" id="stu_ruler" aria-hidden="true"><span></span><span></span><span></span></div></div>' +
+    '<div class="stu-lyr"><div class="stu-lh"><b>Lyrics</b><span class="sp"></span><button class="ibtn" data-x="dn" aria-label="Smaller lyrics">A−</button><button class="ibtn" data-x="up" aria-label="Bigger lyrics">A+</button></div>' +
+    '<div class="stu-lt" id="stu_lt" tabindex="0">' + (txt.trim() ? esc(txt.replace(/\s+$/, '')) : '<span class="muted">No lyrics yet. Write them on the song’s page and they show here while you sing.</span>') + '</div></div>' +
+    '<div class="stu-panel" id="stu_panel"></div><div class="stu-bar" id="stu_bar"></div>';
+  document.body.appendChild(el); holdPage(true);
+  o.lt = el.querySelector('#stu_lt'); o.lanes = el.querySelector('#stu_lanes');
+  el.addEventListener('click', stuClick); el.addEventListener('input', stuInput);
+  el.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target && e.target.id === 'stu_name') e.target.blur(); });
+  /* iPhone can leave the screen pushed up after the keyboard closes; the page behind is pinned, so the top is always right */
+  el.addEventListener('focusout', function (e) { if (e.target && e.target.id === 'stu_name') setTimeout(function () { if (STU === o) { try { window.scrollTo(0, 0); } catch (x) {} } }, 150); });
+  ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(function (n) { o.lanes.addEventListener(n, stuPtr); });
+  var hand = function (e) { o.lyHand = e.type === 'touchstart' ? Infinity : Date.now() + 1500; };
+  ['touchstart', 'touchend', 'touchcancel', 'wheel'].forEach(function (n) { o.lt.addEventListener(n, hand, { passive: true }); });
+  o.onKey = function (e) { if (e.key === 'Escape' && !document.getElementById('sheet')) stuAskClose(); };
+  o.onSize = function () { clearTimeout(o.szT); o.szT = setTimeout(function () { if (STU === o) { stuLyrSize(); stuDraw(); } }, 120); };
+  o.onHide = function () {
+    if (STU !== o) return;
+    if (document.visibilityState !== 'hidden') { stuWake(o); return; }
+    if (o.st === 'rec') { o.bg = true; stuStop(); } else if (o.st === 'count' || o.st === 'ask') stuCancel(); else stuStopPlay();
+  };
+  document.addEventListener('keydown', o.onKey); addEventListener('resize', o.onSize); document.addEventListener('visibilitychange', o.onHide);
+  stuWake(o); stuLyrSize(); stuPaint(); try { el.querySelector('[data-x=close]').focus({ preventScroll: true }); } catch (e) {}
+  if (!f) return;
+  var prog = function (p) { var m = document.getElementById('stu_load'), b = document.getElementById('stu_prog'); if (m) m.textContent = 'Loading the track… ' + p + '%'; if (b) b.style.width = p + '%'; };
+  var dec = function (ab) { return new Promise(function (res, rej) { o.ctx.decodeAudioData(ab, res, function () { rej(new Error('This file type can’t be played here.')); }); }); };
+  var jobs = [takeBlob(f, prog).then(function (b) { return b.arrayBuffer(); }).then(dec)];
+  if (of) jobs.push(takeBlob({ path: mx.v.path, size: mx.v.size, type: mx.v.type }));
+  Promise.all(jobs).then(function (r) {
+    if (STU !== o) return; o.bed = r[0]; o.bedPk = stuPeaks(r[0], 800);
+    if (!of) { o.st = 'ready'; stuPaint(); return; }
+    o.tries.push({ blob: r[1], type: stuType(mx.v.type || r[1].type), lead: +mx.lead || 0, shift: Math.round(+mx.shift || 0), secs: 0, pk: null, saved: true });
+    o.name = (String(of.label || of.name || 'Mix').replace(/ \(remix(?: \d+)?\)$/, '') + ' (remix)').slice(0, 80); o.st = 'prep'; stuPaint(); stuPick(0);
+  }).catch(function (e) { if (STU !== o) return; o.st = 'err'; o.err = (e && e.message) || 'This file type can’t be played here.'; stuPaint(); });
 }
-function ovrNudgeTxt(n) { return n === 0 ? 'as recorded' : Math.abs(n) + ' ms ' + (n < 0 ? 'earlier' : 'later'); }
-function ovrRelease(all) { var o = OVR; if (!o) return; micDone(); try { clearInterval(o.tick); } catch (e) {} try { o.src && o.src.stop(); } catch (e) {} try { o.stream && o.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} o.stream = null; try { if (o.lock) o.lock.release(); } catch (e) {} ovrStopPlay(); if (all) { try { o.ctx.close(); } catch (e) {} } }
-ACT.ovrStart = function () {
-  var o = OVR; if (!o || !o.bed) return; o.state = 'asking'; ovrPaint(); try { o.ctx.resume(); } catch (e) {}
+function stuWake(o) { try { if (navigator.wakeLock && !(o.lock && !o.lock.released)) navigator.wakeLock.request('screen').then(function (l) { if (STU === o) o.lock = l; else l.release(); }).catch(function () {}); } catch (e) {} }
+function stuLyrSize(set) {
+  var o = STU; if (!o) return; var lap = stuLap(), k = lap ? 'lyrL' : 'lyr';
+  if (set != null) stuLS(k, Math.max(14, Math.min(64, stuNum(k, lap ? 34 : 22, 14, 64) + set)));
+  o.lt.style.fontSize = stuNum(k, lap ? 34 : 22, 14, 64) + 'px';
+}
+
+/* ---- what's on screen ---- */
+function stuPaint() {
+  var o = STU; if (!o) return; var el = o.el, mixing = o.st === 'mix', t = o.tries[o.pick];
+  el.setAttribute('data-st', mixing && o.line ? 'line' : o.st);
+  var key = mixing ? 'name' : 'title', ttl = document.getElementById('stu_ttl');
+  if (o.ttlKey !== key) {
+    o.ttlKey = key;
+    ttl.innerHTML = mixing ? '<input class="tp-input" id="stu_name" value="' + esc(o.name) + '" aria-label="Name of this take" placeholder="Name this take" maxlength="80" autocomplete="off" autocapitalize="sentences" enterkeyhint="done">'
+      : '<b>' + esc(o.title) + '</b><span>' + esc(o.of ? 'Remixing ' + (o.of.label || o.of.name) : o.f ? 'Singing over ' + (o.f.label || o.f.name) : 'New take') + '</span>';
+  }
+  var lb = document.getElementById('stu_line'); lb.hidden = !(mixing && o.f && o.voice); lb.textContent = o.line ? 'Done' : 'Line up'; lb.setAttribute('aria-pressed', o.line ? 'true' : 'false');
+  document.getElementById('stu_panel').innerHTML = stuPanel();
+  // the chips scroll sideways when there are more than fit: keep the chosen one on screen
+  var on = o.el.querySelector('.stu-tries .chip.on'); if (on) { var tr = on.parentNode, ra = on.getBoundingClientRect(), rb = tr.getBoundingClientRect(); if (ra.right > rb.right) tr.scrollLeft += ra.right - rb.right + 8; else if (ra.left < rb.left) tr.scrollLeft -= rb.left - ra.left + 8; }
+  var vm = document.getElementById('stu_vmsg'); vm.textContent = o.st === 'ready' || o.st === 'ask' || o.st === 'count' ? (o.tries.length ? '' : 'Your voice draws here as you sing') : mixing && t && t.raw ? (o.f || !(t.live && t.live.length) ? 'No picture for this one' : '') : mixing && !o.voice ? 'Getting ' + (t && t.saved ? 'the saved voice' : 'try ' + (o.pick + 1)) + ' ready…' : '';
+  stuBarPaint(); stuDraw();
+}
+function stuEars(o) { return '<div class="stu-f"><label class="tp-label" for="stu_ear">Track in your ears</label><input type="range" id="stu_ear" class="ovrr" min="0" max="150" value="' + Math.round(o.ear * 100) + '"></div>'; }
+function stuPanel() {
+  var o = STU, st = o.st, bed = !!o.f, t = o.tries[o.pick];
+  if (st === 'loading') return '<div class="stu-msg"><div class="small muted" id="stu_load">Loading the track…</div><div class="recmeter"><i id="stu_prog"></i></div></div>';
+  if (st === 'err') return '<div class="stu-msg"><div class="tp-err">' + esc(o.err) + '</div></div>';
+  if (st === 'ask') return '<div class="stu-msg"><div class="small muted">Allow the microphone when your phone asks.</div></div>';
+  if (st === 'prep') return '<div class="stu-msg"><div class="small muted">Getting your take ready…</div></div>';
+  if (st === 'saving') return '<div class="stu-msg"><div class="small muted" id="stu_msg">' + esc(o.msg || 'Saving…') + '</div><div class="recmeter"><i id="stu_prog" style="width:' + (o.pct || 0) + '%"></i></div></div>';
+  if (st === 'count') return '<div class="stu-msg"><div class="stu-big" id="stu_n" aria-live="assertive">' + o.count + '</div><div class="small muted">Get ready</div></div>';
+  if (st === 'rec') return '<div class="stu-now"><div class="stu-clock"><b class="recclock" id="stu_clock">0:00</b>' + (bed ? '<span class="small muted">of ' + stuTime(o.bed.duration) + '</span>' : '') + '</div>' +
+    '<div class="stu-lv"><div class="recmeter"><i id="stu_lv"></i></div><span class="small" id="stu_lvt" aria-live="polite">Listening…</span></div></div>' + (bed ? stuEars(o) : '');
+  if (st === 'ready') return '<div class="stu-2up setup' + (bed ? '' : ' one') + '"><div class="stu-f"><span class="tp-label" id="stu_cl">Count me in</span><div class="seg" role="group" aria-labelledby="stu_cl">' +
+      [[0, 'Off'], [3, '3, 2, 1']].map(function (c) { return '<button type="button" data-x="count" data-v="' + c[0] + '" class="' + (o.count === c[0] ? 'on' : '') + '" aria-pressed="' + (o.count === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div></div>' +
+    (bed ? stuEars(o) : '') + '</div><p class="small muted stu-hint">' + (bed ? 'Wear headphones, so the track isn’t recorded twice. Wired ones line up best.' : 'Keep Tally open while you record. Locking the phone or switching apps stops it.') + '</p>';
+  /* mix */
+  if (o.line) return '<p class="small stu-hint">Drag your voice left or right until it sits under the track. The part on screen plays in a loop.</p>' +
+    '<div class="stu-shift" id="stu_sh" aria-live="polite">' + stuShiftTxt(stuShiftOf(o, t)) + '</div>' +
+    '<div class="stu-4"><button class="tp-btn tp-ghost tp-sm" data-x="sh" data-v="-10">10 ms earlier</button><button class="tp-btn tp-ghost tp-sm" data-x="sh" data-v="10">10 ms later</button>' +
+    '<button class="tp-btn tp-ghost tp-sm" data-x="zw" data-v="-1">Earlier part</button><button class="tp-btn tp-ghost tp-sm" data-x="zw" data-v="1">Later part</button></div>' +
+    '<p class="small muted stu-hint two">' + (t && t.saved ? 'This changes this take only.' : 'Tally remembers this on this phone for next time.') + '</p>';
+  var h = '<div class="stu-f tries"><span class="tp-label" id="stu_tl">' + (o.tries.length > 1 ? 'Tries. Tap one to hear it' : 'Your try') + '</span><div class="stu-tries" role="group" aria-labelledby="stu_tl">' + o.tries.map(function (x, i) {
+    return '<button class="chip' + (i === o.pick ? ' on' : '') + '" data-x="try" data-i="' + i + '" aria-pressed="' + (i === o.pick) + '">' + (x.saved ? 'Saved voice' : 'Try ' + (i + 1 - (o.of ? 1 : 0))) + (x.secs ? ' · ' + stuTime(x.secs) : '') + (x.kept ? ' · saved' : '') + '</button>'; }).join('') + '</div></div>';
+  if (t && t.raw) return h + (t.url ? '<audio class="stu-au" controls playsinline preload="metadata" src="' + esc(t.url) + '"></audio>' : '') +
+    '<p class="small muted stu-hint">' + (bed ? 'Tally couldn’t open this try to mix it. Save adds your voice as its own take.' : t.secs > STU_BIG ? 'This one is over 10 minutes, so it plays in a simple player. Save keeps it as recorded. If it then plays in one ear, open the take’s menu and tap Sound in one ear? Fix it.' : 'Tally couldn’t open this one, so it plays in a simple player. Save keeps it as recorded.') + '</p>';
+  if (bed) h += '<div class="stu-2up vols"><div class="stu-f"><label class="tp-label" for="stu_gt">Track volume</label><input type="range" id="stu_gt" class="ovrr" min="0" max="150" value="' + Math.round(o.gT * 100) + '"></div>' +
+    '<div class="stu-f"><label class="tp-label" for="stu_gv">Voice volume</label><input type="range" id="stu_gv" class="ovrr" min="0" max="200" value="' + Math.round(o.gV * 100) + '"></div></div>' +
+    '<label class="stu-ck"><input type="checkbox" id="stu_solo"' + (o.solo ? ' checked' : '') + '><span>Also add my voice as its own take</span></label>';
+  else h += '<p class="small muted stu-hint">' + (o.tries.length > 1 ? 'Save keeps the try you picked.' : 'Record again for another try. This one stays until you leave.') + '</p>';
+  return h;
+}
+function stuBarPaint() {
+  var o = STU; if (!o) return; var st = o.st, bar = document.getElementById('stu_bar'), t = o.tries[o.pick], off = o.busy ? ' disabled' : '';
+  var side = function (x, label, solid, dis) { return '<button class="tp-btn' + (solid ? '' : ' tp-ghost') + ' stu-side" data-x="' + x + '"' + (dis || '') + '>' + label + '</button>'; }, L = '<span></span>', R = '<span></span>', big = '';
+  if (st === 'ready') { if (o.f) L = side('play', o.play ? 'Pause' : 'Play'); big = '<button class="recbtn" data-x="rec" aria-label="' + (o.f ? 'Start: the track plays and you record' : 'Start recording') + '"><i></i></button>'; }
+  else if (st === 'ask' || st === 'count') big = '<button class="recbtn on" data-x="stop" aria-label="Cancel"><i></i></button>';
+  else if (st === 'rec') { L = side('again', 'Start over'); big = '<button class="recbtn on" data-x="stop" aria-label="Stop recording"><i></i></button>'; }
+  else if (st === 'mix' && o.line) { L = side('play', o.play ? 'Stop' : 'Play'); R = side('line', 'Done', true); }
+  else if (st === 'mix') { if (!(t && t.raw)) L = side('play', o.play ? 'Pause' : 'Play', false, o.voice ? off : ' disabled'); big = '<button class="recbtn" data-x="rec" aria-label="Record another try"' + off + '><i></i></button>'; R = side('save', t && t.kept ? 'Done' : 'Save', true, o.voice || (t && t.raw) ? off : ' disabled'); }
+  bar.innerHTML = L + (big || '<span class="recbtn ghost" aria-hidden="true"></span>') + R;
+}
+
+/* ---- the wave lanes ---- */
+function stuPeaks(buf, n) {
+  var a = buf.getChannelData(0), b = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null, len = a.length, per = len / n, step = Math.max(1, Math.floor(per / 64)), out = new Float32Array(n), mx = 0;
+  for (var i = 0; i < n; i++) { var m = 0; for (var j = Math.floor(i * per), e = Math.min(len, Math.floor((i + 1) * per)); j < e; j += step) { var v = a[j] < 0 ? -a[j] : a[j]; if (b) { var w = b[j] < 0 ? -b[j] : b[j]; if (w > v) v = w; } if (v > m) m = v; } out[i] = m; if (m > mx) mx = m; }
+  out.max = mx; return out;
+}
+function stuPk(pk, f0, f1) { if (!pk || f1 <= 0 || f0 >= 1) return -1; var n = pk.length, a = Math.max(0, Math.floor(f0 * n)), b = Math.min(n - 1, Math.max(a, Math.ceil(f1 * n) - 1)), m = 0; for (var i = a; i <= b; i++) if (pk[i] > m) m = pk[i]; return m; }
+function stuDur(o) { var t = o.tries[o.pick]; return o.bed ? o.bed.duration : o.voice ? o.voice.duration : t && t.raw && o.st === 'mix' ? t.secs || 0 : 0; }
+function stuEl(o) { var p = o.pass; return !p ? 0 : o.f ? o.ctx.currentTime - p.tGo : p.w0 ? (Date.now() - p.w0) / 1000 : 0; }
+/* the stretch of time the lanes show: [start, length] in seconds */
+function stuView(o) {
+  if (o.line && o.st === 'mix') return [o.z0, STU_Z];
+  if (!o.f && (o.st === 'rec' || o.st === 'count' || o.st === 'ask' || (o.st === 'ready' && !o.voice))) { var e = o.st === 'rec' ? stuEl(o) : 0; return [Math.max(0, e - 20), 20]; }
+  return [0, stuDur(o) || 20];
+}
+function stuCv(id) {
+  var c = document.getElementById(id); if (!c) return null; var r = c.getBoundingClientRect(); if (!r.width || !r.height) return null;
+  var d = Math.min(3, window.devicePixelRatio || 1), w = Math.round(r.width * d), h = Math.round(r.height * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  var g = c.getContext('2d'); g.clearRect(0, 0, w, h); g.globalAlpha = 1; return { g: g, w: w, h: h, d: d };
+}
+/* thin bars across the lane. at(t0, t1) gives 0..1 for that stretch (under 0: nothing there); bars before lit are full strength */
+function stuBars(o, id, at, color, lit) {
+  var c = stuCv(id); if (!c) return; var g = c.g, d = c.d, bw = 3 * d, gap = 2 * d, n = Math.max(1, Math.floor((c.w + gap) / (bw + gap))), v = stuView(o); g.fillStyle = color;
+  for (var i = 0; i < n; i++) {
+    var t0 = v[0] + i / n * v[1], t1 = v[0] + (i + 1) / n * v[1], val = at(t0, t1); if (val < 0) continue;
+    var h = Math.max(2 * d, Math.min(1, val) * (c.h - 2 * d)), x = i * (bw + gap), y = (c.h - h) / 2; g.globalAlpha = t1 <= lit ? 1 : 0.5;
+    if (g.roundRect) { g.beginPath(); g.roundRect(x, y, bw, h, bw / 2); g.fill(); } else g.fillRect(x, y, bw, h);
+  }
+}
+/* the real waveform, one column per screen pixel, for lining up. off: how far into buf the view's time 0 is */
+function stuWave(o, id, buf, off, color, norm) {
+  var c = stuCv(id); if (!c || !buf) return; var g = c.g, v = stuView(o), sr = buf.sampleRate, ch = buf.getChannelData(0), n = ch.length, per = v[1] * sr / c.w, step = Math.max(1, Math.floor(per / 24)), base = (v[0] + off) * sr;
+  g.fillStyle = color; g.beginPath();
+  for (var x = 0; x < c.w; x++) {
+    var s0 = Math.floor(base + x * per), s1 = Math.min(n, Math.floor(base + (x + 1) * per)), m = 0; for (var j = Math.max(0, s0); j < s1; j += step) { var a = ch[j] < 0 ? -ch[j] : ch[j]; if (a > m) m = a; }
+    var h = Math.max(c.d, Math.min(1, m / norm) * (c.h - 2 * c.d)); g.rect(x, (c.h - h) / 2, 1, h);
+  }
+  g.fill();
+}
+function stuColors(o) { var cs = getComputedStyle(o.el); return [(cs.getPropertyValue('--tp-ink') || '').trim() || '#fff', (cs.getPropertyValue('--hi') || '').trim() || '#7FE8CF']; }
+function stuDraw() {
+  var o = STU; if (!o) return; var col = stuColors(o), D = stuDur(o), t = o.tries[o.pick], lining = o.line && o.st === 'mix', live = o.st === 'rec' && o.pass;
+  if (o.bed) { if (lining) stuWave(o, 'stu_ct', o.bed, 0, col[0], o.zn[0]); else stuBars(o, 'stu_ct', function (a, b) { return stuPk(o.bedPk, a / D, b / D) / (o.bedPk.max || 1); }, col[0], live || o.play || o.pos > 0 ? o.pos : 1e9); }
+  stuDrawVoice();
+  var v = stuView(o), rl = document.getElementById('stu_ruler').children, tn = lining; rl[0].textContent = stuTime(v[0], tn); rl[1].textContent = stuTime(v[0] + v[1] / 2, tn); rl[2].textContent = stuTime(v[0] + v[1], tn);
+  stuHead();
+}
+function stuDrawVoice() {
+  var o = STU; if (!o) return; var col = stuColors(o), t = o.tries[o.pick], p = o.pass;
+  if (o.st === 'rec' && p) { stuBars(o, 'stu_cv', function (a, b) { var i0 = Math.max(0, Math.floor(a / 0.05)), i1 = Math.floor(b / 0.05), m = -1; for (var i = i0; i <= i1 && i < p.live.length; i++) if (p.live[i] > m) m = p.live[i]; return m < 0 ? -1 : Math.sqrt(m); }, col[1], 1e9); return; }
+  if (o.st === 'mix' && t && t.raw && !o.f && t.live && t.live.length) { /* not unpacked: drawn from what the meter saw while it recorded */
+    var lv = t.live; stuBars(o, 'stu_cv', function (a, b) { var i0 = Math.max(0, Math.floor(a / 0.05)), i1 = Math.floor(b / 0.05), m = -1; for (var i = i0; i <= i1 && i < lv.length; i++) if (lv[i] > m) m = lv[i]; return m < 0 ? -1 : Math.sqrt(m); }, col[1], 1e9); return; }
+  if (o.st !== 'mix' || !o.voice || !t || !t.pk) { stuCv('stu_cv'); return; }
+  var sk = stuSkip(o), vd = o.voice.duration;
+  if (o.line) stuWave(o, 'stu_cv', o.voice, sk, col[1], o.zn[1]);
+  else stuBars(o, 'stu_cv', function (a, b) { var m = stuPk(t.pk, (a + sk) / vd, (b + sk) / vd); return m < 0 ? -1 : Math.sqrt(m / Math.max(0.05, t.pk.max || 0)); }, col[1], o.play || o.pos > 0 ? o.pos : 1e9);
+}
+function stuHead() {
+  var o = STU; if (!o) return; var h = document.getElementById('stu_head'), v = stuView(o), show = (o.st === 'rec' && o.f) || o.play || (o.pos > 0 && (o.st === 'mix' || o.st === 'ready')), f = (o.pos - v[0]) / v[1];
+  if (!show || f < 0 || f > 1) { h.style.display = 'none'; return; }
+  h.style.display = 'block'; h.style.left = (f * 100).toFixed(3) + '%';
+}
+function stuPtr(e) {
+  var o = STU; if (!o) return; var r = o.lanes.getBoundingClientRect();
+  if (e.type === 'pointerdown') {
+    if (o.st === 'mix' && o.line && o.voice) o.drag = { x: e.clientX, s: stuShiftOf(o, o.tries[o.pick]), w: r.width };
+    else if ((o.st === 'mix' && o.voice && !o.busy) || (o.st === 'ready' && o.bed)) { o.drag = { seek: 1 }; stuSeek((e.clientX - r.left) / r.width); }
+    else return;
+    try { o.lanes.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); return;
+  }
+  if (!o.drag) return;
+  if (e.type !== 'pointermove') { o.drag = null; return; }
+  if (o.drag.seek) stuSeek((e.clientX - r.left) / r.width);
+  else { stuShiftSet(o, o.drag.s + (e.clientX - o.drag.x) / o.drag.w * STU_Z * 1000); stuShiftShow(); }
+}
+function stuSeek(f) {
+  var o = STU, v = stuView(o), D = stuDur(o); o.pos = Math.max(0, Math.min(D, v[0] + Math.max(0, Math.min(1, f)) * v[1])); o.lyOff = 0;
+  if (o.play) { stuStopPlay(true); stuPlay(); } else { stuDraw(); stuLyrAuto(); }
+}
+
+/* ---- lining up ---- */
+function stuShiftOf(o, t) { return t && t.saved ? +t.shift || 0 : o.shift; }
+function stuShiftSet(o, v) { var t = o.tries[o.pick]; v = Math.max(-600, Math.min(600, Math.round(v))); if (t && t.saved) t.shift = v; else { o.shift = v; stuLS('shift', v); } }
+/* how far into the voice recording the track's first moment is */
+function stuSkip(o) { var t = o.tries[o.pick]; return o.f && t ? t.lead - stuShiftOf(o, t) / 1000 : 0; }
+function stuShiftShow() {
+  var o = STU, el = document.getElementById('stu_sh'); if (el) el.textContent = stuShiftTxt(stuShiftOf(o, o.tries[o.pick])); stuDrawVoice();
+  clearTimeout(o.lpT); if (o.play) o.lpT = setTimeout(function () { if (STU === o && o.play && o.line) { stuStopPlay(true); stuPlay(); } }, 180);
+}
+function stuZoom(o, z) {
+  var D = o.bed.duration; o.z0 = Math.max(0, Math.min(Math.max(0, D - STU_Z), z));
+  var mx = function (buf, a, b) { var ch = buf.getChannelData(0), sr = buf.sampleRate, m = 0.02; for (var i = Math.max(0, Math.floor(a * sr)), e = Math.min(ch.length, Math.floor(b * sr)); i < e; i += 8) { var v = ch[i] < 0 ? -ch[i] : ch[i]; if (v > m) m = v; } return m; }, t = o.tries[o.pick];
+  o.zn = [mx(o.bed, o.z0, o.z0 + STU_Z), mx(o.voice, o.z0 + t.lead - 0.7, o.z0 + STU_Z + t.lead + 0.7)];
+}
+function stuLine(on) {
+  var o = STU; if (!o || o.st !== 'mix' || !o.f || !o.voice || o.busy) return; stuStopPlay(true); o.line = !!on;
+  if (on) { /* look around the playhead if it's been moved, else where the voice first comes in */
+    var t = o.tries[o.pick], pk = t.pk, n = pk.length, thr = (pk.max || 0) * 0.3, i = 0; while (i < n && pk[i] < thr) i++;
+    stuZoom(o, o.pos > 0.5 ? o.pos - STU_Z / 2 : (i < n ? i / n * o.voice.duration - stuSkip(o) : 0) - 1);
+  } else o.pos = 0;
+  stuPaint(); if (on) stuPlay();
+}
+
+/* ---- playing: the track alone before you've sung, the mix after ---- */
+function stuWire(ctx, o, when, dest, from, len, bedOnly) {
+  var out = {}, into = dest;
+  if (o.bed) { var lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.15; lim.connect(dest); into = lim; }
+  if (o.bed) { var gT = out.gT = ctx.createGain(); gT.gain.value = bedOnly ? o.ear : o.gT; gT.connect(into); var b = out.b = ctx.createBufferSource(); b.buffer = o.bed; b.connect(gT); if (from < o.bed.duration) { if (len != null) b.start(when, from, len); else b.start(when, from); } }
+  if (o.voice && !bedOnly) {
+    var gV = out.gV = ctx.createGain(); gV.gain.value = o.bed ? o.gV : 1; gV.connect(into); var v = out.v = ctx.createBufferSource(); v.buffer = o.voice; v.connect(gV);
+    var vp = from + stuSkip(o);
+    if (vp >= 0) { if (vp < o.voice.duration) { if (len != null) v.start(when, vp, len); else v.start(when, vp); } }
+    else if (len == null) v.start(when - vp, 0); else if (-vp < len) v.start(when - vp, 0, len + vp);
+  }
+  return out;
+}
+function stuPlay() {
+  var o = STU; if (!o) return; if (o.play) { stuStopPlay(true); return; }
+  var solo = o.st === 'ready'; if (solo ? !o.bed : !(o.st === 'mix' && o.voice && !o.busy)) return;
+  try { o.ctx.resume(); } catch (e) {} if (!MICON) audioMode('playback');
+  var D = stuDur(o), lining = o.line && !solo, a = lining ? o.z0 : (o.pos >= D - 0.05 ? 0 : o.pos), len = lining ? STU_Z : null, t = o.ctx.currentTime + 0.06;
+  if (!lining && a === 0) o.lyOff = 0;
+  o.play = stuWire(o.ctx, o, t, o.ctx.destination, a, len, solo); o.play.t0 = t; o.play.from = a; o.play.end = lining ? a + STU_Z : D; o.play.loop = lining; o.pos = a;
+  stuBarPaint(); stuLoop();
+}
+function stuStopPlay(hold) {
+  var o = STU; if (!o || !o.play) return; var p = o.play; o.play = null; clearTimeout(o.lpT);
+  ['b', 'v'].forEach(function (k) { try { p[k] && p[k].stop(); } catch (e) {} try { p[k] && p[k].disconnect(); } catch (e) {} });
+  if (!hold) o.pos = 0; stuBarPaint(); stuDraw();
+}
+
+/* ---- the moving parts: clock, level, live waveform, playhead, lyrics ---- */
+function stuLyrAuto() {
+  var o = STU, el = o && o.lt; if (!el || !o.bed) return; var max = el.scrollHeight - el.clientHeight; if (max <= 0) return;
+  var want = Math.max(0, Math.min(1, o.pos / o.bed.duration)) * max;
+  if (o.lyHand > Date.now()) { o.lyOff = el.scrollTop - want; return; } /* your finger wins; it carries on from where you left it */
+  el.scrollTop = Math.max(0, Math.min(max, want + o.lyOff));
+}
+function stuLoop() {
+  var o = STU; if (!o) return; cancelAnimationFrame(o.raf);
+  var step = function () {
+    if (STU !== o) return; var p = o.pass, now = o.ctx.currentTime;
+    if (o.st === 'count' && p) {
+      var left = p.tGo - now;
+      if (left <= 0) { if (!o.f) stuRecStart(o, p); o.st = 'rec'; stuPaint(); } else { var n = document.getElementById('stu_n'), s = String(Math.ceil(left)); if (n && n.textContent !== s) n.textContent = s; }
+    }
+    if (o.st === 'rec' && p) {
+      var el = Math.max(0, stuEl(o)), ck = document.getElementById('stu_clock'), s2 = stuTime(el); if (ck && ck.textContent !== s2) ck.textContent = s2;
+      if (o.an) {
+        o.an.getByteTimeDomainData(o.abuf); var pk = 0; for (var i = 0; i < o.abuf.length; i++) { var q = o.abuf[i] - 128; if (q < 0) q = -q; if (q > pk) pk = q; } pk /= 128;
+        if (stuEl(o) >= 0) { var bi = Math.floor(el / 0.05); while (p.live.length <= bi) p.live.push(0); if (pk > p.live[bi]) p.live[bi] = pk; }
+        var lv = document.getElementById('stu_lv'), lt = document.getElementById('stu_lvt'), w = Date.now(); if (lv) lv.style.width = Math.min(100, Math.sqrt(pk) * 110).toFixed(0) + '%';
+        if (pk >= 0.97) p.loud = w + 1800; if (pk >= 0.02) p.heard = w;
+        var say = p.loud > w ? 'Too loud. Back off a little' : !p.heard ? (w - (p.w0 || w) > 3000 ? 'Not hearing you yet' : 'Listening…') : w - p.heard < 1500 ? 'Good level' : 'Listening…', cls = p.loud > w ? 'bad' : say === 'Good level' ? 'ok' : 'warn';
+        if (lt && lt.textContent !== say) { lt.textContent = say; lt.className = 'small ' + cls; }
+      }
+      if (o.f) { o.pos = Math.max(0, Math.min(o.bed.duration, el)); stuLyrAuto(); }
+      else if (el >= STU_MAX) { stuStop(); toast('Stopped at 30 minutes.'); }
+      o.fr = (o.fr || 0) + 1; if (o.fr % 2 === 0) { if (o.f) stuDraw(); else { stuDrawVoice(); var v = stuView(o), rl = document.getElementById('stu_ruler').children; rl[0].textContent = stuTime(v[0]); rl[1].textContent = stuTime(v[0] + v[1] / 2); rl[2].textContent = stuTime(v[0] + v[1]); } }
+    } else if (o.play) {
+      var pl = o.play, at = pl.from + (now - pl.t0);
+      if (at >= pl.end) { if (pl.loop) { stuStopPlay(true); stuPlay(); return; } stuStopPlay(); stuLyrAuto(); return; }
+      o.pos = Math.max(pl.from, at); stuLyrAuto(); o.fr = (o.fr || 0) + 1; if (o.fr % 2 === 0) { if (pl.loop) stuHead(); else stuDraw(); }
+    }
+    if (o.st === 'count' || o.st === 'rec' || o.play) o.raf = requestAnimationFrame(step);
+  };
+  o.raf = requestAnimationFrame(step);
+}
+
+/* ---- recording ---- */
+function stuMicOff(o) { try { o.msrc && o.msrc.disconnect(); } catch (e) {} o.msrc = o.an = null; try { o.stream && o.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} o.stream = null; micDone(); }
+function stuRec() {
+  var o = STU; if (!o || o.busy || !(o.st === 'ready' || o.st === 'mix') || Date.now() - (o.stopAt || 0) < 500) return; /* the second half of a double tap on stop is not "record again" */
+  o.recAt = Date.now(); stuStopPlay(); o.line = false; o.st = 'ask'; stuPaint(); try { o.ctx.resume(); } catch (e) {}
   micOpen().then(function (stream) {
-    if (OVR !== o) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-    var type = recType(), mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 128000 } : undefined); } catch (e) { mr = new MediaRecorder(stream); }
-    o.stream = stream; o.mr = mr; o.chunks = []; o.type = (mr.mimeType || type || 'audio/mp4').split(';')[0];
-    mr.ondataavailable = function (ev) { if (ev.data && ev.data.size) o.chunks.push(ev.data); };
-    mr.onstop = function () { if (OVR !== o || o.cancel) return; ovrRelease(false); o.state = 'prep'; ovrPaint(); o.voiceBlob = new Blob(o.chunks, { type: o.type });
-      o.voiceBlob.arrayBuffer().then(function (ab) { return new Promise(function (res, rej) { o.ctx.decodeAudioData(ab, res, rej); }); }).then(function (vb) { if (OVR !== o) return; var sd = sideCheck(vb); if (sd >= 0) vb.getChannelData(1 - sd).set(vb.getChannelData(sd)); o.voice = vb; var d = new Date(); o.name = o.name || 'Melody ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' over ' + (o.f.label || o.f.name).slice(0, 40); o.state = 'done'; ovrPaint(); })
-        .catch(function (e) { o.state = 'err'; o.err = 'Couldn’t read the recording: ' + (e && e.message || e); ovrPaint(); }); };
-    mr.start(500); var c0 = o.ctx.currentTime, when = c0 + 0.25, src = o.ctx.createBufferSource(); src.buffer = o.bed; src.connect(o.ctx.destination); src.start(when); o.src = src;
-    var inLat = 0; try { inLat = +(stream.getAudioTracks()[0].getSettings().latency) || 0; } catch (e) {}
-    o.lead = (when - c0) + (o.ctx.baseLatency || 0) + (o.ctx.outputLatency || 0) + inLat; o.t0 = when;
-    src.onended = function () { if (o.mr && o.mr.state === 'recording') setTimeout(function () { try { o.mr.state === 'recording' && o.mr.stop(); } catch (e) {} }, 400); };
-    o.state = 'rec'; ovrPaint();
-    try { var an = o.ctx.createAnalyser(); an.fftSize = 512; o.ctx.createMediaStreamSource(stream).connect(an); o.an = an; o.buf = new Uint8Array(512); } catch (e) {}
-    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { o.lock = l; }).catch(function () {}); } catch (e) {}
-    o.tick = setInterval(function () { if (o.state !== 'rec') return; var c = document.getElementById('ovrclock'); if (c) c.textContent = ovrTime(o.ctx.currentTime - o.t0); if (o.an) { o.an.getByteTimeDomainData(o.buf); var pk = 0; for (var i = 0; i < o.buf.length; i++) pk = Math.max(pk, Math.abs(o.buf[i] - 128)); var lv = document.getElementById('ovrlevel'); if (lv) lv.style.width = Math.min(100, pk / 128 * 140).toFixed(0) + '%'; } }, 100);
-  }).catch(function (e) { if (OVR !== o) return; o.state = 'ready'; ovrPaint(); toast(/denied|NotAllowed|Permission/i.test(String(e && (e.name + e.message))) ? 'Tally needs the microphone. Allow it in Settings, Safari, Microphone, then try again.' : 'Couldn’t start: ' + (e && e.message || e)); });
-};
-ACT.ovrStop = function () { var o = OVR; if (!o || o.state !== 'rec') return; o.state = 'prep'; ovrPaint(); try { o.src.stop(); } catch (e) {} try { o.mr.stop(); } catch (e) {} };
-ACT.ovrAgain = function () { var o = OVR; if (!o) return; ovrStopPlay(); o.voice = o.voiceBlob = null; o.state = 'ready'; ACT.ovrStart(); };
-/* where the voice starts against the track, in seconds into the voice recording */
-function ovrSkip(o) { return o.lead + o.nudge / 1000; }
-function ovrWire(ctx, o, t, dest) {
-  var lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.15; lim.connect(dest);
-  var gT = ctx.createGain(), gV = ctx.createGain(); gT.gain.value = o.gT; gV.gain.value = o.gV; gT.connect(lim); gV.connect(lim);
-  var b = ctx.createBufferSource(); b.buffer = o.bed; b.connect(gT); b.start(t);
-  var v = ctx.createBufferSource(); v.buffer = o.voice; v.connect(gV); var sk = ovrSkip(o); if (sk >= 0) v.start(t, Math.min(sk, o.voice.duration)); else v.start(t - sk);
-  return { b: b, v: v, gT: gT, gV: gV };
+    if (STU !== o || o.st !== 'ask') { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} if (!STU || !STU.stream) micDone(); return; }
+    o.stream = stream;
+    try { var an = o.ctx.createAnalyser(); an.fftSize = 2048; o.msrc = o.ctx.createMediaStreamSource(stream); o.msrc.connect(an); o.an = an; o.abuf = new Uint8Array(an.fftSize); } catch (e) { o.an = null; }
+    stuPass(o);
+  }).catch(function (e) {
+    if (STU !== o) return; if (o.st !== 'ask') return; o.st = o.tries.length ? 'mix' : 'ready'; stuPaint();
+    toast(/denied|NotAllowed|Permission/i.test(String(e && (e.name + e.message))) ? 'Tally needs the microphone. Allow it in Settings, Safari, Microphone, then try again.' : 'Couldn’t start recording: ' + (e && e.message || e));
+  });
 }
-function ovrStopPlay() { var o = OVR; if (!o || !o.play) return; try { o.play.b.stop(); o.play.v.stop(); } catch (e) {} o.play = null; var btn = document.querySelector('[data-act=ovrPlay]'); if (btn) btn.textContent = '▶ Play the mix'; }
-ACT.ovrPlay = function () { var o = OVR; if (!o || !o.voice) return; if (o.play) { ovrStopPlay(); return; } try { o.ctx.resume(); } catch (e) {} o.play = ovrWire(o.ctx, o, o.ctx.currentTime + 0.05, o.ctx.destination); o.play.b.onended = function () { if (OVR === o) ovrStopPlay(); }; var btn = document.querySelector('[data-act=ovrPlay]'); if (btn) btn.textContent = '■ Stop'; };
-document.addEventListener('input', function (e) {
-  var o = OVR, id = e.target && e.target.id; if (!o || !/^ovr_[tvn]$/.test(id || '')) return; var v = +e.target.value;
-  if (id === 'ovr_t') { o.gT = v / 100; if (o.play) o.play.gT.gain.value = o.gT; } else if (id === 'ovr_v') { o.gV = v / 100; if (o.play) o.play.gV.gain.value = o.gV; }
-  else { o.nudge = v; ovrNudge(v); var l = document.getElementById('ovr_nv'); if (l) l.textContent = ovrNudgeTxt(v); if (o.play) { ovrStopPlay(); ACT.ovrPlay(); } }
-});
-ACT.ovrSave = function () {
-  var o = OVR; if (!o || !o.voice) return; ovrStopPlay(); o.name = (val('ovr_name').trim() || o.name).slice(0, 80); o.solo = checked('ovr_solo'); o.state = 'saving'; o.msg = 'Mixing…'; o.pct = 2; ovrPaint();
-  var sr = o.bed.sampleRate || 44100, sk = ovrSkip(o), len = Math.ceil(Math.max(o.bed.duration, o.voice.duration - sk) * sr) + Math.round(sr * 0.2);
-  var off = new OfflineAudioContext(2, len, sr); ovrWire(off, o, 0, off.destination);
-  var prog = function (msg, pct) { o.msg = msg; o.pct = pct; var m = document.getElementById('ovrmsg'), p = document.getElementById('ovrprog'); if (m) m.textContent = msg; if (p) p.style.width = pct + '%'; };
-  Promise.all([off.startRendering(), lameLoad()]).then(function (r) {
+/* one pass: the count-in, then the track (if there is one) and the recorder start together */
+function stuPass(o) {
+  var type = recType(), mr; try { mr = new MediaRecorder(o.stream, type ? { mimeType: type, audioBitsPerSecond: 128000 } : undefined); } catch (e) { mr = new MediaRecorder(o.stream); }
+  try { o.ctx.resume(); } catch (e) {} /* the microphone prompt can pause the sound clock */
+  var n = o.count, c = o.ctx.currentTime, p = o.pass = { mr: mr, chunks: [], type: (mr.mimeType || type || 'audio/mp4').split(';')[0], live: [], lead: 0, w0: 0, tGo: c + (n || 0.3) };
+  mr.ondataavailable = function (ev) { if (ev.data && ev.data.size) p.chunks.push(ev.data); };
+  mr.onstop = function () { stuPassEnd(o, p); }; mr.onerror = function () { try { if (mr.state !== 'inactive') mr.stop(); } catch (e) {} };
+  o.pos = 0; o.lyOff = 0; if (o.lt) o.lt.scrollTop = 0;
+  if (o.bed) {
+    var src = p.src = o.ctx.createBufferSource(); src.buffer = o.bed; src.connect(o.earG); src.start(p.tGo);
+    src.onended = function () { if (p.ended || p.dead) return; setTimeout(function () { if (STU === o && o.pass === p && o.st === 'rec') stuStop(); }, 400); };
+    if (n) { /* a soft tick on each count, in your headphones */
+      try { var tg = p.tickG = o.ctx.createGain(); tg.gain.value = Math.max(0.15, Math.min(1, o.ear)) * 0.3; tg.connect(o.ctx.destination);
+        for (var k = 0; k < n; k++) { var os = o.ctx.createOscillator(), g = o.ctx.createGain(), at = c + k + 0.02; os.frequency.value = 880; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(1, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.08); os.connect(g); g.connect(tg); os.start(at); os.stop(at + 0.1); } } catch (e) {}
+    }
+    /* the recorder starts just ahead of the track, and lead says by how much */
+    if (n) p.timer = setTimeout(function () { stuRecStart(o, p); }, Math.max(0, (n - 0.3) * 1000)); else stuRecStart(o, p);
+  } else if (!n) stuRecStart(o, p);
+  o.st = n ? 'count' : 'rec'; stuPaint(); stuLoop();
+}
+function stuRecStart(o, p) {
+  if (STU !== o || o.pass !== p || p.dead || p.w0) return;
+  try { p.mr.start(o.bed ? 500 : 1000); } catch (e) { p.dead = true; o.pass = null; stuMicOff(o); o.st = o.tries.length ? 'mix' : 'ready'; stuPaint(); toast('Couldn’t start recording: ' + (e && e.message || e)); return; }
+  p.w0 = Date.now();
+  if (o.bed) { var inLat = 0; try { inLat = +(o.stream.getAudioTracks()[0].getSettings().latency) || 0; } catch (e) {} p.lead = (p.tGo - o.ctx.currentTime) + (o.ctx.baseLatency || 0) + (o.ctx.outputLatency || 0) + inLat; }
+}
+function stuEndPass(p) { p.ended = true; clearTimeout(p.timer); try { p.src && p.src.stop(); } catch (e) {} try { p.tickG && p.tickG.disconnect(); } catch (e) {} }
+function stuStop() {
+  var o = STU, p = o && o.pass; if (!o || !p || o.st !== 'rec') return; o.stopAt = Date.now(); stuEndPass(p); o.st = 'prep'; stuPaint();
+  try { if (p.mr.state !== 'inactive') p.mr.stop(); else stuPassEnd(o, p); } catch (e) { stuPassEnd(o, p); }
+}
+/* start over: what you've sung so far is kept as a try (if it's 2 seconds or more), and a new pass begins */
+function stuAgain() {
+  var o = STU, p = o && o.pass; if (!o || !p || o.st !== 'rec') return; stuEndPass(p); p.again = true;
+  try { if (p.mr.state !== 'inactive') p.mr.stop(); else stuPassEnd(o, p); } catch (e) { stuPassEnd(o, p); }
+}
+function stuCancel() {
+  var o = STU, p = o && o.pass; if (!o || !(o.st === 'ask' || o.st === 'count')) return;
+  if (p) { p.dead = true; stuEndPass(p); try { if (p.mr.state !== 'inactive') p.mr.stop(); } catch (e) {} } o.pass = null; if (o.stream) stuMicOff(o);
+  o.st = o.tries.length ? 'mix' : 'ready'; stuPaint();
+}
+function stuPassEnd(o, p) {
+  if (STU !== o || p.done) return; p.done = true; if (p.dead) return; if (o.pass === p) o.pass = null; cancelAnimationFrame(o.raf);
+  var blob = new Blob(p.chunks, { type: p.type }), secs = p.w0 ? (Date.now() - p.w0) / 1000 : 0, keep = blob.size > 0 && secs >= 2;
+  if (keep) o.tries.push({ blob: blob, type: p.type, lead: p.lead, secs: Math.max(0, secs - p.lead), pk: null, live: p.live });
+  if (p.again && o.stream && !o.bg) { stuPass(o); return; }
+  stuMicOff(o);
+  if (o.bg) { o.bg = false; toast('Recording stopped because Tally went to the background.' + (keep ? ' What you sang is kept.' : '')); }
+  else if (!keep) toast(blob.size ? 'That was under 2 seconds, so it wasn’t kept.' : 'Nothing was recorded. Try again.');
+  if (keep) { stuPick(o.tries.length - 1); return; }
+  o.pos = 0; o.st = o.tries.length ? 'mix' : 'ready'; stuPaint();
+}
+/* listen to a try: only the one you're on is unpacked, so ten tries don't fill the phone's memory */
+function stuName(o) { if (o.name) return; var d = new Date(); o.name = (o.f ? 'Melody ' : 'Idea ') + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+/* a try that stays as recorded: too long to unpack, or the phone couldn't read it */
+function stuRaw(o, t, i) { t.raw = true; if (!t.url) { try { t.url = URL.createObjectURL(t.blob); } catch (e) {} } o.pick = i; o.voice = null; o.pos = 0; o.busy = false; o.line = false; o.st = 'mix'; stuName(o); stuPaint(); }
+function stuPick(i) {
+  var o = STU, t = o && o.tries[i]; if (!o || !t || o.busy || !(o.st === 'mix' || o.st === 'prep')) return; if (i === o.pick && (o.voice || t.raw) && o.st === 'mix') return;
+  stuStopPlay(); o.line = false;
+  if (t.raw || (!o.f && !t.saved && t.secs > STU_BIG)) { stuRaw(o, t, i); return; }
+  o.pick = i; o.voice = null; o.pos = 0; o.busy = true; stuPaint();
+  t.blob.arrayBuffer().then(function (ab) { return new Promise(function (res, rej) { o.ctx.decodeAudioData(ab, res, function () { rej(new Error('unreadable')); }); }); }).then(function (vb) {
+    if (STU !== o) return; var sd = sideCheck(vb); t.side = sd; if (sd >= 0) vb.getChannelData(1 - sd).set(vb.getChannelData(sd)); /* iPhone's one-ear recordings play in both */
+    o.voice = vb; t.secs = Math.max(0, vb.duration - (o.f ? Math.max(0, t.lead) : 0)); t.pk = t.pk || stuPeaks(vb, 800); o.busy = false; o.st = 'mix'; stuName(o);
+    stuPaint();
+  }).catch(function () {
+    if (STU !== o) return; o.busy = false;
+    if (t.saved) { o.tries.splice(i, 1); toast('Couldn’t read the saved voice, so this take can’t be remixed.'); stuClose(); return; }
+    stuRaw(o, t, i); /* what you sang is never thrown away because the phone couldn't open it */
+  });
+}
+
+/* ---- taps and sliders ---- */
+function stuClick(e) {
+  var o = STU, b = e.target.closest ? e.target.closest('[data-x]') : null; if (!o || !b || b.disabled) return; var x = b.getAttribute('data-x'), v = +b.getAttribute('data-v');
+  if (x === 'close') stuAskClose();
+  else if (x === 'rec') stuRec();
+  else if (x === 'stop') { if (Date.now() - (o.recAt || 0) < 450) return; /* the second half of a double tap on record is not "cancel" */ if (o.st === 'rec') stuStop(); else stuCancel(); }
+  else if (x === 'again') stuAgain();
+  else if (x === 'play') stuPlay();
+  else if (x === 'save') stuSave();
+  else if (x === 'line') stuLine(!o.line);
+  else if (x === 'count') { o.count = v ? 3 : 0; stuLS(o.f ? 'count' : 'count0', o.count); stuPaint(); }
+  else if (x === 'try') stuPick(+b.getAttribute('data-i'));
+  else if (x === 'sh') { stuShiftSet(o, stuShiftOf(o, o.tries[o.pick]) + v); stuShiftShow(); }
+  else if (x === 'zw') { var was = !!o.play; stuStopPlay(true); stuZoom(o, o.z0 + v * STU_Z / 2); stuDraw(); if (was) stuPlay(); }
+  else if (x === 'up' || x === 'dn') stuLyrSize(x === 'up' ? 3 : -3);
+}
+function stuInput(e) {
+  var o = STU, id = e.target && e.target.id; if (!o || !id) return; var v = +e.target.value;
+  if (id === 'stu_name') o.name = e.target.value;
+  else if (id === 'stu_ear') { o.ear = v / 100; stuLS('ear', v); try { o.earG.gain.value = o.ear; } catch (x) {} if (o.play && o.st === 'ready' && o.play.gT) o.play.gT.gain.value = o.ear; }
+  else if (id === 'stu_gt') { o.gT = v / 100; if (o.play && o.play.gT) o.play.gT.gain.value = o.gT; }
+  else if (id === 'stu_gv') { o.gV = v / 100; if (o.play && o.play.gV) o.play.gV.gain.value = o.gV; }
+  else if (id === 'stu_solo') o.solo = !!e.target.checked;
+}
+
+/* ---- saving ---- */
+function stuFile(name) { return String(name).replace(/[^\w ,.-]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Take'; }
+function stuType(t) { t = String(t || '').split(';')[0]; return /^audio\//.test(t) ? t : 'audio/mp4'; } /* the songs bucket only takes audio types */
+function stuExt(type) { return /mpeg|mp3/.test(type) ? 'mp3' : /mp4|m4a|aac/.test(type) ? 'm4a' : /webm/.test(type) ? 'webm' : /ogg/.test(type) ? 'ogg' : /wav/.test(type) ? 'wav' : 'm4a'; }
+function stuProg(o, msg, pct) { o.msg = msg; o.pct = pct; var m = document.getElementById('stu_msg'), b = document.getElementById('stu_prog'); if (m) m.textContent = msg; if (b) b.style.width = pct + '%'; }
+function stuSave() {
+  var o = STU, t = o && o.tries[o.pick]; if (!o || o.st !== 'mix' || o.busy || !t || !(o.voice || t.raw)) return;
+  if (t.kept) { stuClose(); return; }
+  stuStopPlay(); o.line = false; var nm = document.getElementById('stu_name'); o.name = String(nm ? nm.value : o.name).replace(/\s+/g, ' ').trim().slice(0, 80) || (o.f ? 'Melody' : 'Idea'); var mixIt = !!o.f && !t.raw; o.solo = mixIt ? checked('stu_solo') : false;
+  o.st = 'saving'; o.msg = mixIt ? 'Mixing…' : 'Saving…'; o.pct = 3; stuPaint();
+  (mixIt ? stuSaveMix(o, t) : stuSavePlain(o, t)).then(function (ok) {
+    if (STU !== o) return; if (!ok) { o.st = 'mix'; stuPaint(); return; } /* the upload's own message has said why */
+    t.kept = true; o.saved++; var left = o.tries.filter(function (x) { return !x.kept && !x.saved; }).length;
+    if (!left) { stuClose(); return; }
+    o.name = o.name.replace(/ \(\d+\)$/, '') + ' (' + (o.saved + 1) + ')'; o.ttlKey = ''; o.st = 'mix'; stuPaint();
+    toast('Saved to the song. Your other ' + (left > 1 ? left + ' tries are' : 'try is') + ' still here.');
+  }).catch(function (e) { if (STU !== o) return; o.st = 'mix'; stuPaint(); toast('Couldn’t save it: ' + (e && e.message || e)); });
+}
+function stuSavePlain(o, t) {
+  var made = o.voice && t.side >= 0 ? monoMp3(o.voice, t.side, function (p) { stuProg(o, 'Making it play in both ears… ' + p + '%', 5 + p * 0.7); }).then(function (mp3) { return [mp3, 'audio/mpeg']; }) : Promise.resolve([t.blob, t.type]);
+  return made.then(function (r) {
+    if (STU !== o) return false; if (r[0].size > 52428800) throw new Error('that recording is over 50 MB. Record it in shorter parts.');
+    stuProg(o, 'Uploading…', 85); var f = new File([r[0]], stuFile(o.name) + '.' + stuExt(r[1]), { type: r[1] }); f.label = o.name; f.rec = true; f.secs = Math.round(o.voice ? o.voice.duration : t.secs || 0) || undefined;
+    return new Promise(function (res) { songUploadFiles(o.sid, [f], function (bad) { res(!(bad && bad.length)); }); });
+  });
+}
+function stuSaveMix(o, t) {
+  var sr = o.bed.sampleRate || 44100, sk = stuSkip(o), len = Math.ceil(Math.max(o.bed.duration, o.voice.duration - sk) * sr) + Math.round(sr * 0.2);
+  if ([32000, 44100, 48000].indexOf(sr) < 0) return Promise.reject(new Error('unusual sample rate (' + sr + ' Hz)'));
+  var off = new OfflineAudioContext(2, len, sr); stuWire(off, o, 0, off.destination, 0, null, false);
+  return Promise.all([off.startRendering(), lameLoad()]).then(function (r) {
     var buf = r[0], L = r[1], enc = new L.Mp3Encoder(2, sr, 160), ch = [0, 1].map(function (c) { var f = buf.getChannelData(c), out = new Int16Array(f.length); for (var i = 0; i < f.length; i++) { var x = Math.max(-1, Math.min(1, f[i])); out[i] = x < 0 ? x * 32768 : x * 32767; } return out; }), parts = [], i = 0, step = 1152 * 40;
-    return new Promise(function (res) { (function go() { if (OVR !== o) return; var end = Math.min(ch[0].length, i + step); for (; i < end; i += 1152) { var m = enc.encodeBuffer(ch[0].subarray(i, i + 1152), ch[1].subarray(i, i + 1152)); if (m.length) parts.push(m); } prog('Saving as MP3… ' + Math.round(i / ch[0].length * 100) + '%', 10 + Math.round(i / ch[0].length * 70)); if (i < ch[0].length) setTimeout(go, 0); else { var t = enc.flush(); if (t.length) parts.push(t); res(new Blob(parts, { type: 'audio/mpeg' })); } })(); });
+    return new Promise(function (res) { (function go() { if (STU !== o) { res(null); return; } var end = Math.min(ch[0].length, i + step); for (; i < end; i += 1152) { var m = enc.encodeBuffer(ch[0].subarray(i, i + 1152), ch[1].subarray(i, i + 1152)); if (m.length) parts.push(m); } stuProg(o, 'Saving as MP3… ' + Math.round(Math.min(1, i / ch[0].length) * 100) + '%', 10 + Math.round(Math.min(1, i / ch[0].length) * 65)); if (i < ch[0].length) setTimeout(go, 0); else { var tl = enc.flush(); if (tl.length) parts.push(tl); res(new Blob(parts, { type: 'audio/mpeg' })); } })(); });
   }).then(function (mp3) {
-    if (!mp3 || OVR !== o) return; if (mp3.size > 52428800) throw new Error('The mix is over 50 MB. Try a shorter track.');
-    prog('Uploading…', 85); var files = [], f = new File([mp3], o.name.replace(/[^\w ,.-]+/g, '').slice(0, 60) + '.mp3', { type: 'audio/mpeg' }); f.label = o.name; f.rec = true; f.over = o.f.id; files.push(f);
-    if (o.solo && o.voiceBlob) { var ext = /mp4|m4a|aac/.test(o.type) ? 'm4a' : /webm/.test(o.type) ? 'webm' : 'm4a', v = new File([o.voiceBlob], (o.name + ' voice').replace(/[^\w ,.-]+/g, '').slice(0, 60) + '.' + ext, { type: o.type }); v.label = o.name + ' (voice only)'; v.rec = true; v.quiet = true; files.push(v); }
-    songUploadFiles(o.sid, files, function () { ovrRelease(true); OVR = null; closeSheet(); });
-  }).catch(function (e) { if (OVR !== o) return; o.state = 'done'; ovrPaint(); toast('Couldn’t save the mix: ' + (e && e.message || e)); });
-};
-var _close27 = closeSheet;
-closeSheet = function () { if (OVR && document.getElementById('ovrbox')) { if (OVR.state === 'saving') return; OVR.cancel = true; try { OVR.mr && OVR.mr.state !== 'inactive' && OVR.mr.stop(); } catch (e) {} ovrRelease(true); OVR = null; } return _close27.apply(this, arguments); };
-document.addEventListener('click', function (e) { if (e.target && e.target.id === 'sheet' && OVR && document.getElementById('ovrbox') && /rec|done|saving|prep/.test(OVR.state)) { e.stopPropagation(); toast(OVR.state === 'rec' ? 'Still recording. Tap stop first.' : 'Save it to the song, or tap X to throw it away.'); } }, true);
+    if (!mp3 || STU !== o) return false; if (mp3.size > 52428800) throw new Error('the mix is over 50 MB. Try a shorter track.');
+    stuProg(o, 'Uploading…', 80);
+    /* your voice by itself goes up first, beside the mix, so the take can be remixed later */
+    var vt = stuType(t.type), vpath = SH.cfg.sid + '/' + o.sid + '/v' + uid() + '.' + stuExt(vt), vb = new Blob([t.blob], { type: vt });
+    return songStore('POST', 'object/songs/' + vpath, vb, vt).then(function () { return { path: vpath, size: vb.size, type: vt }; }, function () { return null; }).then(function (v) {
+      if (STU !== o) { if (v) songStore('DELETE', 'object/songs/' + v.path).catch(function () {}); return false; }
+      var f = new File([mp3], stuFile(o.name) + '.mp3', { type: 'audio/mpeg' }), files = [f]; f.label = o.name; f.rec = true; f.over = o.f.id; f.secs = Math.round(len / sr);
+      if (v) f.mix = { v: v, lead: Math.round(t.lead * 10000) / 10000, shift: stuShiftOf(o, t), gT: Math.round(o.gT * 100) / 100, gV: Math.round(o.gV * 100) / 100 };
+      if (o.solo) { var s = new File([t.blob], stuFile(o.name + ' voice') + '.' + stuExt(t.type), { type: t.type }); s.label = (o.name + ' (voice only)').slice(0, 80); s.rec = true; s.quiet = true; files.push(s); }
+      stuProg(o, 'Uploading…', 90);
+      return new Promise(function (res) { songUploadFiles(o.sid, files, function (bad) {
+        var lost = bad && bad.indexOf(f.name) >= 0; if (lost && v) songStore('DELETE', 'object/songs/' + v.path).catch(function () {});
+        if (!lost && !v) toast('Saved the mix. Your voice by itself didn’t upload, so this take can’t be remixed.');
+        res(!lost);
+      }); });
+    });
+  });
+}
+
+/* ---- leaving ---- */
+function stuAskClose() {
+  var o = STU; if (!o) return;
+  if (o.st === 'rec') { toast('Still recording. Tap stop first.'); return; }
+  if (o.st === 'saving') { toast('Still saving. Give it a moment.'); return; }
+  if (o.st === 'ask' || o.st === 'count') stuCancel();
+  var n = o.tries.filter(function (x) { return !x.kept && !x.saved; }).length;
+  if (n && !o.saved && Date.now() - (o.armX || 0) < 600) return; /* a double tap is one tap */
+  if (n && !o.saved && Date.now() - (o.armX || 0) > 4000) { o.armX = Date.now(); toast((n > 1 ? 'Your ' + n + ' tries aren’t saved' : 'This try isn’t saved') + '. Tap the X again to throw ' + (n > 1 ? 'them' : 'it') + ' away.'); return; }
+  stuClose();
+}
+function stuClose() {
+  var o = STU; if (!o) return; var p = o.pass;
+  if (p) { p.dead = true; stuEndPass(p); try { if (p.mr.state !== 'inactive') p.mr.stop(); } catch (e) {} }
+  stuStopPlay(true); cancelAnimationFrame(o.raf); clearTimeout(o.szT); clearTimeout(o.lpT); STU = null;
+  if (o.stream || MICON) stuMicOff(o);
+  try { o.ctx.close(); } catch (e) {} try { o.lock && o.lock.release(); } catch (e) {}
+  o.tries.forEach(function (t) { if (t.url) { try { URL.revokeObjectURL(t.url); } catch (e) {} } });
+  document.removeEventListener('keydown', o.onKey); removeEventListener('resize', o.onSize); document.removeEventListener('visibilitychange', o.onHide);
+  o.el.remove(); holdPage(false); render._keep = true; render();
+}
 
 /* ---------- one-time money, and "this month only" amounts ----------
    S.oneoffs: [{ id, dir: 'out' | 'in', name, amount, date, payer (out: account or card name, '' = checking), to (in: account id, '' = checking), note }]
@@ -7645,11 +8194,6 @@ function monoMp3(buf, c, prog) {
       if (pos < n) setTimeout(go, 0); else { var t = enc.flush(); if (t.length) parts.push(t); res(new Blob(parts, { type: 'audio/mpeg' })); }
     })(); });
   });
-}
-function recSides(r) { /* runs right after a recording stops; Save waits for it */
-  if (!songAudioOK()) return null;
-  return audioDecode(r.blob).then(function (buf) { var c = sideCheck(buf); if (c < 0) return; return monoMp3(buf, c).then(function (mp3) {
-    if (REC !== r || !mp3.size) return; try { URL.revokeObjectURL(r.url); } catch (e) {} r.blob = mp3; r.type = 'audio/mpeg'; r.url = URL.createObjectURL(mp3); r.sided = true; if (r.state === 'done') { var nm = val('rec_name'), el; recPaint(); el = document.getElementById('rec_name'); if (el && nm) el.value = nm; } }); }).catch(function () {});
 }
 ACT.takeSides = function (d, el) {
   var f = takeById(d.id), sid = SONG; if (!f || el.disabled) return; el.disabled = true; el.textContent = 'Checking…';
